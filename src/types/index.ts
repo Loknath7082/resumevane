@@ -86,6 +86,13 @@ export interface ColumnDetectionResult {
   warningMessage: string;
 }
 
+export interface KeywordExtractionResult {
+  keywords: string[];
+  topN: number;
+}
+
+export type KeywordMatchResult = Map<string, number>;
+
 export interface TextItemWithTransform {
   str: string;
   transform: number[];
