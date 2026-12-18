@@ -41,3 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Atomic credit deduction with RETURNING credits
 - Strict JSON Schema output (strict: true) for OpenAI-compatible APIs
 - wrangler.jsonc updated with AI_BASE_URL, AI_API_KEY, AI_MODEL, RAZORPAY_KEY_ID
+
+### Added (Plan 02-08a: AI Schemas)
+- Interviewer schemas: InterviewQuestionsSchema (3 questions with id, question, field enum, context), InterviewAnswersSchema, InterviewFactsSchema (extractedFacts with confidence)
+- Application Pack schema: ApplicationPackSchema with 4 artifacts (tailoredResumeMarkdown, linkedInSync, coldDM, interviewQA with 5 STAR Q&A)
+- Character limits enforced: LinkedIn headline 220, about 2600, Cold DM subject 100, body 500, cta 50

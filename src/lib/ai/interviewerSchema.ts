@@ -1,11 +1,11 @@
-/**
- * Interviewer Schemas
- * Defines the structured output for the Truth-Locked Interviewer
- */
-
 import { z } from 'zod';
 
-// Interview question schema
+/**
+ * Interviewer Schemas for Truth-Locked Evidence Interviewer
+ * Generates 2-3 factual questions targeting resume gaps
+ */
+
+// Individual interviewer question
 export const InterviewQuestionSchema = z.object({
   id: z.string(),
   question: z.string(),
@@ -13,60 +13,40 @@ export const InterviewQuestionSchema = z.object({
   context: z.string(),
 });
 
+// Interview questions response
 export const InterviewQuestionsSchema = z.object({
-  questions: z.array(InterviewQuestionSchema).length(3),
+  questions: z.array(InterviewQuestionSchema).min(2).max(3),
 });
 
-// Interview answer schema
+// User answer to interviewer question
 export const InterviewAnswerSchema = z.object({
   questionId: z.string(),
   answer: z.string(),
-  extractedFact: z.string(),
+  extractedFact: z.string().optional(),
 });
 
+// Interview answers response
 export const InterviewAnswersSchema = z.object({
-  answers: z.array(InterviewAnswerSchema).length(3),
+  answers: z.array(InterviewAnswerSchema).min(2).max(3),
 });
 
-// Interview facts with confidence
-export const InterviewFactSchema = z.object({
+// Extracted fact with confidence
+export const ExtractedFactSchema = z.object({
   questionId: z.string(),
   fact: z.string(),
   confidence: z.number().min(0).max(1),
+  quantifiable: z.boolean().optional(),
 });
 
+// Interview facts response (extracted from answers)
 export const InterviewFactsSchema = z.object({
-  facts: z.array(InterviewFactSchema).min(1).max(3),
+  extractedFacts: z.array(ExtractedFactSchema).min(1).max(3),
 });
 
-// Prompt for fact extraction
-export const FACT_EXTRACTION_PROMPT = `
-<system>
-You are a fact extraction system. Given interview answers, extract verifiable facts.
-Output ONLY a JSON object matching the InterviewFactsSchema.
-Each fact must have a confidence score (0-1) based on how specific and verifiable the answer is.
-</system>
-
-<answers>
-{{ANSWERS}}
-</answers>
-
-Return: { "facts": [{"questionId": "q1", "fact": "specific fact", "confidence": 0.9}] }
-`;
-
-// Prompt for generating interview questions
-export const INTERVIEW_QUESTIONS_PROMPT = `
-<system>
-You are a technical interviewer. Generate 3 questions to extract verifiable facts from a candidate.
-Each question must target a different field: metric, scope, tech_stack, outcome, or timeline.
-Return ONLY a JSON object matching the InterviewQuestionsSchema.
-</system>
-
-<resume>
-{{RESUME}}
-</resume>
-
-<job_description>
-{{JOB_DESCRIPTION}}
-</job_description>
-`;
+// Type exports
+export type InterviewQuestion = z.infer<typeof InterviewQuestionSchema>;
+export type InterviewQuestions = z.infer<typeof InterviewQuestionsSchema>;
+export type InterviewAnswer = z.infer<typeof InterviewAnswerSchema>;
+export type InterviewAnswers = z.infer<typeof InterviewAnswersSchema>;
+export type ExtractedFact = z.infer<typeof ExtractedFactSchema>;
+export type InterviewFacts = z.infer<typeof InterviewFactsSchema>;
