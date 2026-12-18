@@ -196,6 +196,18 @@
 | REQ-INFRA-002, 003 | ✅ Complete |
 | REQ-ENG-001 | ✅ Complete v1 log |
 
+### Phase 3 Plans
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
+| 03-01-PLAN.md | Truth-Locked Interviewer Eval Harness + Cloudflare AI Gateway semantic caching | 1 | REQ-ADV-001, REQ-ADV-005 | ⏳ Pending |
+| 03-02-PLAN.md | Hindi/Hinglish transliteration + GCC keyword dictionary (augmentation) | 1 | REQ-ADV-003, REQ-ADV-004 | ⏳ Pending |
+| 03-03-PLAN.md | Continuous 4-way monitoring: Manifest V3 browser extension + Scheduled Worker (Cron) | 2 | REQ-ADV-002 | ⏳ Pending |
+| 03-04-PLAN.md | WCAG 2.1 AA audit + VPAT 2.5Rev + Screen reader testing protocol (NVDA/VoiceOver/TalkBack) | 3 | REQ-ADV-006, REQ-A11Y-002 | ⏳ Pending |
+| 03-05-PLAN.md | k6 load testing: 100 concurrent VUs, p95 < 5s, error rate < 1% | 3 | REQ-ADV-007 | ⏳ Pending |
+| 03-06-PLAN.md | D1 migration rehearsal (add column, backfill, verify) + Structured JSON logging + Tail Workers | 4 | REQ-INFRA-002, REQ-INFRA-003 | ⏳ Pending |
+| 03-07-PLAN.md | CHANGELOG.md finalization with all v1 features + CI gate enforcement | 4 | REQ-ENG-001 | ⏳ Pending |
+| 03-08-PLAN.md | SEO/sharing polish (meta, OG, canonical, sitemap, robots) + UI polish (subtitle, pill, loading/error, mobile) + E2E production gate | 5 | All P0 + User Scope | ⏳ Pending |
+
 ---
 
 ## Cross-Phase Dependencies
