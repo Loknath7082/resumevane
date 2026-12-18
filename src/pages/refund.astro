@@ -1,17 +1,15 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import MetaTags from '@/components/seo/MetaTags.astro';
 import '@/styles/global.css';
 ---
 
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{siteConfig.compliance.refund} | {siteConfig.name}</title>
-    <meta name="description" content={siteConfig.compliance.refund} />
-    <link rel="canonical" href={`https://${siteConfig.domain}/refund`} />
+    <MetaTags path="/refund" title={siteConfig.compliance.refund} description={siteConfig.compliance.refund} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body class="bg-gray-50 text-gray-900 antialiased">
     <LiveRegion politeness="polite">

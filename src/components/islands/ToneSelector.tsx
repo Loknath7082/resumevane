@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import type { KeyboardEvent } from 'react';
 
 interface ToneSelectorProps {
   onSelect: (tone: 'fresher' | 'junior' | 'senior') => void;
@@ -27,7 +28,7 @@ const TONE_OPTIONS = [
 ] as const;
 
 export function ToneSelector({ onSelect, selected, disabled = false }: ToneSelectorProps) {
-  const handleKeyDown = useCallback((e: React.KeyboardEvent, value: 'fresher' | 'junior' | 'senior') => {
+  const handleKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>, value: 'fresher' | 'junior' | 'senior') => {
     if (disabled) return;
     
     const values = ['fresher', 'junior', 'senior'] as const;

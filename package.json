@@ -20,6 +20,7 @@
   "dependencies": {
     "@astrojs/cloudflare": "^12.0.0",
     "@astrojs/react": "^4.0.0",
+    "@astrojs/sitemap": "^3.7.8",
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "aho-corasick": "^0.1.0",
@@ -29,6 +30,7 @@
     "file-saver": "^2.0.0",
     "idb": "^8.0.0",
     "jsdiff": "^1.1.1",
+    "mammoth": "^1.8.0",
     "natural": "^6.10.0",
     "pdfjs-dist": "^4.8.0",
     "pdfmake": "^0.2.0",

@@ -1,17 +1,15 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import MetaTags from '@/components/seo/MetaTags.astro';
 import '@/styles/global.css';
 ---
 
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{siteConfig.compliance.contact} | {siteConfig.name}</title>
-    <meta name="description" content={siteConfig.compliance.contact} />
-    <link rel="canonical" href={`https://${siteConfig.domain}/contact`} />
+    <MetaTags path="/contact" title={siteConfig.compliance.contact} description={siteConfig.compliance.contact} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body class="bg-gray-50 text-gray-900 antialiased">
     <LiveRegion politeness="polite">

@@ -1,0 +1,69 @@
+---
+import { siteConfig } from '@/config/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  path?: string;
+  ogImage?: string;
+  noIndex?: boolean;
+}
+
+const {
+  title,
+  description,
+  path = '/',
+  ogImage,
+  noIndex = false,
+} = Astro.props;
+
+const canonicalURL = new URL(path, `https://${siteConfig.domain}`).toString();
+const fullOGImage = ogImage 
+  ? new URL(ogImage, `https://${siteConfig.domain}`).toString() 
+  : new URL('/og-default.png', `https://${siteConfig.domain}`).toString();
+const pageTitle = title ? `${title} | ${siteConfig.name}` : `${siteConfig.name} — ${siteConfig.tagline}`;
+const pageDescription = description || siteConfig.tagline;
+---
+
+<!-- Primary Meta Tags -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="canonical" href={canonicalURL} />
+<meta name="robots" content={noIndex ? 'noindex, nofollow' : 'index, follow'} />
+
+<title>{pageTitle}</title>
+<meta name="description" content={pageDescription} />
+
+<!-- Open Graph / Facebook -->
+<meta property="og:type" content="website" />
+<meta property="og:url" content={canonicalURL} />
+<meta property="og:title" content={pageTitle} />
+<meta property="og:description" content={pageDescription} />
+<meta property="og:image" content={fullOGImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:site_name" content={siteConfig.name} />
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:url" content={canonicalURL} />
+<meta name="twitter:title" content={pageTitle} />
+<meta name="twitter:description" content={pageDescription} />
+<meta name="twitter:image" content={fullOGImage} />
+
+<!-- JSON-LD Structured Data: WebSite with SearchAction -->
+<script type="application/ld+json" set:html={JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: siteConfig.name,
+  url: `https://${siteConfig.domain}`,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: {
+      '@type': 'EntryPoint',
+      urlTemplate: `https://${siteConfig.domain}/search?q={search_term_string}`,
+    },
+    'query-input': 'required name=search_term_string',
+  },
+})} />
+</script>

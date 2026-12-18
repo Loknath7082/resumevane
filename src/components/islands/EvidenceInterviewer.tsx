@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import type { KeyboardEvent } from 'react';
 import { LiveRegion } from '../ui/LiveRegion';
 
 interface InterviewQuestion {
@@ -77,7 +78,7 @@ export function EvidenceInterviewer({
     onAnswer(answerList);
   }, [questions, answers, onAnswer]);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent, index: number) => {
+  const handleKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>, index: number) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       handleSubmit();

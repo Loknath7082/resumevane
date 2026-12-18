@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -8,7 +10,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:4321',
+    baseURL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -16,8 +18,29 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      name: 'production-gate',
+      use: { 
+        ...devices['Desktop Chrome'],
+      },
+      testMatch: 'tests/e2e/production-gate.spec.ts',
+    },
+    {
+      name: 'ui-polish',
+      use: { 
+        ...devices['Desktop Chrome'],
+      },
+      testMatch: 'tests/e2e/ui-polish.spec.ts',
+    },
+    {
+      name: 'seo-sharing',
+      use: { 
+        ...devices['Desktop Chrome'],
+      },
+      testMatch: 'tests/e2e/seo-sharing.spec.ts',
+    },
   ],
-  webServer: {
+  webServer: process.env.PLAYWRIGHT_BASE_URL ? undefined : {
     command: 'npx serve dist -l 4321',
     url: 'http://localhost:4321',
     reuseExistingServer: !process.env.CI,

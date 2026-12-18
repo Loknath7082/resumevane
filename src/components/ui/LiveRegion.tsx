@@ -1,11 +1,12 @@
 'use client';
 
 import { forwardRef } from 'react';
+import type { ReactNode } from 'react';
 
 interface LiveRegionProps {
   politeness?: 'polite' | 'assertive' | 'off';
   message?: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
   className?: string;
 }
 

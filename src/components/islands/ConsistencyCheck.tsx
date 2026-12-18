@@ -199,7 +199,6 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
   return (
     <section className="space-y-4" aria-live="polite" aria-label="Consistency Check Results">
-      <h3 className="text-lg font-semibold text-gray-900">4-Way Consistency Check</h3>
       
       <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
         <h4 className="font-medium text-gray-900">Data Sources</h4>
@@ -207,12 +206,12 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
         <div className="space-y-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              LinkedIn Profile HTML <span className="text-gray-500">(optional)</span>
+              LinkedIn Headline &amp; About Text <span className="text-gray-500">(optional)</span>
             </label>
             <textarea
               value={linkedinHtml}
               onChange={e => setLinkedinHtml(e.target.value)}
-              placeholder="Paste your LinkedIn profile page HTML here..."
+              placeholder="Paste your LinkedIn headline &amp; about text here (plain text or HTML)..."
               className="w-full p-2 border border-gray-300 rounded-md text-sm font-mono min-h-[100px]"
               rows={4}
             />

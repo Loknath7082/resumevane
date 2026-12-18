@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import type { ChangeEvent } from 'react';
 import { detectColumns, type ColumnDetectionResult, type PageData } from '../../lib/algorithms/columnDetection';
 
 interface ATSXRayProps {
@@ -30,7 +31,7 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
     setLocalText(text);
   }, [text]);
 
-  const handleTextChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleTextChange = useCallback((e: ChangeEvent<HTMLTextAreaElement>) => {
     const newText = e.target.value;
     setLocalText(newText);
     onTextChange(newText);
@@ -71,9 +72,7 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label htmlFor="ats-xray-text" className="block text-sm font-medium text-gray-700">
-            ATS X-Ray View
-          </label>
+          <span className="text-sm font-medium text-gray-700">ATS X-Ray View</span>
           <button
             type="button"
             onClick={handleCopy}
@@ -92,23 +91,6 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
           className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 font-mono text-sm focus:ring-2 focus:ring-brand focus:border-transparent"
           aria-label="ATS X-Ray view — extracted resume text"
         />
-      </div>
-
-      <div className="space-y-2">
-        <label htmlFor="paste-text-fallback" className="block text-sm font-medium text-gray-700">
-          Or Paste Resume Text Directly
-        </label>
-        <textarea
-          id="paste-text-fallback"
-          onChange={handleTextChange}
-          rows={6}
-          className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent"
-          placeholder="Paste your resume text here if PDF extraction doesn't work well..."
-          aria-label="Paste resume text directly"
-        />
-        <p className="text-sm text-gray-500">
-          Text pasted here will run through the same audit pipeline.
-        </p>
       </div>
     </div>
   );

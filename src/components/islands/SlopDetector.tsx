@@ -46,7 +46,6 @@ export function SlopDetector({ text }: SlopDetectorProps) {
 
   return (
     <section className="space-y-3" aria-live="polite" aria-label="AI-Slop Detection Results">
-      <h3 className="text-lg font-semibold text-gray-900">AI-Slop Detection</h3>
       <ul className="space-y-2" role="list">
         {signals.map((signal, index) => (
           <li key={`${signal.type}-${index}`} className="relative">

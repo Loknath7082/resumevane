@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { knockoutQuestions, validateAnswer } from '../../lib/algorithms/knockoutRules';
 import type { KnockoutAnswers } from '../../types';
 

@@ -1,0 +1,26 @@
+---
+import { siteConfig } from '@/config/site';
+import sitemap from '@astrojs/sitemap';
+
+export default sitemap({
+  site: `https://${siteConfig.domain}`,
+  filter: (page) => {
+    // Exclude API routes, dashboard, and dynamic paid-mode pages
+    if (page.startsWith('/api/')) return false;
+    if (page === '/dashboard') return false;
+    if (page === '/paid-mode') return false;
+    return true;
+  },
+  changefreq: 'weekly',
+  lastmod: new Date(),
+  serialize: (item) => {
+    // Set changefreq based on page type
+    if (['/', '/about', '/contact', '/pricing'].includes(item.url)) {
+      return { ...item, changefreq: 'weekly' };
+    }
+    if (['/privacy', '/terms', '/refund'].includes(item.url)) {
+      return { ...item, changefreq: 'monthly' };
+    }
+    return { ...item, changefreq: 'weekly' };
+  },
+});

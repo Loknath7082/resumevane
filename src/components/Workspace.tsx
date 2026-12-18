@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { PDFExtractor } from './islands/PDFExtractor';
 import { ATSXRay } from './islands/ATSXRay';
 import { KeywordMatcher } from './islands/KeywordMatcher';
@@ -8,6 +8,8 @@ import { KnockoutQuiz } from './islands/KnockoutQuiz';
 import { SlopDetector } from './islands/SlopDetector';
 import { ConsistencyCheck } from './islands/ConsistencyCheck';
 import { ExportBox } from './islands/ExportBox';
+import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState';
+import { InlineError } from '@/components/ui/ErrorState';
 import type { PageData, ExportResumeData, SlopSignal } from '../types';
 import { extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
@@ -30,6 +32,7 @@ export function Workspace() {
   const [matchedKeywords, setMatchedKeywords] = useState<MatchedKeyword[]>([]);
   const [missingKeywords, setMissingKeywords] = useState<string[]>([]);
   const [isKeywordProcessing, setIsKeywordProcessing] = useState(false);
+  const [keywordError, setKeywordError] = useState<string | null>(null);
   
   // Slop detection state
   const [slopSignals, setSlopSignals] = useState<SlopSignal[]>([]);
@@ -62,9 +65,11 @@ export function Workspace() {
     if (!jdText.trim() || !resumeText.trim()) {
       setMatchedKeywords([]);
       setMissingKeywords([]);
+      setKeywordError(null);
       return;
     }
     setIsKeywordProcessing(true);
+    setKeywordError(null);
     try {
       const keywords = await extractKeywords(jdText, 30);
       const matches = await findMatches(resumeText, keywords);
@@ -85,7 +90,8 @@ export function Workspace() {
       setMissingKeywords(missing);
       setCompletedSteps(prev => new Set([...prev, 2]));
     } catch (error) {
-      console.error('Keyword matching failed:', error);
+      const message = error instanceof Error ? error.message : 'Keyword matching failed';
+      setKeywordError(message);
       setMatchedKeywords([]);
       setMissingKeywords([]);
     } finally {
@@ -156,11 +162,11 @@ export function Workspace() {
   }, [resumeText, matchedKeywords, missingKeywords]);
 
   // Run effects
-  React.useEffect(() => {
+  useEffect(() => {
     processKeywords();
   }, [processKeywords]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     runSlopDetection();
   }, [runSlopDetection]);
 
@@ -289,7 +295,13 @@ export function Workspace() {
                   </div>
 
                   {isKeywordProcessing ? (
-                    <div className="text-sm text-gray-600" role="status">Analyzing keywords…</div>
+                    <SectionLoadingState text="Analyzing keywords…" />
+                  ) : keywordError ? (
+                    <InlineError
+                      message={keywordError}
+                      onRetry={processKeywords}
+                      retryLabel="Retry"
+                    />
                   ) : (
                     <KeywordMatcher
                       resumeText={resumeText}
@@ -466,9 +478,6 @@ export function Workspace() {
           <div className="lg:col-span-1">
             <section aria-labelledby="knockout-heading" className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm sticky top-24 h-fit">
               <h2 id="knockout-heading" className="text-lg font-semibold text-gray-900 mb-4">Indian Market Knockout</h2>
-              <p className="text-sm text-gray-600 mb-6">
-                Answer these 5 questions to filter out roles that don't match your requirements.
-              </p>
               <KnockoutQuiz />
             </section>
           </div>
