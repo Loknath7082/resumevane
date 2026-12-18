@@ -1,6 +1,5 @@
 ---
 import { siteConfig } from '@/config/site';
-import FocusRing from '@/components/ui/FocusRing.astro';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
 ---
 
@@ -14,7 +13,6 @@ import LiveRegion from '@/components/ui/LiveRegion.astro';
     <link rel="canonical" href={`https://${siteConfig.domain}/contact`} />
   </head>
   <body class="bg-gray-50 text-gray-900 antialiased">
-    <FocusRing />
     <LiveRegion politeness="polite">
       <p id="page-announcement">Contact page loaded</p>
     </LiveRegion>
