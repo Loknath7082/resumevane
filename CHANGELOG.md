@@ -55,3 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Sentence splitting for long sentences, passive-to-active voice conversion
 - Reuses Phase 1 constants (BUZZWORDS, REVEAL_BRIDGES, STAGED_OPENERS, INFLATED_VERBS)
 - detectSlop() re-exported for compatibility
+
+### Added (Plan 02-09: Server Orchestration + Side-by-Side Diff + PackDownloader)
+- Server-side tailor orchestration (src/lib/ai/tailor.ts): multi-turn pipeline (interviewer → fact extraction → tailor → humanize → diff → pack)
+- computeBulletDiffs() using jsdiff diffWords for bullet-level diffs
+- SideBySideDiff React Island (src/components/islands/SideBySideDiff.tsx) with client:visible, inline diff view, per-bullet Accept/Reject
+- PackDownloader React Island (src/components/islands/PackDownloader.tsx) with client:visible, 5 download buttons (PDF, DOCX, LinkedIn.txt, ColdDM.txt, InterviewQA.txt)
+- Application pack generation with buildApplicationPack()
