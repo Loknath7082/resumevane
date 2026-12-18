@@ -46,3 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interviewer schemas: InterviewQuestionsSchema (3 questions with id, question, field enum, context), InterviewAnswersSchema, InterviewFactsSchema (extractedFacts with confidence)
 - Application Pack schema: ApplicationPackSchema with 4 artifacts (tailoredResumeMarkdown, linkedInSync, coldDM, interviewQA with 5 STAR Q&A)
 - Character limits enforced: LinkedIn headline 220, about 2600, Cold DM subject 100, body 500, cta 50
+
+### Added (Plan 02-08b: Prompt Templates + Humanizer)
+- Extended promptTemplates with buildInterviewPrompt and buildFactExtractionPrompt (XML delimiters)
+- Zero-Jargon Humanizer (src/lib/algorithms/slopRules.ts): humanizeText() implementing all 7 signal transformations
+  - Em-dash replacement, buzzword removal, reveal bridge fixing, staged opener removal
+  - Forced triad breaking (A, B, and C → A. B. C.), inflated verb deflation
+  - Sentence splitting for long sentences, passive-to-active voice conversion
+- Reuses Phase 1 constants (BUZZWORDS, REVEAL_BRIDGES, STAGED_OPENERS, INFLATED_VERBS)
+- detectSlop() re-exported for compatibility
