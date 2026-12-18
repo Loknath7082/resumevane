@@ -49,8 +49,8 @@
 | ID | Requirement | Source | Priority | Phase | Acceptance Criteria | Status |
 |----|-------------|--------|----------|-------|---------------------|
 | REQ-FREE-005 | JD keyword extraction: TF-IDF + phrase matching (Aho-Corasick) client-side | RESEARCH §FEATURES | P0 | 2 | Top 30 keywords extracted; phrase matching finds multi-word terms | ✅ Complete |
-| REQ-FREE-006 | Match/Missing keywords display with counts | PROJECT.md §3.1 | P0 | 2 | Green check for matched, red X for missing; click to highlight in resume | ⏳ Pending |
-| REQ-FREE-007 | Indian knockout questionnaire: experience, location, visa, notice period, salary | RESEARCH §FEATURES, §PITFALLS | P0 | 2 | 5-question modal; Apply/Skip badge per question; stored in localStorage | ⏳ Pending |
+| REQ-FREE-006 | Match/Missing keywords display with counts | PROJECT.md §3.1 | P0 | 2 | Green check for matched, red X for missing; click to highlight in resume | ✅ Complete |
+| REQ-FREE-007 | Indian knockout questionnaire: experience, location, visa, notice period, salary | RESEARCH §FEATURES, §PITFALLS | P0 | 2 | 5-question modal; Apply/Skip badge per question; stored in localStorage | ✅ Complete |
 | REQ-FREE-008 | AI-slop detection: 7-signal rule engine (em-dash, buzzwords, reveal bridges, staged openers, forced triads, inflated claims, stock AI words) | PROJECT.md §3.1, RESEARCH §FEATURES | P0 | 2 | Flags render inline with tooltip explaining each signal; zero false positives on clean resumes | ⏳ Pending |
 | REQ-FREE-009 | Optional 4-way consistency check: LinkedIn headline/about (pasted HTML), GitHub (API), Portfolio (fetch) | PROJECT.md §3.1, RESEARCH §FEATURES | P0 | 2 | Mismatch report with diffs; GitHub public repo validation; portfolio meta tag check | ⏳ Pending |
 
