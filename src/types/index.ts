@@ -34,11 +34,10 @@ export interface KeywordMatch {
 }
 
 export interface SlopSignal {
-  id: string;
-  name: string;
-  detected: boolean;
-  confidence: number;
-  evidence: string;
+  type: 'em-dash' | 'buzzword' | 'reveal-bridge' | 'staged-opener' | 'forced-triad' | 'inflated-verb' | 'sentence-structure';
+  message: string;
+  count: number;
+  locations: number[];
 }
 
 export interface ConsistencyCheck {
