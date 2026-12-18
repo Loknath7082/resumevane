@@ -21,6 +21,11 @@ declare namespace App {
         RAZORPAY_WEBHOOK_SECRET: string;
       };
     };
+    // Auth middleware sets these
+    passHash?: string;
+    passCredits?: number;
+    // Turnstile middleware sets this
+    turnstileVerified?: boolean;
   }
 }
 

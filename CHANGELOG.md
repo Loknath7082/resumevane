@@ -25,3 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDFExtractor textContent filtering for TextItem vs TextMarkedContent types
 - ExportBox async PDF generation with proper await
 - Missing type declarations for file-saver, pdfmake, pdfkit
+
+### Added (Plan 02-06: Turnstile + Rate Limiter)
+- Turnstile verification middleware (src/middleware/turnstile.ts) with Cloudflare siteverify API integration
+- Rate limiting middleware (src/middleware/rateLimit.ts) enforcing 2 req/min per Magic Pass via Cloudflare RATE_LIMITER binding
+- TurnstileWidget React Island (src/components/islands/TurnstileWidget.tsx) with client:visible hydration
+- TURNSTILE_SECRET and RATE_LIMITER bindings added to cloudflare.config.ts
