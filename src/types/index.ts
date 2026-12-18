@@ -53,6 +53,16 @@ export interface KnockoutAnswer {
   badge: 'apply' | 'skip';
 }
 
+export interface KnockoutQuestion {
+  id: string;
+  label: string;
+  type: 'select' | 'radio';
+  options: string[];
+  required: boolean;
+}
+
+export type KnockoutAnswers = Record<string, string>;
+
 export interface ResumeData {
   text: string;
   pageData: PageData[];

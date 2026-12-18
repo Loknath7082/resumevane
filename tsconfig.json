@@ -7,5 +7,5 @@
     "noPropertyAccessFromIndexSignature": true,
     "types": ["@cloudflare/workers-types", "vitest/globals"]
   },
-  "include": ["src/**/*", "cloudflare.config.ts", "scripts/**/*", "astro.config.mjs"]
+  "include": ["src/**/*", "cloudflare.config.ts", "scripts/**/*", "astro.config.mjs", "src/types/**/*.d.ts"]
 }
