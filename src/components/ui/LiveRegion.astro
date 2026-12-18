@@ -1,17 +1,12 @@
 ---
 // LiveRegion component - wraps dynamic content with aria-live for screen reader announcements
-interface Props {
-  politeness?: 'polite' | 'assertive';
-  class?: string;
-}
-
 const { politeness = 'polite', class: className = '' } = Astro.props;
 ---
 
 <div 
   aria-live={politeness} 
   aria-atomic="true" 
-  class="sr-only {className}"
+  class={`sr-only ${className}`}
 >
   <slot />
 </div>

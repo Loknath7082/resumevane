@@ -1,5 +1,4 @@
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'docx';
-import { saveAs } from 'file-saver';
 import type { ExportResumeData } from '../../types';
 
 export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> {

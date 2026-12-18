@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { getDocument, GlobalWorkerOptions, TextContent, TextItem } from 'pdfjs-dist';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 
 // CRITICAL: Set workerSrc at module level BEFORE any getDocument() call
 GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -13,7 +13,7 @@ interface PDFExtractorProps {
 interface PageData {
   pageNumber: number;
   text: string;
-  items: TextItem[];
+  items: Array<{ str: string; transform: number[]; width: number; height: number; fontName: string }>;
 }
 
 export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
@@ -40,18 +40,22 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
 
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         const page = await pdf.getPage(pageNum);
-        const textContent: TextContent = await page.getTextContent({ disableCombineTextItems: true });
+        const textContent = await page.getTextContent();
 
-        const pageText = textContent.items
-          .map((item: TextItem) => item.str)
-          .join(' ');
+        // Filter for TextItem only (has 'str' property)
+        const textItems = textContent.items
+          .filter((item): item is { str: string; transform: number[]; width: number; height: number; fontName: string; dir: string; hasEOL: boolean } => 
+            'str' in item && typeof item.str === 'string'
+          );
+
+        const pageText = textItems.map((item) => item.str).join(' ');
 
         fullText += pageText + '\n';
 
         pageData.push({
           pageNumber: pageNum,
           text: pageText,
-          items: textContent.items as TextItem[],
+          items: textItems,
         });
       }
 

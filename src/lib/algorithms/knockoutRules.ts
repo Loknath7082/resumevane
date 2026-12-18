@@ -1,4 +1,4 @@
-import type { KnockoutQuestion, KnockoutAnswers } from '../../types';
+import type { KnockoutQuestion } from '../../types';
 
 /**
  * Indian Market Knockout Questionnaire - 5 questions

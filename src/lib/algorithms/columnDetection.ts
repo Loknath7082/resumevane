@@ -12,7 +12,7 @@ interface TextItemWithTransform {
   fontName: string;
 }
 
-interface PageData {
+export interface PageData {
   pageNumber: number;
   text: string;
   items: TextItemWithTransform[];
@@ -63,9 +63,13 @@ export function detectColumns(pageData: PageData[]): ColumnDetectionResult {
   // Find gaps > 30% page width
   let significantGaps = 0;
   for (let i = 1; i < allXCoords.length; i++) {
-    const gap = allXCoords[i] - allXCoords[i - 1];
-    if (gap > GAP_THRESHOLD_PT) {
-      significantGaps++;
+    const current = allXCoords[i];
+    const previous = allXCoords[i - 1];
+    if (current !== undefined && previous !== undefined) {
+      const gap = current - previous;
+      if (gap > GAP_THRESHOLD_PT) {
+        significantGaps++;
+      }
     }
   }
 

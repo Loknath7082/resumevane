@@ -82,14 +82,14 @@ describe('Export Functions', () => {
   });
 
   describe('generateResumePDF', () => {
-    it('returns a PdfMakeInstance with download method', () => {
-      const pdf = generateResumePDF(sampleData);
+    it('returns a PdfMakeInstance with download method', async () => {
+      const pdf = await generateResumePDF(sampleData);
       expect(pdf).toBeDefined();
       expect(typeof pdf.download).toBe('function');
     });
 
-    it('calls pdfmake.createPdf with correct document structure', () => {
-      const pdf = generateResumePDF(sampleData);
+    it('calls pdfmake.createPdf with correct document structure', async () => {
+      const pdf = await generateResumePDF(sampleData);
       expect(pdf).toBeDefined();
     });
   });

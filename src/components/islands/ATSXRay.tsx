@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { detectColumns, ColumnDetectionResult, PageDataForDetection } from '../../lib/algorithms/columnDetection';
+import { detectColumns, type ColumnDetectionResult, type PageData } from '../../lib/algorithms/columnDetection';
 
 interface ATSXRayProps {
   text: string;
-  pageData: PageDataForDetection[];
+  pageData: PageData[];
   onTextChange: (text: string) => void;
 }
 

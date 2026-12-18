@@ -17,7 +17,7 @@ export function findMatches(text: string, keywords: string[]): Map<string, numbe
   const matches = new Map<string, number>();
   const lowerText = text.toLowerCase();
   
-  ac.search(lowerText, (keyword: string, data: unknown, offset: number) => {
+  ac.search(lowerText, (keyword: string, _data: unknown, _offset: number) => {
     matches.set(keyword, (matches.get(keyword) || 0) + 1);
   });
   

@@ -16,9 +16,9 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
   const [aiOutput, setAiOutput] = useState('');
   const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'complete'>('idle');
 
-  const handlePDFDownload = () => {
+  const handlePDFDownload = async () => {
     setDownloadStatus('pdf');
-    const pdf = generateResumePDF(resumeData);
+    const pdf = await generateResumePDF(resumeData);
     const filename = generateFilename(role, 'pdf');
     pdf.download(filename);
     setDownloadStatus('complete');

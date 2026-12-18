@@ -7,20 +7,6 @@ interface ConsistencyCheckProps {
   resumeText: string;
 }
 
-interface LinkedInData {
-  headline: string;
-  about: string;
-}
-
-interface GitHubData {
-  repos: Array<{ name: string; language: string | null }>;
-}
-
-interface PortfolioData {
-  title: string;
-  description: string;
-}
-
 interface CheckResult {
   source: 'linkedin' | 'github' | 'portfolio';
   status: 'verified' | 'partial' | 'failed' | 'skipped';
@@ -44,7 +30,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
     return [...new Set(words)];
   };
 
-  const compareSources = (resumeKeywords: string[], sourceKeywords: string[], sourceName: string) => {
+  const compareSources = (resumeKeywords: string[], sourceKeywords: string[]) => {
     const matches = resumeKeywords.filter(kw => sourceKeywords.some(sk => sk.includes(kw) || kw.includes(sk)));
     const mismatches = resumeKeywords.filter(kw => !sourceKeywords.some(sk => sk.includes(kw) || kw.includes(sk)));
     return { matches, mismatches };
@@ -66,7 +52,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       
       const resumeKeywords = extractKeywords(resumeText);
       const linkedinKeywords = extractKeywords(`${headline} ${about}`);
-      const { matches, mismatches } = compareSources(resumeKeywords, linkedinKeywords, 'linkedin');
+      const { matches, mismatches } = compareSources(resumeKeywords, linkedinKeywords);
       
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'linkedin');
@@ -115,7 +101,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       
       const resumeKeywords = extractKeywords(resumeText);
       const githubKeywords = extractKeywords([...languages, ...repoNames].join(' '));
-      const { matches, mismatches } = compareSources(resumeKeywords, githubKeywords, 'github');
+      const { matches, mismatches } = compareSources(resumeKeywords, githubKeywords);
       
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'github');
@@ -159,7 +145,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       
       const resumeKeywords = extractKeywords(resumeText);
       const portfolioKeywords = extractKeywords(`${title} ${description}`);
-      const { matches, mismatches } = compareSources(resumeKeywords, portfolioKeywords, 'portfolio');
+      const { matches, mismatches } = compareSources(resumeKeywords, portfolioKeywords);
       
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'portfolio');

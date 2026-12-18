@@ -1,39 +1,15 @@
 import pdfMake from 'pdfmake/build/pdfmake';
+import pdfFonts from 'pdfmake/build/vfs_fonts';
 import type { ExportResumeData } from '../../types';
+import type { TDocumentDefinitions, PageSize } from 'pdfmake/interfaces';
 
-let fontsRegistered = false;
+// Register pdfmake's built-in fonts (includes Helvetica, Times, Courier, etc.)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(pdfMake as Record<string, any>)['vfs'] = (pdfFonts as Record<string, any>)['vfs'];
 
-function registerFonts() {
-  if (fontsRegistered) return;
-  try {
-    // Register standard fonts (no VFS needed) - Helvetica only for ATS safety
-    pdfMake.addFontContainer({
-      standardFonts: [
-        require('pdfkit/standard-fonts/Helvetica'),
-        require('pdfkit/standard-fonts/HelveticaBold'),
-        require('pdfkit/standard-fonts/HelveticaOblique'),
-        require('pdfkit/standard-fonts/HelveticaBoldOblique'),
-      ],
-      fonts: {
-        Helvetica: {
-          normal: 'Helvetica',
-          bold: 'Helvetica-Bold',
-          italics: 'Helvetica-Oblique',
-          bolditalics: 'Helvetica-BoldOblique',
-        },
-      },
-    });
-    fontsRegistered = true;
-  } catch {
-    // Fonts may not be available in test environment - pdfmake will use built-in defaults
-    fontsRegistered = true;
-  }
-}
-
-export function generateResumePDF(data: ExportResumeData) {
-  registerFonts();
-  const docDefinition = {
-    pageSize: 'LETTER',
+export async function generateResumePDF(data: ExportResumeData) {
+  const docDefinition: TDocumentDefinitions = {
+    pageSize: 'LETTER' as PageSize,
     pageMargins: [72, 72, 72, 72], // 1in margins
     defaultStyle: { font: 'Helvetica', fontSize: 11, lineHeight: 1.4 },
     content: [

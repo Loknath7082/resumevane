@@ -1,4 +1,4 @@
-import { SlopSignal } from '../algorithms/slopRules';
+import type { SlopSignal } from '../algorithms/slopRules';
 
 const BUZZWORDS = [
   'spearheaded',
@@ -15,20 +15,12 @@ const BUZZWORDS = [
   'transformative',
 ];
 
-const REVEAL_BRIDGES = [
-  /not just \w+ but \w+/gi,
-  /it's not \w+, it's \w+/gi,
-  /no \w+, no \w+, no \w+/gi,
-];
-
 const STAGED_OPENERS = [
   "in today's fast-paced world",
   'in the realm of',
   'delving into',
   'navigating the landscape',
 ];
-
-const FORCED_TRIADS = /([\w-]+),\s+([\w-]+),\s+and\s+([\w-]+)/g;
 
 const INFLATED_VERBS = ['single-handedly', 'revolutionized', 'pioneered'];
 

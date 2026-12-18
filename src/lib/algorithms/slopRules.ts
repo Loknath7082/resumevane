@@ -67,7 +67,7 @@ export function detectSlop(text: string): SlopSignal[] {
   }
 
   // 3. Reveal bridges
-  let revealBridgeMatches: RegExpMatchArray[] = [];
+  const revealBridgeMatches: RegExpMatchArray[] = [];
   REVEAL_BRIDGES.forEach((pattern) => {
     const matches = [...text.matchAll(pattern)];
     revealBridgeMatches.push(...matches);
