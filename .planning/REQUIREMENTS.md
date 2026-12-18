@@ -59,8 +59,8 @@
 | ID | Requirement | Source | Priority | Phase | Acceptance Criteria | Status |
 |----|-------------|--------|----------|-------|---------------------|
 | REQ-FREE-010 | Free Smart Prompt: 1-click copy structured anti-slop prompt (Resume + JD + experience-level rules) | PROJECT.md §3.1 | P0 | 2 | Prompt includes: role, experience level, banned words, keyword injection, format constraints | ⏳ Pending |
-| REQ-FREE-011 | Paste-back box for AI output → clean 1-column ATS PDF & DOCX export | PROJECT.md §3.1 | P0 | 2 | pdfmake (PDF) + docx (DOCX) generate single-column, standard fonts (Helvetica/Times), no graphics | ⏳ Pending |
-| REQ-FREE-012 | Export filenames: `ResumeVane_<role>_<date>.pdf/.docx` | PROJECT.md §1 | P0 | 2 | Downloads trigger correctly; files open in Word/Preview without corruption | ⏳ Pending |
+| REQ-FREE-011 | Paste-back box for AI output → clean 1-column ATS PDF & DOCX export | PROJECT.md §3.1 | P0 | 2 | pdfmake (PDF) + docx (DOCX) generate single-column, standard fonts (Helvetica/Times), no graphics | ✅ Complete |
+| REQ-FREE-012 | Export filenames: `ResumeVane_<role>_<date>.pdf/.docx` | PROJECT.md §1 | P0 | 2 | Downloads trigger correctly; files open in Word/Preview without corruption | ✅ Complete |
 
 ### 1.7 Paid Mode — Magic Pass & Payments (P0 — Must Have)
 

@@ -108,6 +108,7 @@ export function KnockoutQuiz() {
                     aria-required={isRequired}
                     aria-invalid={!!error}
                     aria-describedby={error ? `${question.id}-error` : undefined}
+                    aria-label={question.label}
                     className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand ${
                       error ? 'border-red-500' : 'border-gray-300'
                     }`}
@@ -122,7 +123,7 @@ export function KnockoutQuiz() {
                     ))}
                   </select>
                 ) : (
-                  <div className="space-y-2" role="radiogroup" aria-required={isRequired} aria-invalid={!!error}>
+                  <div className="space-y-2" role="radiogroup" aria-required={isRequired} aria-invalid={!!error} aria-label={question.label}>
                     {question.options.map((option) => (
                       <label
                         key={option}

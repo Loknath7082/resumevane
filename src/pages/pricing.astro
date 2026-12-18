@@ -1,0 +1,112 @@
+---
+import { siteConfig } from '@/config/site';
+import FocusRing from '@/components/ui/FocusRing.astro';
+import LiveRegion from '@/components/ui/LiveRegion.astro';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{siteConfig.compliance.pricing} | {siteConfig.name}</title>
+    <meta name="description" content={siteConfig.compliance.pricing} />
+    <link rel="canonical" href={`https://${siteConfig.domain}/pricing`} />
+  </head>
+  <body class="bg-gray-50 text-gray-900 antialiased">
+    <FocusRing />
+    <LiveRegion politeness="polite">
+      <p id="page-announcement">Pricing page loaded</p>
+    </LiveRegion>
+
+    <header class="border-b border-gray-200 bg-white">
+      <div class="max-w-4xl mx-auto px-4 py-6">
+        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
+        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-12">
+      <section aria-labelledby="pricing-heading" class="mb-12">
+        <h2 id="pricing-heading" class="text-2xl font-semibold text-gray-900 mb-4 text-center">Simple, Transparent Pricing</h2>
+        <p class="text-center text-gray-600 max-w-2xl mx-auto mb-8">
+          All core features are free forever. Pay only for AI-powered tailoring and advanced evidence tools.
+        </p>
+
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[600px] border-collapse" role="table">
+            <thead>
+              <tr class="bg-gray-100 border-b border-gray-200">
+                <th class="text-left p-4 font-semibold text-gray-900">Feature</th>
+                <th class="text-center p-4 font-semibold text-gray-900">Free</th>
+                <th class="text-center p-4 font-semibold text-brand">Paid (₹{siteConfig.priceInr} / {siteConfig.creditsPerPack} credits)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+              {siteConfig.freeFeatures.map((feature, index) => (
+                <tr class={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                  <td class="p-4 text-gray-700">{feature}</td>
+                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
+                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
+                </tr>
+              ))}
+              {siteConfig.paidFeatures.map((feature, index) => (
+                <tr class={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                  <td class="p-4 text-gray-700">{feature}</td>
+                  <td class="text-center p-4 text-gray-400">—</td>
+                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-8 text-center">
+          <p class="text-sm text-gray-500 mb-4">
+            Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. No expiry. Stored locally in your browser.
+          </p>
+          <button
+            class="px-8 py-3 bg-brand text-white rounded-md font-medium hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 transition-colors"
+            disabled
+            aria-disabled="true"
+          >
+            Get Started — ₹{siteConfig.priceInr} (Coming in Phase 2)
+          </button>
+        </div>
+      </section>
+
+      <section aria-labelledby="free-details-heading" class="mb-12">
+        <h3 id="free-details-heading" class="text-xl font-semibold text-gray-900 mb-4">What's Free Forever</h3>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {siteConfig.freeFeatures.map((feature) => (
+            <div key={feature} class="p-4 bg-white border border-gray-200 rounded-lg">
+              <p class="text-gray-700">{feature}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="paid-details-heading">
+        <h3 id="paid-details-heading" class="text-xl font-semibold text-gray-900 mb-4">What You Get with Magic Pass</h3>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {siteConfig.paidFeatures.map((feature) => (
+            <div key={feature} class="p-4 bg-white border border-gray-200 rounded-lg">
+              <p class="text-gray-700">{feature}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-gray-200 bg-white mt-12">
+      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
+        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
+        <nav class="mt-2 flex justify-center gap-6">
+          <a href="/privacy" className="hover:underline">Privacy</a>
+          <a href="/terms" className="hover:underline">Terms</a>
+          <a href="/refund" className="hover:underline">Refund Policy</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

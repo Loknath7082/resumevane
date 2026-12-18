@@ -1,0 +1,100 @@
+---
+import { siteConfig } from '@/config/site';
+import FocusRing from '@/components/ui/FocusRing.astro';
+import LiveRegion from '@/components/ui/LiveRegion.astro';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{siteConfig.compliance.privacy} | {siteConfig.name}</title>
+    <meta name="description" content={siteConfig.compliance.privacy} />
+    <link rel="canonical" href={`https://${siteConfig.domain}/privacy`} />
+  </head>
+  <body class="bg-gray-50 text-gray-900 antialiased">
+    <FocusRing />
+    <LiveRegion politeness="polite">
+      <p id="page-announcement">Privacy Policy page loaded</p>
+    </LiveRegion>
+
+    <header class="border-b border-gray-200 bg-white">
+      <div class="max-w-4xl mx-auto px-4 py-6">
+        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
+        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-12">
+      <section aria-labelledby="privacy-heading" class="mb-12">
+        <h2 id="privacy-heading" class="text-2xl font-semibold text-gray-900 mb-4">Privacy Policy</h2>
+        <p class="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+
+        <div class="prose prose-gray max-w-none space-y-8">
+          <section aria-labelledby="data-collection-heading">
+            <h3 id="data-collection-heading" class="text-xl font-semibold text-gray-900">Data We Collect</h3>
+            <p class="text-gray-700 leading-relaxed">
+              <strong>We collect zero personal data.</strong> Your resume text, job descriptions, and any analysis results are processed entirely in your browser (client-side). Nothing is sent to our servers, stored in databases, or logged.
+            </p>
+            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+              <li>No resume or JD storage — ever</li>
+              <li>No account creation required</li>
+              <li>No email collection for free features</li>
+              <li>No analytics, tracking pixels, or third-party scripts</li>
+              <li>No cookies (not even essential ones)</li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="magic-pass-heading">
+            <h3 id="magic-pass-heading" class="text-xl font-semibold text-gray-900">Magic Pass Credits</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              When you purchase a Magic Pass, the 7 credits are stored locally in your browser using IndexedDB. The purchase token is hashed with SHA-256 before being stored — we cannot reverse it to identify you. Credits never expire and are tied to your browser, not your identity.
+            </p>
+          </section>
+
+          <section aria-labelledby="third-party-heading">
+            <h3 id="third-party-heading" class="text-xl font-semibold text-gray-900">Third-Party Services</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              We use Razorpay for payment processing. When you purchase a Magic Pass, Razorpay collects payment details per their privacy policy. We receive only a confirmation webhook with the credit amount — no personal identifiers.
+            </p>
+          </section>
+
+          <section aria-labelledby="data-retention-heading">
+            <h3 id="data-retention-heading" class="text-xl font-semibold text-gray-900">Data Retention</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              <strong>We retain nothing.</strong> No server logs contain your resume content. No backups of your data exist. Magic Pass credits persist in your browser until you clear browser data.
+            </p>
+          </section>
+
+          <section aria-labelledby="your-rights-heading">
+            <h3 id="your-rights-heading" class="text-xl font-semibold text-gray-900">Your Rights</h3>
+            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+              <li>Delete all local data anytime by clearing browser storage for {siteConfig.domain}</li>
+              <li>No account to delete — because we never created one</li>
+              <li>Request Razorpay data deletion per their policy if you made a purchase</li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="contact-privacy-heading">
+            <h3 id="contact-privacy-heading" class="text-xl font-semibold text-gray-900">Contact</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              Questions about this policy? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline">{siteConfig.supportEmail}</a>
+            </p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-gray-200 bg-white mt-12">
+      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
+        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
+        <nav class="mt-2 flex justify-center gap-6">
+          <a href="/terms" className="hover:underline">Terms</a>
+          <a href="/refund" className="hover:underline">Refund Policy</a>
+          <a href="/contact" className="hover:underline">Contact</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

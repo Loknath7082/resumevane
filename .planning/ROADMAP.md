@@ -78,7 +78,7 @@
 | 01-04-PLAN.md | ATS X-Ray view, 2-column detection (30% gap), warning banner, text paste integration | 3 | REQ-FREE-002, REQ-FREE-003 | ✅ Complete |
 | 01-06-PLAN.md | KeywordMatcher UI (match/missing with highlighting), KnockoutQuiz (5 questions, localStorage) | 4 | REQ-FREE-006, REQ-FREE-007 | ✅ Complete |
 | 01-07-PLAN.md | SlopDetector (7 signals), ConsistencyCheck (LinkedIn/GitHub/Portfolio), SmartPrompt (3 variants), /api/audit endpoint | 4 | REQ-FREE-008, REQ-FREE-009, REQ-FREE-010 | ⏳ Pending |
-| 01-08-PLAN.md | Export (pdfmake PDF + docx DOCX), 6 compliance pages, FocusRing/LiveRegion accessibility | 5 | REQ-FREE-011, REQ-FREE-012, REQ-COMP-001-003, REQ-A11Y-001-003 | ⏳ Pending |
+| 01-08-PLAN.md | Export (pdfmake PDF + docx DOCX), 6 compliance pages, FocusRing/LiveRegion accessibility | 5 | REQ-FREE-011, REQ-FREE-012, REQ-COMP-001-003, REQ-A11Y-001-003 | ✅ Complete |
 | 01-09-PLAN.md | CI/CD enhancement (axe-core, changelog gate), preview deployment, Phase 1 Gate verification | 6 | REQ-ENG-001, REQ-INFRA-004, REQ-SEC-001, REQ-A11Y-001-003 | ⏳ Pending |
 
 ---

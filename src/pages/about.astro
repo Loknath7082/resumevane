@@ -1,0 +1,98 @@
+---
+import { siteConfig } from '@/config/site';
+import FocusRing from '@/components/ui/FocusRing.astro';
+import LiveRegion from '@/components/ui/LiveRegion.astro';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{siteConfig.compliance.about} | {siteConfig.name}</title>
+    <meta name="description" content={siteConfig.compliance.about} />
+    <link rel="canonical" href={`https://${siteConfig.domain}/about`} />
+  </head>
+  <body class="bg-gray-50 text-gray-900 antialiased">
+    <FocusRing />
+    <LiveRegion politeness="polite">
+      <p id="page-announcement">About page loaded</p>
+    </LiveRegion>
+
+    <header class="border-b border-gray-200 bg-white">
+      <div class="max-w-4xl mx-auto px-4 py-6">
+        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
+        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-12">
+      <section aria-labelledby="mission-heading" class="mb-12">
+        <h2 id="mission-heading" class="text-2xl font-semibold text-gray-900 mb-4">Our Mission</h2>
+        <div class="prose prose-gray max-w-none">
+          <p class="text-gray-700 leading-relaxed">
+            {siteConfig.name} helps Indian tech professionals create ATS-optimized resumes that pass automated screening systems and reach human recruiters. Our tools analyze your resume against job descriptions, detect formatting issues that confuse ATS parsers, and identify AI-generated language patterns that recruiters flag.
+          </p>
+          <p class="text-gray-700 leading-relaxed mt-4">
+            We believe the hiring process should be fair and transparent. Every feature we build is designed to give you confidence that your resume represents your true experience — no fluff, no hallucinations, just clear evidence of your skills and impact.
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="values-heading" class="mb-12">
+        <h2 id="values-heading" class="text-2xl font-semibold text-gray-900 mb-4">Our Values</h2>
+        <ul class="space-y-4">
+          <li class="flex gap-3">
+            <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">1</span>
+            <div>
+              <h3 class="font-medium text-gray-900">ATS Safety First</h3>
+              <p class="text-gray-600 text-sm mt-1">Every export uses standard fonts, single-column layout, and 1-inch margins — guaranteed to parse correctly.</p>
+            </div>
+          </li>
+          <li class="flex gap-3">
+            <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">2</span>
+            <div>
+              <h3 class="font-medium text-gray-900">Zero Data Storage</h3>
+              <p class="text-gray-600 text-sm mt-1">Your resume and job description never leave your browser. No accounts, no tracking, no cookies.</p>
+            </div>
+          </li>
+          <li class="flex gap-3">
+            <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">3</span>
+            <div>
+              <h3 class="font-medium text-gray-900">Evidence Over Claims</h3>
+              <p class="text-gray-600 text-sm mt-1">We detect AI slop, verify consistency across profiles, and help you prove what you've actually done.</p>
+            </div>
+          </li>
+          <li class="flex gap-3">
+            <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">4</span>
+            <div>
+              <h3 class="font-medium text-gray-900">Accessible by Default</h3>
+              <p class="text-gray-600 text-sm mt-1">WCAG 2.1 AA compliant. Focus indicators, live regions, and 4.5:1 contrast on all text.</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="contact-heading">
+        <h2 id="contact-heading" class="text-2xl font-semibold text-gray-900 mb-4">Get in Touch</h2>
+        <p class="text-gray-700">
+          Questions, feedback, or partnership inquiries? Email us at{' '}
+          <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline">
+            {siteConfig.supportEmail}
+          </a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="border-t border-gray-200 bg-white mt-12">
+      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
+        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
+        <nav class="mt-2 flex justify-center gap-6">
+          <a href="/privacy" className="hover:underline">Privacy</a>
+          <a href="/terms" className="hover:underline">Terms</a>
+          <a href="/contact" className="hover:underline">Contact</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

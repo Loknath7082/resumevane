@@ -1,0 +1,119 @@
+---
+import { siteConfig } from '@/config/site';
+import FocusRing from '@/components/ui/FocusRing.astro';
+import LiveRegion from '@/components/ui/LiveRegion.astro';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{siteConfig.compliance.terms} | {siteConfig.name}</title>
+    <meta name="description" content={siteConfig.compliance.terms} />
+    <link rel="canonical" href={`https://${siteConfig.domain}/terms`} />
+  </head>
+  <body class="bg-gray-50 text-gray-900 antialiased">
+    <FocusRing />
+    <LiveRegion politeness="polite">
+      <p id="page-announcement">Terms of Service page loaded</p>
+    </LiveRegion>
+
+    <header class="border-b border-gray-200 bg-white">
+      <div class="max-w-4xl mx-auto px-4 py-6">
+        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
+        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-12">
+      <section aria-labelledby="terms-heading" class="mb-12">
+        <h2 id="terms-heading" class="text-2xl font-semibold text-gray-900 mb-4">Terms of Service</h2>
+        <p class="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+
+        <div class="prose prose-gray max-w-none space-y-8">
+          <section aria-labelledby="acceptance-heading">
+            <h3 id="acceptance-heading" class="text-xl font-semibold text-gray-900">Acceptance of Terms</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              By using {siteConfig.name}, you agree to these Terms. If you don't agree, don't use the service.
+            </p>
+          </section>
+
+          <section aria-labelledby="service-heading">
+            <h3 id="service-heading" class="text-xl font-semibold text-gray-900">Service Description</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              {siteConfig.name} provides client-side resume analysis tools: PDF text extraction, ATS formatting checks, keyword matching, AI-slop detection, cross-profile consistency verification, smart prompt generation, and ATS-safe PDF/DOCX export. Paid Magic Pass credits unlock AI tailoring, evidence interviewing, and application pack generation.
+            </p>
+          </section>
+
+          <section aria-labelledby="free-use-heading">
+            <h3 id="free-use-heading" class="text-xl font-semibold text-gray-900">Free Use</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              All core features are free forever. No account, no trial, no time limits. You may use the free features for personal, non-commercial job applications.
+            </p>
+          </section>
+
+          <section aria-labelledby="paid-credits-heading">
+            <h3 id="paid-credits-heading" class="text-xl font-semibold text-gray-900">Magic Pass Credits</h3>
+            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+              <li>₹{siteConfig.priceInr} for {siteConfig.creditsPerPack} credits</li>
+              <li>Credits never expire</li>
+              <li>Stored locally in your browser (IndexedDB)</li>
+              <li>No subscription, no auto-renewal</li>
+              <li>Non-transferable between browsers/devices</li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="user-responsibilities-heading">
+            <h3 id="user-responsibilities-heading" class="text-xl font-semibold text-gray-900">Your Responsibilities</h3>
+            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+              <li>Provide accurate information in your resume</li>
+              <li>Don't use the service for fraudulent applications</li>
+              <li>Don't reverse-engineer, scrape, or overload the service</li>
+              <li>Comply with all applicable laws</li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="disclaimer-heading">
+            <h3 id="disclaimer-heading" class="text-xl font-semibold text-gray-900">Disclaimers</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              The service is provided "as is" without warranties. We don't guarantee job interviews, ATS pass rates, or specific outcomes. Analysis results are algorithmic estimates — use your judgment.
+            </p>
+          </section>
+
+          <section aria-labelledby="liability-heading">
+            <h3 id="liability-heading" class="text-xl font-semibold text-gray-900">Limitation of Liability</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              To the maximum extent permitted by law, {siteConfig.name} is not liable for any indirect, incidental, or consequential damages arising from your use of the service.
+            </p>
+          </section>
+
+          <section aria-labelledby="changes-heading">
+            <h3 id="changes-heading" class="text-xl font-semibold text-gray-900">Changes to Terms</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              We may update these terms. Continued use after changes constitutes acceptance. Check this page periodically.
+            </p>
+          </section>
+
+          <section aria-labelledby="contact-terms-heading">
+            <h3 id="contact-terms-heading" class="text-xl font-semibold text-gray-900">Contact</h3>
+            <p class="text-gray-700 leading-relaxed mt-4">
+              Questions? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline">{siteConfig.supportEmail}</a>
+            </p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-gray-200 bg-white mt-12">
+      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
+        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
+        <nav class="mt-2 flex justify-center gap-6">
+          <a href="/privacy" className="hover:underline">Privacy</a>
+          <a href="/refund" className="hover:underline">Refund Policy</a>
+          <a href="/contact" className="hover:underline">Contact</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

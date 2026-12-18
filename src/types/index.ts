@@ -69,6 +69,15 @@ export interface ResumeData {
   twoColumnWarning: boolean;
 }
 
+export interface ExportResumeData {
+  name: string;
+  contact: string;
+  summary: string;
+  experience: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
+  education: Array<{ degree: string; school: string; year: string }>;
+  skills: string[];
+}
+
 export interface PageData {
   pageNumber: number;
   text: string;
