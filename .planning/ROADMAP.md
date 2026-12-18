@@ -197,16 +197,47 @@
 | REQ-ENG-001 | ✅ Complete v1 log |
 
 ### Phase 3 Plans
+
+**Wave 0 — Test Infrastructure**
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
+| 03-00-WAVE0-TESTS-PLAN.md | Create all 11 test files (eval, hinglish, gcc, ai-gateway, monitoring, a11y, migration, logging, SEO, UI, E2E gate) + load-test.js | 0 | All REQ-ADV, REQ-A11Y, REQ-INFRA | ⏳ Pending |
+
+**Wave 1 — AI Quality**
 | Plan | Objective | Wave | Requirements | Status |
 |------|-----------|------|--------------|--------|
 | 03-01-PLAN.md | Truth-Locked Interviewer Eval Harness + Cloudflare AI Gateway semantic caching | 1 | REQ-ADV-001, REQ-ADV-005 | ⏳ Pending |
 | 03-02-PLAN.md | Hindi/Hinglish transliteration + GCC keyword dictionary (augmentation) | 1 | REQ-ADV-003, REQ-ADV-004 | ⏳ Pending |
+
+**Wave 2 — Monitoring**
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
 | 03-03-PLAN.md | Continuous 4-way monitoring: Manifest V3 browser extension + Scheduled Worker (Cron) | 2 | REQ-ADV-002 | ⏳ Pending |
+
+**Wave 3 — Accessibility & Performance**
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
 | 03-04-PLAN.md | WCAG 2.1 AA audit + VPAT 2.5Rev + Screen reader testing protocol (NVDA/VoiceOver/TalkBack) | 3 | REQ-ADV-006, REQ-A11Y-002 | ⏳ Pending |
 | 03-05-PLAN.md | k6 load testing: 100 concurrent VUs, p95 < 5s, error rate < 1% | 3 | REQ-ADV-007 | ⏳ Pending |
+
+**Wave 4 — Infrastructure & Engineering**
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
 | 03-06-PLAN.md | D1 migration rehearsal (add column, backfill, verify) + Structured JSON logging + Tail Workers | 4 | REQ-INFRA-002, REQ-INFRA-003 | ⏳ Pending |
 | 03-07-PLAN.md | CHANGELOG.md finalization with all v1 features + CI gate enforcement | 4 | REQ-ENG-001 | ⏳ Pending |
-| 03-08-PLAN.md | SEO/sharing polish (meta, OG, canonical, sitemap, robots) + UI polish (subtitle, pill, loading/error, mobile) + E2E production gate | 5 | All P0 + User Scope | ⏳ Pending |
+
+**Wave 5 — Polish & Launch Readiness**
+| Plan | Objective | Wave | Requirements | Status |
+|------|-----------|------|--------------|--------|
+| 03-08a-PLAN.md | SEO/sharing polish (MetaTags, Sitemap, robots.txt, OG, Twitter Cards from site.ts) | 5 | REQ-CFG-001, SEO Scope | ⏳ Pending |
+| 03-08b-PLAN.md | UI Polish (subtitle fix, ₹49 pill clickable, loading/error states, mobile layout, GCC additive test) | 5 | UI Scope | ⏳ Pending |
+| 03-08c-PLAN.md | Production Gate E2E (all pages, modes, a11y, zero console errors) | 5 | E2E Gate Scope | ⏳ Pending |
+
+**Cross-cutting constraints:**
+- `site.ts` config (single source) — read by 08a, 08b, 08c
+- `INDIAN_KEYWORDS` base — Plan 02 augments for GCC; Plan 08b tests additive behavior
+- Magic Pass auth pattern — Plans 03, 05, 06 use identical pattern
+- AI Gateway cache key (resume+JD+tone+modelVersion) — Plan 01 defines; Plan 05 load tests
 
 ---
 

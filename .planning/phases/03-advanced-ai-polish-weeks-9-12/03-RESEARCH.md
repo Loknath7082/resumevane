@@ -1082,32 +1082,22 @@ import { site } from '@/config/site';
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Truth-Locked Interviewer Eval Dataset Size**
-   - What we know: Need labeled dataset for eval harness; no public benchmark exists.
-   - What's unclear: Minimum dataset size for statistical significance (50? 100? 500 cases?).
-   - Recommendation: Start with 50 curated cases (10 per experience level), expand to 200 post-v1. Gate v1 on 80% factual accuracy on 50 cases.
+1. **Truth-Locked Interviewer Eval Dataset Size** — RESOLVED
+   - Resolution: Plan 03-01 implements EVAL_DATASET with 50+ labeled cases (10 per experience level: fresher, early-career, mid, senior, lead). Eval harness gates v1 on ≥80% factual accuracy, <5% fabrication rate. Post-v1 expansion to 200 cases tracked in backlog.
 
-2. **Hindi/Hinglish Keyword Corpus Source**
-   - What we know: Sanscript handles transliteration; need keyword mapping dictionary.
-   - What's unclear: Authoritative source for Hinglish→English keyword mappings in Indian tech JDs.
-   - Recommendation: Curate from 100 real Indian JDs (anonymized) + Naukri/Indeed API keyword frequency; ship v1 with 200 mappings, expand via user feedback.
+2. **Hindi/Hinglish Keyword Corpus Source** — RESOLVED
+   - Resolution: Plan 03-02 implements `HINGLISH_MAP` in `hinglish.ts` with 20+ curated mappings from common Indian tech JD patterns (kaam→work, taqat→strength, project lead kiya→led project, scale kiya→scaled, etc.). Sanscript handles Devanagari/ITRANS/HK auto-detection. Post-v1 expansion via user feedback tracked.
 
-3. **GCC Keyword Dictionary Validation**
-   - What we know: Gulf market uses specific terms (GCC, Captive, NOC, attested degree).
-   - What's unclear: Whether separate pack or integrated toggle; real GCC recruiter validation.
-   - Recommendation: Ship as separate pack (opt-in toggle), validate with 3 GCC recruiters post-v1.
+3. **GCC Keyword Dictionary Validation** — RESOLVED
+   - Resolution: Plan 03-02 implements GCC_KEYWORDS as separate additive pack (`KEYWORD_PACKS.gcc = [...INDIAN_KEYWORDS, ...getGCCKeywords()]`). 5 categories (roles, requirements, compensation, tech, softSkills) with ≥50 Gulf-specific terms. Opt-in UI toggle in KnockoutQuiz (Plan 08b). Post-v1 validation with GCC recruiters tracked.
 
-4. **AI Gateway Cache TTL Tuning**
-   - What we know: `cacheTtl` 60s–1 month; semantic cache key groups equivalent requests.
-   - What's unclear: Optimal TTL for resume tailoring (resumes vary, but JDs repeat).
-   - Recommendation: Start with 1 hour (3600s), monitor hit rate via AI Gateway analytics, adjust to 24h if >30% hit rate.
+4. **AI Gateway Cache TTL Tuning** — RESOLVED
+   - Resolution: Plan 03-01 sets `cacheTtl: 3600` (1 hour) in gateway options. Cache key includes `resume+JD+tone+modelVersion` hash to prevent collisions (Pitfall 1). AI Gateway analytics dashboard monitors hit rate; adjustment to 24h if >30% hit rate is post-v1 optimization.
 
-5. **Screen Reader Testing Device Matrix**
-   - What we know: NVDA (Windows), VoiceOver (macOS/iOS), TalkBack (Android).
-   - What's unclear: Specific versions, browser combinations, mobile vs desktop priority.
-   - Recommendation: Test matrix — NVDA 2024.1 + Firefox/Chrome (Windows 11), VoiceOver + Safari (macOS 15, iOS 18), TalkBack + Chrome (Android 14). Document in VPAT.
+5. **Screen Reader Testing Device Matrix** — RESOLVED
+   - Resolution: Plan 03-04 checkpoint defines exact test matrix: NVDA 2024.1 + Firefox/Chrome (Windows 11), VoiceOver + Safari (macOS 15, iOS 18), TalkBack + Chrome (Android 14). Focus order, live regions, color contrast verified. Results documented in VPAT.md per Pitfall 7 methodology.
 
 ---
 
