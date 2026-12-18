@@ -62,3 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SideBySideDiff React Island (src/components/islands/SideBySideDiff.tsx) with client:visible, inline diff view, per-bullet Accept/Reject
 - PackDownloader React Island (src/components/islands/PackDownloader.tsx) with client:visible, 5 download buttons (PDF, DOCX, LinkedIn.txt, ColdDM.txt, InterviewQA.txt)
 - Application pack generation with buildApplicationPack()
+
+### Added (Plan 02-10a: Paid UI Components)
+- MagicPassModal React Island (src/components/islands/MagicPassModal.tsx) with client:visible, copy button, IndexedDB save, cross-tab sync, focus trap
+- ToneSelector React Island (src/components/islands/ToneSelector.tsx) with client:visible, 3 radio options with descriptions, keyboard accessible
+- EvidenceInterviewer React Island (src/components/islands/EvidenceInterviewer.tsx) with client:visible, 2-3 questions, textareas, fact extraction display, LiveRegion
+- LiveRegion React component (src/components/ui/LiveRegion.tsx) for screen reader announcements
+- FocusRing styles applied to all interactive elements (WCAG AA 3:1 contrast)
