@@ -3,6 +3,10 @@ import { siteConfig } from '@/config/site';
 import FocusRing from '@/components/ui/FocusRing.astro';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
 import { Workspace } from '@/components/Workspace';
+import { MagicPassModal } from '@/components/islands/MagicPassModal';
+import { RazorpayCheckout } from '@/components/islands/RazorpayCheckout';
+import { TurnstileWidget } from '@/components/islands/TurnstileWidget';
+import { AITailorUI } from '@/components/islands/AITailorUI';
 import '@/styles/global.css';
 ---
 
@@ -50,6 +54,12 @@ import '@/styles/global.css';
     <!-- Main Content -->
     <main id="main-content">
       <Workspace client:load />
+      
+      <!-- Paid Mode Islands (client:load for hydration) -->
+      <MagicPassModal client:load />
+      <RazorpayCheckout client:load />
+      <TurnstileWidget client:load />
+      <AITailorUI client:load />
     </main>
 
     <!-- Footer -->

@@ -36,15 +36,30 @@ interface ResumeVaneDB extends DBSchema {
 }
 
 /**
- * Database promise - lazy initialization
+ * Database promise - lazy initialization (only in browser)
  * Database name: 'resumevane', version: 1
  */
-export const dbPromise = openDB<ResumeVaneDB>('resumevane', 1, {
-  upgrade(db) {
-    db.createObjectStore('magicPass');
-    db.createObjectStore('auditCache');
-  },
-});
+let dbPromiseInstance: Promise<any> | null = null;
+
+function getDbPromise() {
+  if (typeof window === 'undefined') {
+    // Return a dummy promise that will never resolve during SSR
+    return Promise.resolve(null as any);
+  }
+  
+  if (!dbPromiseInstance) {
+    dbPromiseInstance = openDB<ResumeVaneDB>('resumevane', 1, {
+      upgrade(db) {
+        db.createObjectStore('magicPass');
+        db.createObjectStore('auditCache');
+      },
+    });
+  }
+  
+  return dbPromiseInstance;
+}
+
+export const dbPromise = getDbPromise();
 
 /**
  * Save Magic Pass to IndexedDB

@@ -69,3 +69,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - EvidenceInterviewer React Island (src/components/islands/EvidenceInterviewer.tsx) with client:visible, 2-3 questions, textareas, fact extraction display, LiveRegion
 - LiveRegion React component (src/components/ui/LiveRegion.tsx) for screen reader announcements
 - FocusRing styles applied to all interactive elements (WCAG AA 3:1 contrast)
+
+### Added (Plan 02-10b: AITailorUI Orchestrator + index.astro Wiring)
+- AITailorUI React Island (src/components/islands/AITailorUI.tsx) with client:load - orchestrates full paid flow: tone → interview → diff → pack
+- State machine with 4 steps: tone → interview → diff → pack
+- Integrates MagicPassModal, ToneSelector, EvidenceInterviewer, SideBySideDiff, PackDownloader, TurnstileWidget
+- Turnstile token management for each AI call
+- Pass status display with credits remaining
+- Error handling for all failure modes
+- index.astro updated with all paid mode islands (client:load): MagicPassModal, RazorpayCheckout, TurnstileWidget, AITailorUI
+- FocusRing and LiveRegion accessibility components applied throughout paid mode UI
+- Fixed IndexedDB SSR issue with lazy initialization
