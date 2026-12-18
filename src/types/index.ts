@@ -79,3 +79,23 @@ export interface ExportOptions {
   filename: string;
   content: string;
 }
+
+export interface ColumnDetectionResult {
+  isMultiColumn: boolean;
+  columnCount: number;
+  warningMessage: string;
+}
+
+export interface TextItemWithTransform {
+  str: string;
+  transform: number[];
+  width: number;
+  height: number;
+  fontName: string;
+}
+
+export interface PageDataForDetection {
+  pageNumber: number;
+  text: string;
+  items: TextItemWithTransform[];
+}
