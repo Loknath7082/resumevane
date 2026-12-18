@@ -1,0 +1,27 @@
+We are looking for a Senior Java Developer to join our growing engineering team in Bangalore. 
+
+Required Skills:
+- Java 11/17, Spring Boot 3.x, Spring Cloud
+- REST API design and development
+- Microservices architecture
+- AWS (EC2, S3, RDS, Lambda, CloudFormation)
+- Docker and Kubernetes (EKS preferred)
+- SQL (PostgreSQL, MySQL) and NoSQL (MongoDB, DynamoDB)
+- Git, Maven/Gradle, CI/CD pipelines (Jenkins, GitHub Actions)
+- Agile/Scrum methodologies
+- Strong problem-solving and communication skills
+
+Preferred Qualifications:
+- Experience with Kafka, RabbitMQ for event-driven systems
+- Monitoring with Prometheus, Grafana, ELK stack
+- Terraform for infrastructure as code
+- React/TypeScript for full-stack contributions
+- System design and scalability patterns
+
+Responsibilities:
+- Design and develop scalable microservices using Java Spring Boot
+- Build and maintain REST APIs with proper documentation
+- Deploy and manage applications on AWS using Docker and Kubernetes
+- Collaborate with cross-functional teams in Agile environment
+- Participate in code reviews and mentor junior developers
+- Optimize application performance and troubleshoot production issues

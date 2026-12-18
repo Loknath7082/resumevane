@@ -1,0 +1,44 @@
+John Doe
+Senior Java Developer | Bangalore, India | john.doe@email.com | +91-9876543210
+LinkedIn: linkedin.com/in/johndoe | GitHub: github.com/johndoe
+
+PROFESSIONAL SUMMARY
+Senior Java Developer with 7+ years of experience building scalable microservices and REST APIs using Java Spring Boot. Proven track record of deploying applications on AWS with Docker and Kubernetes. Strong background in microservices architecture, event-driven systems with Kafka, and CI/CD automation.
+
+TECHNICAL SKILLS
+Languages: Java 11/17, TypeScript, SQL, Python
+Frameworks: Spring Boot 3.x, Spring Cloud, Spring Data JPA, Hibernate
+Cloud & DevOps: AWS (EC2, S3, RDS, Lambda, CloudFormation), Docker, Kubernetes (EKS), Terraform, Jenkins, GitHub Actions, Prometheus, Grafana, ELK stack
+Messaging: Kafka, RabbitMQ
+Databases: PostgreSQL, MySQL, MongoDB, DynamoDB
+Tools: Git, Maven, Gradle, JUnit, Mockito
+
+EXPERIENCE
+
+Senior Java Developer | TechCorp Solutions | Bangalore | Jan 2021 – Present
+- Designed and developed 15+ microservices using Java Spring Boot 3.x and Spring Cloud
+- Built REST APIs handling 1M+ requests/day with 99.9% uptime
+- Migrated monolithic application to microservices architecture on AWS EKS
+- Implemented event-driven communication using Kafka and RabbitMQ
+- Set up CI/CD pipelines with Jenkins and GitHub Actions reducing deployment time by 60%
+- Mentored 4 junior developers and conducted code reviews
+- Optimized database queries improving API response time by 40%
+
+Java Developer | InnovateTech | Pune | Jun 2018 – Dec 2020
+- Developed REST APIs using Spring Boot and Hibernate for e-commerce platform
+- Worked with PostgreSQL and MongoDB for data persistence
+- Containerized applications using Docker and deployed on Kubernetes
+- Implemented monitoring with Prometheus and Grafana
+- Collaborated in Agile/Scrum team with 2-week sprints
+
+Software Engineer | StartupXYZ | Mumbai | Jan 2016 – May 2018
+- Built internal tools using Java and Spring Framework
+- Automated deployment scripts using Maven and shell scripts
+- Worked with MySQL and Redis for caching
+
+EDUCATION
+Bachelor of Technology in Computer Science | IIT Bombay | 2016
+
+CERTIFICATIONS
+- AWS Certified Solutions Architect – Associate (2022)
+- Certified Kubernetes Administrator (CKA) (2023)
