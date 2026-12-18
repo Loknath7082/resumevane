@@ -1,7 +1,6 @@
 -- Migration 0001: Create passes table for Magic Pass system
 -- Phase 2: Paid Mode Launch
 
-BEGIN TRANSACTION;
 
 CREATE TABLE IF NOT EXISTS passes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -13,4 +12,3 @@ CREATE TABLE IF NOT EXISTS passes (
 
 CREATE INDEX IF NOT EXISTS idx_passes_token_hash ON passes(token_hash);
 
-COMMIT;

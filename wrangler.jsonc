@@ -1,37 +1,27 @@
 {
   "name": "resumevane",
   "compatibility_date": "2026-09-23",
+  "compatibility_flags": ["nodejs_compat"],
   "main": "./dist/_worker.js/index.js",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "resumevane",
-      "database_id": "local"
+      "database_id": "02b20e8d-8b95-48f1-901f-b694fb45d58d"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "SESSIONS",
-      "id": "sessions"
+      "id": "304dbbcfa9e7413aacac45aa619c8342"
     },
     {
       "binding": "RATE_LIMITER",
-      "id": "ratelimit"
-    }
-  ],
-  "rate_limiters": [
-    {
-      "binding": "RATE_LIMITER",
-      "namespace": "ratelimit"
+      "id": "51f7393f1335458596a0c2e62c1266f4"
     }
   ],
   "vars": {
-    "TURNSTILE_SECRET": "",
-    "RAZORPAY_KEY_ID": "",
-    "RAZORPAY_KEY_SECRET": "",
-    "RAZORPAY_WEBHOOK_SECRET": "",
     "AI_BASE_URL": "https://api.openai.com/v1",
-    "AI_API_KEY": "",
     "AI_MODEL": "gpt-4o-mini"
   },
   "assets": {
@@ -40,11 +30,5 @@
   },
   "observability": {
     "enabled": true
-  },
-  "env": {
-    "preview": {
-      "name": "resumevane-preview",
-      "compatibility_date": "2026-09-23"
-    }
   }
 }

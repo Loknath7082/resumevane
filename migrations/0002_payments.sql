@@ -1,7 +1,6 @@
 -- Migration 0002: Create payments table for Razorpay webhook idempotency
 -- Phase 2: Paid Mode Launch
 
-BEGIN TRANSACTION;
 
 CREATE TABLE IF NOT EXISTS payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -15,4 +14,3 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE INDEX IF NOT EXISTS idx_payments_razorpay_payment_id ON payments(razorpay_payment_id);
 CREATE INDEX IF NOT EXISTS idx_payments_razorpay_order_id ON payments(razorpay_order_id);
 
-COMMIT;
