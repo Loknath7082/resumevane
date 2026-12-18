@@ -1,6 +1,6 @@
 ---
 phase: 02-paid-mode-launch-weeks-5-8
-plan: 08
+plan: 08a
 type: execute
 wave: 5
 depends_on: ["02-07"]
@@ -8,8 +8,6 @@ files_modified:
   - src/lib/ai/tailorSchema.ts
   - src/lib/ai/interviewerSchema.ts
   - src/lib/ai/packSchema.ts
-  - src/lib/ai/promptTemplates.ts
-  - src/lib/algorithms/slopRules.ts
   - CHANGELOG.md
 autonomous: true
 requirements:
@@ -17,15 +15,12 @@ requirements:
   - REQ-PAID-010
   - REQ-PAID-011
   - REQ-PAID-012
-  - REQ-PAID-013
   - REQ-ENG-001
 must_haves:
   truths:
-    - "TailorOutputSchema defines structured output for AI tailoring with all bullet fields"
-    - "InterviewerSchema defines questions and answers with fact extraction"
-    - "PackSchema defines 4 artifacts for Chained Application Pack"
-    - "Prompt templates include XML delimiters and 3 tone profiles (Fresher/Junior/Senior)"
-    - "Zero-Jargon Humanizer reuses Phase 1 7-signal slopRules engine"
+    - "AI tailoring output is strictly structured (no parsing errors)"
+    - "Interviewer generates 2-3 factual questions targeting resume gaps"
+    - "Application pack contains 4 artifacts: resume, LinkedIn sync, cold DM, 5 interview Q&A"
   artifacts:
     - path: "src/lib/ai/tailorSchema.ts"
       provides: "Zod schema for tailored bullets, tone, interview facts, humanized version, application pack"
@@ -36,12 +31,6 @@ must_haves:
     - path: "src/lib/ai/packSchema.ts"
       provides: "Zod schema for 4 pack artifacts"
       exports: ["ApplicationPackSchema"]
-    - path: "src/lib/ai/promptTemplates.ts"
-      provides: "buildTailorPrompt, buildInterviewPrompt, buildFactExtractionPrompt, TONE_PROFILES"
-      exports: ["buildTailorPrompt", "buildInterviewPrompt", "buildFactExtractionPrompt", "TONE_PROFILES"]
-    - path: "src/lib/algorithms/slopRules.ts"
-      provides: "humanizeText() function reusing 7-signal engine for Zero-Jargon Humanizer"
-      exports: ["humanizeText", "detectSlop"]
   key_links:
     - from: "src/lib/ai/tailorSchema.ts"
       to: "src/lib/ai/packSchema.ts"
@@ -51,14 +40,10 @@ must_haves:
       to: "src/lib/ai/tailorSchema.ts"
       via: "prompts reference schema field names for XML delimiters"
       pattern: "<resume>|<jd>|<tone>|<facts>"
-    - from: "src/lib/algorithms/slopRules.ts"
-      to: "src/lib/ai/promptTemplates.ts"
-      via: "humanizeText used in post-processing pipeline"
-      pattern: "humanizeText"
 ---
 
 <objective>
-Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete prompt templates with tone profiles, and Zero-Jargon Humanizer reusing Phase 1's 7-signal slopRules engine.
+Create all AI schemas (TailorOutput, Interviewer, Application Pack) with strict JSON Schema output for AI providers.
 </objective>
 
 <execution_context>
@@ -70,12 +55,10 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
 @.planning/PROJECT.md
 @.planning/ROADMAP.md
 @.planning/REQUIREMENTS.md
-@.planning/phases/02-paid-mode-launch-weeks-5-8/02-RESEARCH.md (Patterns 6, 7, 8, 10)
+@.planning/phases/02-paid-mode-launch-weeks-5-8/02-RESEARCH.md (Patterns 6, 7, 10)
 
 # Dependencies:
 @src/lib/ai/tailorSchema.ts (from Plan 02-07 — extend with InterviewFacts, ApplicationPack)
-@src/lib/ai/promptTemplates.ts (from Plan 02-07 — extend with Interviewer prompts)
-@src/lib/algorithms/slopRules.ts (Phase 1 — extend with humanizeText)
 @src/types/index.ts (TailorResponse, Interview schemas)
 </context>
 
@@ -93,17 +76,17 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
   </read_first>
   <action>
     Extend src/lib/ai/tailorSchema.ts (created in Plan 02-07) with:
-    
+
     1. InterviewFactsSchema: array of { questionId, answer, extractedFact }
     2. ApplicationPackSchema (also exported separately):
        - tailoredResumeMarkdown: string
        - linkedInSync: { headline: string (max 220), about: string (max 2600) }
        - coldDM: { subject: string (max 100), body: string (max 500), cta: string (max 50) }
        - interviewQA: array of 5 { question, answer } (STAR format)
-    
+
     3. Update TailorOutputSchema to include optional interviewFacts and applicationPack fields
     4. Ensure toJSONSchema handles nested schemas correctly
-    
+
     Follow 02-RESEARCH.md Patterns 6 & 10. Schemas must match TailorResponse interface exactly.
   </action>
   <verify>
@@ -133,11 +116,11 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
   </read_first>
   <action>
     Create src/lib/ai/interviewerSchema.ts with:
-    
+
     1. InterviewQuestionsSchema: { questions: array of 3 { id, question, field: enum["metric","scope","tech_stack","outcome","timeline"], context } }
     2. InterviewAnswersSchema: { answers: array of { questionId, answer, extractedFact } }
     3. InterviewFactsSchema: { extractedFacts: array of { questionId, fact, confidence } }
-    
+
     Export all three schemas. Field names must match promptTemplates expectations.
     Questions target specific resume gaps: metrics, scope, tech stack, outcomes, timelines.
   </action>
@@ -167,15 +150,15 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
   </read_first>
   <action>
     Create src/lib/ai/packSchema.ts with ApplicationPackSchema (also in tailorSchema):
-    
+
     1. ApplicationPackSchema with 4 artifacts:
        - tailoredResumeMarkdown: string (for client-side PDF/DOCX generation)
        - linkedInSync: { headline: string (max 220), about: string (max 2600) }
        - coldDM: { subject: string (max 100), body: string (max 500), cta: string (max 50) }
        - interviewQA: array of 5 { question, answer } (STAR format answers)
-    
+
     2. Export ApplicationPackSchema
-    
+
     Follow 02-RESEARCH.md Pattern 10 exactly. Character limits match LinkedIn/DM platform constraints.
   </action>
   <verify>
@@ -192,89 +175,6 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
   </done>
 </task>
 
-<task type="auto">
-  <name>Task 4: Extend promptTemplates with Interviewer and Fact Extraction prompts</name>
-  <files>
-    src/lib/ai/promptTemplates.ts
-  </files>
-  <read_first>
-    src/lib/ai/promptTemplates.ts
-    .planning/phases/02-paid-mode-launch-weeks-5-8/02-RESEARCH.md (Pattern 7, lines 757-809)
-  </read_first>
-  <action>
-    Extend src/lib/ai/promptTemplates.ts (from Plan 02-07) with:
-    
-    1. buildInterviewPrompt(resume, jd) — generates 3 targeted questions:
-       - <system>Analyze resume, identify 3 gaps needing factual evidence. Ask for metrics, scope, tech stack, outcomes.</system>
-       - <resume>${resume}</resume>
-       - <job_description>${jd}</job_description>
-       - Returns InterviewQuestionsSchema
-    
-    2. buildFactExtractionPrompt(answers) — extracts verifiable facts:
-       - <system>Extract verifiable facts from user answers. Return only independently verifiable facts.</system>
-       - <answers>${answers.map(a => `${a.questionId}: ${a.answer}`).join('\n')}</answers>
-       - Returns InterviewFactsSchema with confidence scores
-    
-    Follow 02-RESEARCH.md Pattern 7 (lines 757-809). XML delimiters throughout.
-  </action>
-  <verify>
-    <automated>grep -n "buildInterviewPrompt" src/lib/ai/promptTemplates.ts && grep -n "buildFactExtractionPrompt" src/lib/ai/promptTemplates.ts && grep -n "XML delimiters" src/lib/ai/promptTemplates.ts && echo "Interviewer prompts created"</automated>
-  </verify>
-  <acceptance_criteria>
-    - src/lib/ai/promptTemplates.ts exports buildInterviewPrompt and buildFactExtractionPrompt
-    - Both use XML delimiters (<system>, <resume>, <job_description>, <answers>)
-    - buildInterviewPrompt targets metric/scope/tech_stack/outcome/timeline gaps
-    - buildFactExtractionPrompt returns confidence-scored facts
-    - TypeScript compiles (npm run check)
-  </acceptance_criteria>
-  <done>
-    Interviewer and fact extraction prompts with XML delimiters added
-  </done>
-</task>
-
-<task type="auto">
-  <name>Task 5: Implement Zero-Jargon Humanizer (reuse 7-signal engine)</name>
-  <files>
-    src/lib/algorithms/slopRules.ts
-  </files>
-  <read_first>
-    src/lib/algorithms/slopRules.ts
-    .planning/phases/02-paid-mode-launch-weeks-5-8/02-RESEARCH.md (Pattern 8, lines 811-853)
-    .planning/phases/01-foundation-free-mode-core/01-RESEARCH.md (Pattern 4, lines 356-413)
-  </read_first>
-  <action>
-    Extend src/lib/algorithms/slopRules.ts (from Phase 1) with humanizeText() function:
-    
-    1. Reuse Phase 1 detectSlop() and 7-signal constants (BUZZWORDS, REVEAL_BRIDGES, STAGED_OPENERS, FORCED_TRIADS, INFLATED_VERBS)
-    2. humanizeText(text: string): string applies transformations:
-       - Replace em-dashes (—) with commas
-       - Remove buzzwords (spearheaded, leveraged, synergized, etc.)
-       - Fix reveal bridges: "not just X but Y" → "X and Y"
-       - Remove staged openers: "in today's fast-paced world" → ""
-       - Break forced triads: "A, B, and C" → "A. B. C."
-       - Deflate inflated verbs: "single-handedly" → "led", "revolutionized" → "led"
-       - Fix sentence structure: split long sentences, active voice
-    
-    3. Export humanizeText and re-export detectSlop
-    
-    Follow 02-RESEARCH.md Pattern 8 (lines 817-851) and Phase 1 Pattern 4 exactly.
-    Zero-Jargon Humanizer runs AFTER AI tailoring, BEFORE side-by-side diff.
-  </action>
-  <verify>
-    <automated>grep -n "humanizeText" src/lib/algorithms/slopRules.ts && grep -n "em-dash\|buzzword\|reveal-bridge\|staged-opener\|forced-triad\|inflated-verb" src/lib/algorithms/slopRules.ts && echo "Humanizer with 7 signals implemented"</automated>
-  </verify>
-  <acceptance_criteria>
-    - src/lib/algorithms/slopRules.ts exports humanizeText and detectSlop
-    - humanizeText handles all 7 slop signals with transformations
-    - Reuses Phase 1 constants and patterns
-    - Output passes detectSlop with zero flags
-    - TypeScript compiles (npm run check)
-  </acceptance_criteria>
-  <done>
-    Zero-Jargon Humanizer implemented reusing Phase 1 7-signal rule engine
-  </done>
-</task>
-
 </tasks>
 
 <threat_model>
@@ -284,7 +184,6 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
 |----------|-------------|
 | Schema → AI Provider | JSON Schema sent to provider — strict: true enforces structure |
 | Prompt Templates → AI Call | XML delimiters prevent injection — server-controlled |
-| Humanizer → Output | Post-processes AI output — no external input |
 
 ## STRIDE Threat Register
 
@@ -292,7 +191,6 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
 |-----------|----------|-----------|-------------|-----------------|
 | T-02-30 | Tampering | Schema mismatch causes parse errors | mitigate | toJSONSchema ensures Zod→JSON Schema fidelity; strict: true |
 | T-02-31 | Tampering | Interviewer extracts false facts | mitigate | Fact extraction prompt requires verifiable facts only; confidence scoring |
-| T-02-32 | Information Disclosure | Tone profiles leak in prompts | accept | Tone profiles are product features, not secrets |
 
 </threat_model>
 
@@ -302,20 +200,15 @@ Create all AI schemas (TailorOutput, Interviewer, Application Pack), complete pr
 - InterviewQuestionsSchema has 3 questions with id, question, field, context
 - InterviewAnswersSchema extracts extractedFact from each answer
 - ApplicationPackSchema has 4 artifacts: tailoredResumeMarkdown, linkedInSync, coldDM, interviewQA (5 Q&A)
-- TONE_PROFILES object has fresher, junior, senior with distinct guidelines
-- humanizeText() function exists and handles all 7 slop signals
-- detectSlop() re-exported from Phase 1 (or reimplemented identically)
 </verification>
 
 <success_criteria>
 - src/lib/ai/tailorSchema.ts: TailorOutputSchema with all fields; toJSONSchema() for provider
 - src/lib/ai/interviewerSchema.ts: InterviewQuestionsSchema (3 questions), InterviewAnswersSchema, InterviewFactsSchema
 - src/lib/ai/packSchema.ts: ApplicationPackSchema with 4 artifacts per Pattern 10
-- src/lib/ai/promptTemplates.ts: buildTailorPrompt (XML delimiters), buildInterviewPrompt, buildFactExtractionPrompt, TONE_PROFILES (3)
-- src/lib/algorithms/slopRules.ts: humanizeText() implementing all 7 signal transformations per Pattern 8
 - CHANGELOG.md updated
 </success_criteria>
 
 <output>
-Create .planning/phases/02-paid-mode-launch-weeks-5-8/02-08-SUMMARY.md when done
+Create .planning/phases/02-paid-mode-launch-weeks-5-8/02-08a-SUMMARY.md when done
 </output>

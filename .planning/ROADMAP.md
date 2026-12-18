@@ -137,6 +137,7 @@
 ### Phase 2 Plans
 | Plan | Objective | Wave | Requirements | Status |
 |------|-----------|------|--------------|--------|
+| 02-00-WAVE0-TESTS-PLAN.md | Create all 20 Wave 0 test files + vitest config + test setup (Nyquist compliance) | 0 | All REQ-PAID, REQ-SEC, REQ-A11Y, REQ-INFRA, REQ-ENG | ⏳ Pending |
 | 02-01-PLAN.md | D1 migrations (passes + payments), Magic Pass crypto (UUID + SHA-256), constant-time compare, TypeScript interfaces, IndexedDB schema | 1 | REQ-PAID-003, REQ-PAID-005, REQ-SEC-005, REQ-INFRA-002, REQ-ENG-001 | ⏳ Pending |
 | 02-02-PLAN.md | Auth middleware (Bearer token → hash → D1 lookup), GET /api/pass/status endpoint | 2 | REQ-PAID-003, REQ-PAID-004, REQ-PAID-005, REQ-SEC-005, REQ-ENG-001 | ⏳ Pending |
 | 02-03-PLAN.md | Cloudflare config: RATE_LIMITER, TURNSTILE_SECRET, RAZORPAY secrets, observability; Workers Paid plan provisioning | 1 | REQ-INFRA-001, REQ-INFRA-003, REQ-ENG-001 | ⏳ Pending |
@@ -144,9 +145,12 @@
 | 02-05-PLAN.md | Razorpay webhook: raw body capture, HMAC verification, idempotency, Magic Pass issuance on captured | 3 | REQ-PAID-002, REQ-PAID-003, REQ-SEC-006, REQ-ENG-001 | ⏳ Pending |
 | 02-06-PLAN.md | Turnstile middleware + siteverify, Rate Limiter middleware (2 req/min per pass), TurnstileWidget island | 3 | REQ-PAID-006, REQ-ENG-001 | ⏳ Pending |
 | 02-07-PLAN.md | POST /api/ai/tailor: full chain (Turnstile → RateLimit → Auth → Atomic Credit → AI), payload caps, XML prompts, strict JSON Schema | 4 | REQ-PAID-006, REQ-PAID-007, REQ-PAID-008, REQ-PAID-009, REQ-PAID-010, REQ-ENG-001 | ⏳ Pending |
-| 02-08-PLAN.md | AI schemas (TailorOutput, Interviewer, Pack), prompt templates (tone profiles, interviewer, fact extraction), Zero-Jargon Humanizer (7-signal) | 5 | REQ-PAID-009, REQ-PAID-010, REQ-PAID-011, REQ-PAID-012, REQ-PAID-013, REQ-ENG-001 | ⏳ Pending |
+| 02-08a-PLAN.md | AI schemas: TailorOutputSchema (with InterviewFacts, ApplicationPack), InterviewerSchema (questions/answers/facts), PackSchema (4 artifacts) | 5 | REQ-PAID-009, REQ-PAID-010, REQ-PAID-011, REQ-PAID-012, REQ-ENG-001 | ⏳ Pending |
+| 02-08b-PLAN.md | Prompt templates (tone profiles, interviewer, fact extraction), Zero-Jargon Humanizer (7-signal slopRules reuse) | 5 | REQ-PAID-009, REQ-PAID-010, REQ-PAID-011, REQ-PAID-012, REQ-PAID-013, REQ-ENG-001 | ⏳ Pending |
 | 02-09-PLAN.md | Server tailor orchestration (interviewer → facts → humanizer → diff → pack), SideBySideDiff (jsdiff), PackDownloader (4 artifacts) | 6 | REQ-PAID-014, REQ-PAID-015, REQ-ENG-001 | ⏳ Pending |
-| 02-10-PLAN.md | Paid mode UI: MagicPassModal, ToneSelector, EvidenceInterviewer, AITailorUI orchestrator, index.astro wiring, FocusRing/LiveRegion, Playwright E2E | 7 | All REQ-PAID-001 to 015, REQ-A11Y-001, REQ-A11Y-002, REQ-ENG-001 | ⏳ Pending |
+| 02-10a-PLAN.md | Paid mode UI components: MagicPassModal, ToneSelector, EvidenceInterviewer with FocusRing/LiveRegion accessibility | 7 | REQ-PAID-003, REQ-PAID-011, REQ-PAID-012, REQ-PAID-013, REQ-A11Y-001, REQ-A11Y-002, REQ-ENG-001 | ⏳ Pending |
+| 02-10b-PLAN.md | AITailorUI orchestrator (tone → interviewer → diff → pack), index.astro wiring, FocusRing/LiveRegion across all paid UI | 8 | All REQ-PAID-001 to 015, REQ-A11Y-001, REQ-A11Y-002, REQ-ENG-001 | ⏳ Pending |
+| 02-10c-PLAN.md | Playwright E2E test: full paid flow (payment → pass → tailor → pack download) | 9 | All REQ-PAID-001 to 015, REQ-A11Y-001, REQ-A11Y-002, REQ-ENG-001 | ⏳ Pending |
 
 ---
 
