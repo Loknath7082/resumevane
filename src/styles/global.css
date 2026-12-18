@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: oklch(0.55 0.18 260);
+  --color-brand-hover: oklch(0.50 0.20 260);
+  --font-sans: 'Inter', ui-sans-serif, system-ui;
+  --spacing: 4px;
+}
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+  body {
+    @apply bg-gray-50 text-gray-900;
+  }
+
+  /* WCAG 3:1 focus ring */
+  *:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
