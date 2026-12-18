@@ -1,21 +1,37 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// Mock crypto for HMAC verification
-const mockCreateHmac = vi.fn(() => ({
-  update: vi.fn().mockReturnThis(),
-  digest: vi.fn(() => 'valid_signature'),
-}));
+// Mock crypto.subtle for HMAC verification
+const mockImportKey = vi.fn();
+const mockSign = vi.fn();
+const mockDigest = vi.fn(() => {
+  // Return a mock SHA-256 hash (32 bytes)
+  return new ArrayBuffer(32);
+});
+const mockTimingSafeEqual = vi.fn((a, b) => {
+  if (a.length !== b.length) return false;
+  let result = 0;
+  for (let i = 0; i < a.length; i++) {
+    result |= a[i] ^ b[i];
+  }
+  return result === 0;
+});
+const mockRandomUUID = vi.fn(() => 'test-uuid-1234-5678-90ab-cdef12345678');
 
 vi.stubGlobal('crypto', {
-  createHmac: mockCreateHmac,
-  timingSafeEqual: vi.fn((a, b) => {
-    if (a.length !== b.length) return false;
-    let result = 0;
-    for (let i = 0; i < a.length; i++) {
-      result |= a[i] ^ b[i];
-    }
-    return result === 0;
-  }),
+  subtle: {
+    importKey: mockImportKey,
+    sign: mockSign,
+    digest: mockDigest,
+  },
+  timingSafeEqual: mockTimingSafeEqual,
+  randomUUID: mockRandomUUID,
+});
+
+// Mock TextEncoder
+vi.stubGlobal('TextEncoder', class TextEncoder {
+  encode(str: string) {
+    return new Uint8Array(Buffer.from(str, 'utf-8'));
+  }
 });
 
 // Mock D1 database
@@ -29,48 +45,63 @@ const mockDB = {
   exec: vi.fn().mockResolvedValue(undefined),
 };
 
-// Mock environment
-vi.stubGlobal('process', {
-  env: {
-    RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret',
-  },
-});
-
 const { verifyWebhook } = await import('../../src/lib/payments/webhookUtils.ts');
 const { handleWebhook } = await import('../../src/pages/api/payment/webhook.ts');
 
 describe('Razorpay Webhook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockImportKey.mockResolvedValue({});
+    mockSign.mockResolvedValue(new ArrayBuffer(32));
+    mockTimingSafeEqual.mockReturnValue(true);
+    mockDB.prepare.mockReturnValue({
+      bind: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue(null),
+      run: vi.fn().mockResolvedValue({ success: true }),
+    });
+  });
+
+  afterEach(() => {
+    vi.resetAllMocks();
   });
 
   describe('verifyWebhook', () => {
-    it('returns true for valid signature', () => {
+    it('returns true for valid signature', async () => {
       const payload = '{"test": "data"}';
       const signature = 'valid_signature';
       
-      const result = verifyWebhook(payload, signature);
+      const env = { RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const result = await verifyWebhook(payload, signature, env);
       
       expect(result).toBe(true);
-      expect(mockCreateHmac).toHaveBeenCalledWith('sha256', 'test_webhook_secret');
+      expect(mockImportKey).toHaveBeenCalledWith(
+        'raw',
+        expect.any(Uint8Array),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign', 'verify']
+      );
     });
 
-    it('returns false for tampered body', () => {
+    it('returns false for tampered body', async () => {
       const payload = '{"test": "tampered"}';
       const signature = 'invalid_signature';
       
       // Mock timingSafeEqual to return false for different signatures
-      const mockTimingSafeEqual = vi.fn((a, b) => {
-        const str1 = new TextDecoder().decode(a);
-        const str2 = new TextDecoder().decode(b);
-        return str1 === str2;
-      });
-      vi.stubGlobal('crypto', {
-        ...crypto,
-        timingSafeEqual: mockTimingSafeEqual,
-      });
+      mockTimingSafeEqual.mockReturnValue(false);
       
-      const result = verifyWebhook(payload, signature);
+      const env = { RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const result = await verifyWebhook(payload, signature, env);
+      
+      expect(result).toBe(false);
+    });
+
+    it('returns false when webhook secret is not configured', async () => {
+      const payload = '{"test": "data"}';
+      const signature = 'valid_signature';
+      
+      const env = { RAZORPAY_WEBHOOK_SECRET: '' };
+      const result = await verifyWebhook(payload, signature, env);
       
       expect(result).toBe(false);
     });
@@ -119,7 +150,8 @@ describe('Razorpay Webhook', () => {
         body: JSON.stringify(webhookPayload),
       });
 
-      const response = await handleWebhook(request, { DB: mockDB });
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
       
       expect(response.status).toBe(200);
       const data = await response.json();
@@ -151,7 +183,8 @@ describe('Razorpay Webhook', () => {
         body: JSON.stringify(webhookPayload),
       });
 
-      const response = await handleWebhook(request, { DB: mockDB });
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
       
       expect(response.status).toBe(200);
       const data = await response.json();
@@ -182,17 +215,14 @@ describe('Razorpay Webhook', () => {
         body: JSON.stringify(webhookPayload),
       });
 
-      const response = await handleWebhook(request, { DB: mockDB });
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
       
       expect(response.status).toBe(200);
     });
 
     it('returns 400 for invalid signature', async () => {
-      // Mock timingSafeEqual to return false
-      vi.stubGlobal('crypto', {
-        ...crypto,
-        timingSafeEqual: vi.fn(() => false),
-      });
+      mockTimingSafeEqual.mockReturnValue(false);
 
       const webhookPayload = {
         payload: {
@@ -215,7 +245,8 @@ describe('Razorpay Webhook', () => {
         body: JSON.stringify(webhookPayload),
       });
 
-      const response = await handleWebhook(request, { DB: mockDB });
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
       
       expect(response.status).toBe(400);
     });

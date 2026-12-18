@@ -27,6 +27,13 @@ interface RazorpayWebhookPayload {
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  return handleWebhook(request, locals);
+};
+
+/**
+ * Handle webhook request - exported for testing
+ */
+export async function handleWebhook(request: Request, locals: any): Promise<Response> {
   const env = locals.runtime?.env || {};
   const DB = env.DB;
   
@@ -44,7 +51,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const signature = request.headers.get('x-razorpay-signature') || '';
   
   // Verify webhook signature
-  if (!verifyWebhook(rawBody, signature)) {
+  if (!await verifyWebhook(rawBody, signature, env)) {
     return new Response(JSON.stringify({ error: 'Invalid signature' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
@@ -109,4 +116,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
-};
+}

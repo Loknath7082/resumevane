@@ -1,0 +1,198 @@
+'use client';
+
+import { useState, useCallback, useEffect } from 'react';
+
+interface RazorpayCheckoutProps {
+  email?: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  order_id: string;
+  prefill?: {
+    email?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  handler: (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => void;
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  close: () => void;
+  on: (event: string, handler: (response: { error: { code: string; description: string } }) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay: new (options: RazorpayOptions) => RazorpayInstance;
+  }
+}
+
+interface CreateOrderResponse {
+  order_id: string;
+  amount: number;
+  currency: string;
+}
+
+export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [scriptError, setScriptError] = useState(false);
+
+  // Dynamically load Razorpay Checkout script
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => setScriptLoaded(true);
+    script.onerror = () => {
+      setScriptError(true);
+      setError('Failed to load Razorpay. Please check your connection.');
+    };
+    document.body.appendChild(script);
+
+    return () => {
+      document.body.removeChild(script);
+    };
+  }, []);
+
+  const handlePayment = useCallback(async () => {
+    if (!scriptLoaded || scriptError) {
+      setError('Razorpay not loaded. Please refresh and try again.');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // Call our backend to create order
+      const response = await fetch('/api/payment/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorData: { error?: string } = await response.json();
+        throw new Error(errorData.error || 'Failed to create order');
+      }
+
+      const { order_id, amount, currency } = await response.json() as CreateOrderResponse;
+
+      // Get Razorpay key from environment (injected at build time)
+      const keyId = import.meta.env['RAZORPAY_KEY_ID'];
+
+      if (!keyId) {
+        throw new Error('Payment not configured. Please contact support.');
+      }
+
+      // Open Razorpay Checkout
+      const options: RazorpayOptions = {
+        key: keyId,
+        amount,
+        currency,
+        order_id,
+        prefill: {
+          email,
+        },
+        theme: {
+          color: '#2563eb', // Brand blue - will be replaced with actual brand color
+        },
+        handler: (response) => {
+          // Payment successful - the webhook will handle pass issuance
+          // We can show a success message or redirect
+          window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
+        },
+        modal: {
+          ondismiss: () => {
+            setLoading(false);
+            setError(null);
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', (response: { error: { code: string; description: string } }) => {
+        setLoading(false);
+        setError(`Payment failed: ${response.error.description}`);
+      });
+      rzp.open();
+    } catch (err) {
+      setLoading(false);
+      const message = err instanceof Error ? err.message : 'Payment failed. Please try again.';
+      setError(message);
+    }
+  }, [scriptLoaded, scriptError, email]);
+
+  if (scriptError) {
+    return (
+      <div className="space-y-4" role="alert">
+        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg">
+          Failed to load payment system. Please refresh the page and try again.
+        </div>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-hover transition-colors"
+        >
+          Refresh Page
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={handlePayment}
+        disabled={loading || !scriptLoaded}
+        className="w-full px-6 py-3 bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2"
+        aria-busy={loading}
+      >
+        {loading ? (
+          <span className="flex items-center justify-center gap-2">
+            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            Processing...
+          </span>
+        ) : !scriptLoaded ? (
+          'Loading payment...'
+        ) : (
+          `Upgrade to Paid Mode — ₹${import.meta.env['PUBLIC_SITE_PRICE_INR'] || 49}`
+        )}
+      </button>
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+          {error}
+        </div>
+      )}
+
+      <p className="text-sm text-center text-gray-500">
+        Secure payment via Razorpay. Supports UPI, Cards, NetBanking, Wallets.
+        <br />
+        One-time payment. No subscription. 7 credits. No expiry.
+      </p>
+
+      <p className="text-xs text-center text-gray-400">
+        By proceeding, you agree to our{' '}
+        <a href="/terms" className="underline hover:text-brand">Terms of Service</a>{' '}
+        and{' '}
+        <a href="/privacy" className="underline hover:text-brand">Privacy Policy</a>.
+      </p>
+    </div>
+  );
+}

@@ -1,26 +1,31 @@
 /**
  * Razorpay Webhook Utilities
- * Handles HMAC verification and idempotency
+ * Handles HMAC verification and idempotency using Web Crypto API
  */
 
-const WEBHOOK_SECRET = (process.env as Record<string, string | undefined>)['RAZORPAY_WEBHOOK_SECRET'] || '';
+interface Env {
+  RAZORPAY_WEBHOOK_SECRET: string;
+}
 
 /**
- * Verify Razorpay webhook signature using HMAC-SHA256
+ * Verify Razorpay webhook signature using HMAC-SHA256 with Web Crypto API
  * 
  * @param payload - Raw request body as string
  * @param signature - X-Razorpay-Signature header value
+ * @param env - Environment bindings with webhook secret
  * @returns true if signature is valid
  */
-export async function verifyWebhook(payload: string, signature: string): Promise<boolean> {
-  if (!WEBHOOK_SECRET) {
+export async function verifyWebhook(payload: string, signature: string, env: Env): Promise<boolean> {
+  const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
+  
+  if (!webhookSecret) {
     console.warn('RAZORPAY_WEBHOOK_SECRET not configured');
     return false;
   }
   
   try {
     // Create HMAC using the webhook secret
-    const key = new TextEncoder().encode(WEBHOOK_SECRET);
+    const key = new TextEncoder().encode(webhookSecret);
     const data = new TextEncoder().encode(payload);
     
     const cryptoKey = await crypto.subtle.importKey(
