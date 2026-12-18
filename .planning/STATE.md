@@ -1,0 +1,117 @@
+# Project State: ResumeVane
+
+**Last Updated:** 2026-12-18
+**Current Phase:** 0 (Initialization Complete)
+**Next Action:** Run `/gsd-plan-phase 1` to start Phase 1 execution
+
+---
+
+## Initialization Summary
+
+- ✅ `.planning/` directory created
+- ✅ `PROJECT.md` written from specification
+- ✅ `config.json` configured for auto mode (YOLO, research, plan_check, verifier)
+- ✅ 4 research agents spawned and completed:
+  - STACK.md (tech stack, libraries, patterns)
+  - FEATURES.md (algorithms, UX, Indian market specifics)
+  - ARCHITECTURE.md (system design, security, data flows)
+  - PITFALLS.md (30 risks with mitigations)
+- ✅ `SUMMARY.md` synthesized from all research
+- ✅ `REQUIREMENTS.md` defined with 60+ traceable requirements (P0/P1/P2)
+- ✅ `ROADMAP.md` created with 3 phases, 12-week timeline, gates, risks
+
+---
+
+## Key Decisions Locked
+
+| Decision | Value | Rationale |
+|----------|-------|-----------|
+| Project type | Vertical MVP | Get working app fast, slice by slice |
+| Config file | `src/config/site.ts` | Single source of truth for all branding/pricing |
+| Free mode | 100% client-side | Zero server cost, privacy-first, unlimited |
+| Paid model | ₹49 one-time, 7 credits, Magic Pass | No subscription, no signup, Indian price point |
+| Backend scope | 4 endpoints + 2 D1 tables | Hard constraint — no scope creep |
+| AI provider | TBD (OpenAI/Anthropic/Workers AI) | Decide end of Phase 1 based on structured output + cost |
+| Workers plan | Paid ($5/mo) required for Phase 2 | Free tier 10ms CPU cannot run AI tailoring |
+| PDF parsing | pdfjs-dist in React Island | Browser-only, same-origin worker |
+| Export | pdfmake (PDF) + docx (DOCX) | Client-side, 1-column, standard fonts, ATS-safe |
+| Auth | Magic Pass only (SHA-256 in D1) | Zero signup, cryptographically secure |
+| Payments | Razorpay Checkout + HMAC webhook | Indian market standard, UPI support |
+| Bot protection | Cloudflare Turnstile | Integrated with Workers, free tier available |
+| Security headers | A+ grade via `_headers` + middleware | Non-negotiable requirement |
+| Accessibility | 100% keyboard, WCAG AA | Non-negotiable requirement |
+| Compliance | 6 Razorpay pages from config | Non-negotiable requirement |
+| Engineering log | Append-only CHANGELOG.md | Non-negotiable requirement |
+
+---
+
+## Open Decisions (Require Human Input)
+
+| Decision | Options | Deadline |
+|----------|---------|----------|
+| AI Provider for structured outputs | OpenAI gpt-4o-mini / Anthropic claude-3-haiku / Cloudflare Workers AI | End of Phase 1 (Week 4) |
+| Truth-Locked Interviewer eval dataset | Build from scratch / Use existing / Skip for v1 | Phase 3 planning |
+| Hindi/Hinglish keyword corpus | Curate manually / Scrape job boards / Skip for v1 | Phase 3 planning |
+| GCC keyword dictionary | Separate pack / Integrated / Skip for v1 | Phase 3 planning |
+
+---
+
+## Research Confidence Summary
+
+| Domain | Confidence | Key Gaps |
+|--------|------------|----------|
+| Stack | 9/10 | Astro 5 + Cloudflare adapter v15 migration details |
+| Features | 8/10 | Truth-Locked Interviewer novelty (6/10); Indian corpus calibration needed |
+| Architecture | 9/10 | AI provider selection; prompt injection real-world efficacy |
+| Pitfalls | 8/10 | pdfjs-dist 2-col accuracy on real Indian resumes; mobile screen reader testing |
+
+---
+
+## Next Steps (Phase 1 Execution)
+
+1. **Run `/gsd-plan-phase 1`** — Creates detailed PLAN.md for Phase 1 with task breakdown
+2. **Review & approve PLAN.md** — Verify scope, dependencies, verification criteria
+3. **Run `/gsd-execute-phase 1`** — Executes Phase 1 with atomic commits, verification loop
+4. **Phase 1 Gate Review** — Verify all P0 free requirements pass on preview deployment
+
+---
+
+## File Inventory
+
+```
+.planning/
+├── PROJECT.md           # Project context & vision
+├── config.json          # Workflow configuration
+├── REQUIREMENTS.md      # 60+ traceable requirements (P0/P1/P2)
+├── ROADMAP.md           # 3-phase, 12-week execution plan
+├── STATE.md             # This file — project memory
+└── research/
+    ├── STACK.md         # Tech stack research
+    ├── FEATURES.md      # Feature domain research
+    ├── ARCHITECTURE.md  # System architecture research
+    ├── PITFALLS.md      # Risk & pitfall research
+    └── SUMMARY.md       # Synthesized research summary
+```
+
+---
+
+## Commands Reference
+
+| Command | Purpose |
+|---------|---------|
+| `/gsd-plan-phase 1` | Create detailed Phase 1 plan (PLAN.md) |
+| `/gsd-execute-phase 1` | Execute Phase 1 with verification |
+| `/gsd-verify` | Run checks/tests until green |
+| `/gsd-review` | Cross-AI code review of diff |
+| `/gsd-ship` | Create PR, bump version, merge |
+| `/gsd-audit-milestone` | Verify phase completion before archiving |
+| `/gsd-complete-milestone` | Archive phase, prepare for next |
+
+---
+
+## Environment Status
+
+- **Runtime:** OpenCode (OPENCODE_CONFIG_DIR detected)
+- **Directory:** D:\Development\resumevane (empty, not a git repo)
+- **Git:** Not initialized
+- **Agents Available:** gsd-project-researcher, gsd-research-synthesizer, gsd-roadmapper confirmed working

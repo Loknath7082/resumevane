@@ -1,0 +1,32 @@
+{
+  "projectName": "ResumeVane",
+  "projectType": "vertical-mvp",
+  "workflow": {
+    "mode": "auto",
+    "yolo": true,
+    "research": true,
+    "planCheck": true,
+    "verifier": true,
+    "autoApprove": false
+  },
+  "agents": {
+    "projectResearcher": "gsd-project-researcher",
+    "researchSynthesizer": "gsd-research-synthesizer",
+    "roadmapper": "gsd-roadmapper"
+  },
+  "research": {
+    "domains": ["stack", "features", "architecture", "pitfalls"],
+    "parallel": true
+  },
+  "git": {
+    "init": true,
+    "commitPrefix": "chore(project):",
+    "signCommits": false
+  },
+  "directories": {
+    "planning": ".planning",
+    "research": ".planning/research",
+    "sourceRoot": "src"
+  },
+  "configFile": "src/config/site.ts"
+}
