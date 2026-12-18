@@ -31,3 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rate limiting middleware (src/middleware/rateLimit.ts) enforcing 2 req/min per Magic Pass via Cloudflare RATE_LIMITER binding
 - TurnstileWidget React Island (src/components/islands/TurnstileWidget.tsx) with client:visible hydration
 - TURNSTILE_SECRET and RATE_LIMITER bindings added to cloudflare.config.ts
+
+### Added (Plan 02-07: AI Tailor Endpoint)
+- TailorOutput Zod schema with JSON Schema converter (src/lib/ai/tailorSchema.ts) for strict AI output
+- XML-delimited prompt templates with 3 tone profiles (src/lib/ai/promptTemplates.ts)
+- Provider-agnostic AI client using AI_BASE_URL, AI_API_KEY, AI_MODEL env vars (src/lib/ai/client.ts)
+- POST /api/ai/tailor endpoint with full middleware chain: Turnstile → Rate Limit → Auth → Atomic Credit → AI
+- Payload caps: Resume ≤ 15KB, JD ≤ 10KB (413 for oversized)
+- Atomic credit deduction with RETURNING credits
+- Strict JSON Schema output (strict: true) for OpenAI-compatible APIs
+- wrangler.jsonc updated with AI_BASE_URL, AI_API_KEY, AI_MODEL, RAZORPAY_KEY_ID

@@ -17,8 +17,13 @@ declare namespace App {
         AI: Ai;
         // Secrets (stored in Cloudflare dashboard)
         TURNSTILE_SECRET: string;
+        RAZORPAY_KEY_ID: string;
         RAZORPAY_KEY_SECRET: string;
         RAZORPAY_WEBHOOK_SECRET: string;
+        // Provider-agnostic AI config
+        AI_BASE_URL: string;
+        AI_API_KEY: string;
+        AI_MODEL: string;
       };
     };
     // Auth middleware sets these
