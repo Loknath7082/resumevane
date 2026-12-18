@@ -1,4 +1,10 @@
-import AhoCorasick from 'aho-corasick';
+let ahoCorasickModule: unknown = null;
+
+async function loadAhoCorasick() {
+  if (ahoCorasickModule) return ahoCorasickModule;
+  ahoCorasickModule = await import('aho-corasick');
+  return ahoCorasickModule;
+}
 
 /**
  * Finds exact phrase matches in text using Aho-Corasick multi-pattern search algorithm.
@@ -9,7 +15,8 @@ import AhoCorasick from 'aho-corasick';
  * @param keywords - Array of keywords/phrases to search for
  * @returns Map of keyword -> count of occurrences
  */
-export function findMatches(text: string, keywords: string[]): Map<string, number> {
+export async function findMatches(text: string, keywords: string[]): Promise<Map<string, number>> {
+  const AhoCorasick = (await loadAhoCorasick() as { default: new () => { add: (keyword: string) => void; build_fail: () => void; search: (text: string, callback: (keyword: string, data: unknown, offset: number) => void) => void } }).default;
   const ac = new AhoCorasick();
   keywords.forEach((k) => ac.add(k.toLowerCase()));
   ac.build_fail();

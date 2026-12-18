@@ -6,8 +6,8 @@ import { resolve } from 'path';
 describe('TF-IDF Keyword Extraction', () => {
   const sampleJD = readFileSync(resolve(__dirname, 'fixtures/sampleJD.txt'), 'utf-8');
 
-  it('extracts top 30 keywords from job description', () => {
-    const keywords = extractKeywords(sampleJD, 30);
+  it('extracts top 30 keywords from job description', async () => {
+    const keywords = await extractKeywords(sampleJD, 30);
     
     expect(keywords).toBeDefined();
     expect(Array.isArray(keywords)).toBe(true);
@@ -15,8 +15,8 @@ describe('TF-IDF Keyword Extraction', () => {
     expect(keywords.length).toBeGreaterThan(0);
   });
 
-  it('returns expected technical keywords from Indian tech JD', () => {
-    const keywords = extractKeywords(sampleJD, 30);
+  it('returns expected technical keywords from Indian tech JD', async () => {
+    const keywords = await extractKeywords(sampleJD, 30);
     
     const expectedKeywords = [
       'java', 'spring', 'boot', 'rest', 'api', 
@@ -32,22 +32,22 @@ describe('TF-IDF Keyword Extraction', () => {
     expect(foundCount).toBeGreaterThanOrEqual(10);
   });
 
-  it('handles empty string input', () => {
-    const keywords = extractKeywords('', 30);
+  it('handles empty string input', async () => {
+    const keywords = await extractKeywords('', 30);
     expect(keywords).toEqual([]);
   });
 
-  it('respects topN parameter', () => {
-    const keywords10 = extractKeywords(sampleJD, 10);
-    const keywords20 = extractKeywords(sampleJD, 20);
+  it('respects topN parameter', async () => {
+    const keywords10 = await extractKeywords(sampleJD, 10);
+    const keywords20 = await extractKeywords(sampleJD, 20);
     
     expect(keywords10.length).toBeLessThanOrEqual(10);
     expect(keywords20.length).toBeLessThanOrEqual(20);
     expect(keywords10.length).toBeLessThanOrEqual(keywords20.length);
   });
 
-  it('returns keywords in order of TF-IDF score (highest first)', () => {
-    const keywords = extractKeywords(sampleJD, 30);
+  it('returns keywords in order of TF-IDF score (highest first)', async () => {
+    const keywords = await extractKeywords(sampleJD, 30);
     
     // The first keyword should be a significant term from the JD
     expect(keywords[0]).toBeDefined();

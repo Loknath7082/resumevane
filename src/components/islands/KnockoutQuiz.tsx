@@ -60,7 +60,6 @@ export function KnockoutQuiz() {
   if (!isLoaded) {
     return (
       <section id="knockout-quiz" className="space-y-4" aria-live="polite">
-        <h3 className="text-lg font-semibold text-gray-900">Indian Market Knockout</h3>
         <div className="text-sm text-gray-600" role="status">Loading preferences…</div>
       </section>
     );
@@ -68,7 +67,6 @@ export function KnockoutQuiz() {
 
   return (
     <section id="knockout-quiz" className="space-y-4" aria-live="polite">
-      <h3 className="text-lg font-semibold text-gray-900">Indian Market Knockout</h3>
       <p className="text-sm text-gray-600">
         Answer these 5 questions to filter out roles that don't match your requirements.
       </p>

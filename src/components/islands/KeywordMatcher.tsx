@@ -30,10 +30,10 @@ export function KeywordMatcher({ resumeText, jdText, onHighlightKeyword }: Keywo
     setIsProcessing(true);
     try {
       // Extract keywords from JD using TF-IDF
-      const keywords = extractKeywords(jdText, 30);
+      const keywords = await extractKeywords(jdText, 30);
       
       // Find matches in resume using Aho-Corasick
-      const matches = findMatches(resumeText, keywords);
+      const matches = await findMatches(resumeText, keywords);
       
       // Separate matched and missing keywords
       const matched: MatchedKeyword[] = [];

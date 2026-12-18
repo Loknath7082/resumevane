@@ -1349,32 +1349,22 @@ CREATE INDEX idx_payments_status ON payments(status);
 | A7 | `jsdiff` `diffWords` handles Indian English text (Hinglish, transliterated terms) | Pattern 9 | If word segmentation fails, diff quality degrades |
 | A8 | Workers AI `@cf/meta/llama-3.1-8b-instruct` supports `response_format.json_schema` with `strict: true` | Pattern 6 | If not supported, must use OpenAI/Anthropic for structured output |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **AI Provider Selection (Decision Deadline: End of Week 5)**
-   - What we know: All three support JSON Schema structured output; Workers AI has no API key, lowest cost; OpenAI has best reliability; Anthropic has best reasoning
-   - What's unclear: Actual structured output success rate for Workers AI Llama-3.1-8B on our specific schema complexity
-   - Recommendation: Implement provider-agnostic AI interface in Week 5; test all three with 50 sample tailors; select based on success rate + cost + latency
+1. **AI Provider Selection (Decision Deadline: End of Week 5)** — **RESOLVED: Workers AI (Llama-3.1-8B) as default, OpenAI gpt-4o-mini fallback**
+   - Decision: Start with Workers AI (no API key, integrated, lowest cost). Implement provider-agnostic interface. If structured output success rate < 95% in Week 5 testing, switch to OpenAI gpt-4o-mini.
 
-2. **Truth-Locked Interviewer Evaluation Dataset**
-   - What we know: Requires labeled dataset of (resume, JD, questions, facts, rewrite) for eval
-   - What's unclear: Whether to build from scratch, use existing, or skip for v1 (deferred to Phase 3)
-   - Recommendation: Skip for v1 (deferred); implement functional interviewer without eval harness; add eval in Phase 3
+2. **Truth-Locked Interviewer Evaluation Dataset** — **RESOLVED: Deferred to Phase 3**
+   - Decision: Skip eval harness for v1. Implement functional interviewer without labeled dataset. Add eval harness in Phase 3 per CONTEXT.md Deferred Ideas.
 
-3. **Hindi/Hinglish Keyword Corpus**
-   - What we know: Indian job market uses Hinglish terms (e.g., "fresher", "CTC", "LPA", "notice period")
-   - What's unclear: Corpus source — curate manually vs scrape job boards
-   - Recommendation: Curate manually for v1 (50-100 high-value terms); defer scraping to Phase 3
+3. **Hindi/Hinglish Keyword Corpus** — **RESOLVED: Curate manually for v1**
+   - Decision: Curate 50-100 high-value terms manually (fresher, CTC, LPA, notice period, etc.). Defer job board scraping to Phase 3.
 
-4. **GCC Keyword Dictionary**
-   - What we know: Gulf job market has distinct keywords (e.g., "visa transfer", "NOC", "accommodation")
-   - What's unclear: Whether separate pack or integrated
-   - Recommendation: Deferred to Phase 3 (out of scope per CONTEXT.md)
+4. **GCC Keyword Dictionary** — **RESOLVED: Deferred to Phase 3 (out of scope)**
+   - Decision: Per CONTEXT.md Deferred Ideas, GCC-specific keywords are Phase 3 scope.
 
-5. **Magic Pass Recovery UX**
-   - What we know: No server-side recovery by design (REQ-PAID-005)
-   - What's unclear: Whether "Email me my pass" optional feature adds value or confusion
-   - Recommendation: Implement optional email capture at payment (metadata only); send pass via email if user opts in; document clearly that email is not recovery
+5. **Magic Pass Recovery UX** — **RESOLVED: Optional email capture at payment (metadata only)**
+   - Decision: Add optional email field to Razorpay Checkout prefill. If user provides email, send pass via email (metadata only). Clear documentation: "Email is not recovery — pass still shown once only."
 
 ## Environment Availability
 

@@ -1,11 +1,19 @@
 ---
-// FocusRing component - ensures WCAG 3:1 focus-visible contrast
-// This component injects global focus-visible styles
+// FocusRing component - ensures WCAG 3:1 focus-visible contrast globally
 ---
 
 <style is:global>
   *:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-brand, oklch(0.55 0.18 260));
     outline-offset: 2px;
   }
+
+  /* Ensure sufficient contrast for focus ring on all backgrounds */
+  @media (prefers-color-scheme: dark) {
+    *:focus-visible {
+      outline-color: var(--color-brand-light, oklch(0.65 0.18 260));
+    }
+  }
 </style>
+
+<!-- No visible output - this component only injects global styles -->

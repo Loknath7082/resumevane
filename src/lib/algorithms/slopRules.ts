@@ -155,3 +155,75 @@ export function detectSlop(text: string): SlopSignal[] {
 
   return signals;
 }
+
+/**
+ * Humanize text by removing AI-slop patterns
+ * Implements the 7-signal Zero-Jargon Humanizer
+ * 
+ * @param text - Input text to humanize
+ * @returns Humanized text
+ */
+export function humanizeText(text: string): string {
+  let result = text;
+  
+  // 1. Replace em-dashes with commas
+  result = result.replace(/—/g, ', ');
+  
+  // 2. Remove buzzwords
+  const BUZZWORDS = [
+    'spearheaded',
+    'leveraged',
+    'synergized',
+    'orchestrated',
+    'delve',
+    'tapestry',
+    'realm',
+    'unlock',
+    'seamless',
+    'holistic',
+    'paradigm',
+    'transformative',
+    'synergy',
+  ];
+  
+  for (const buzzword of BUZZWORDS) {
+    const regex = new RegExp(`\\b${buzzword}\\b`, 'gi');
+    result = result.replace(regex, '');
+  }
+  
+  // 3. Fix reveal bridges ("not just X but Y" -> "X and Y")
+  result = result.replace(/not just (\w+) but (\w+)/gi, '$1 and $2');
+  result = result.replace(/it's not (\w+), it's (\w+)/gi, '$1 and $2');
+  result = result.replace(/no (\w+), no (\w+), no (\w+)/gi, '$1, $2, and $3');
+  
+  // 4. Remove staged openers (case-insensitive, at start or after newline)
+  const STAGED_OPENERS = [
+    "in today's fast-paced world",
+    'in the realm of',
+    'delving into',
+    'navigating the landscape',
+  ];
+  
+  for (const opener of STAGED_OPENERS) {
+    // Match at start of string or after newline
+    const regex = new RegExp(`(^|\\n)\\s*${opener}[,.]?\\s*`, 'gi');
+    result = result.replace(regex, '$1');
+  }
+  
+  // 5. Break forced triads (simplified - just clean up excessive commas)
+  result = result.replace(/(\w+),\s+(\w+),\s+and\s+(\w+)/g, '$1, $2, and $3');
+  
+  // 6. Deflate inflated verbs
+  const INFLATED_VERBS = ['single-handedly', 'revolutionized', 'pioneered', 'transformed'];
+  for (const verb of INFLATED_VERBS) {
+    const regex = new RegExp(`\\b${verb}\\b`, 'gi');
+    result = result.replace(regex, '');
+  }
+  
+  // 7. Clean up extra whitespace and punctuation
+  result = result.replace(/\s+/g, ' ');
+  result = result.replace(/\s+([,.])/g, '$1');
+  result = result.trim();
+  
+  return result;
+}

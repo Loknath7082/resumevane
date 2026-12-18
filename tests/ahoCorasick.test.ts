@@ -13,65 +13,65 @@ describe('Aho-Corasick Phrase Matching', () => {
     'jenkins', 'github actions', 'prometheus', 'grafana'
   ];
 
-  it('returns Map with correct counts for each keyword', () => {
-    const matches = findMatches(sampleResume, testKeywords);
+  it('returns Map with correct counts for each keyword', async () => {
+    const matches = await findMatches(sampleResume, testKeywords);
     
     expect(matches).toBeInstanceOf(Map);
     expect(matches.size).toBeGreaterThan(0);
   });
 
-  it('finds java keyword with correct count', () => {
-    const matches = findMatches(sampleResume, ['java']);
+  it('finds java keyword with correct count', async () => {
+    const matches = await findMatches(sampleResume, ['java']);
     expect(matches.get('java')).toBeGreaterThanOrEqual(3);
   });
 
-  it('finds spring keyword with correct count', () => {
-    const matches = findMatches(sampleResume, ['spring']);
+  it('finds spring keyword with correct count', async () => {
+    const matches = await findMatches(sampleResume, ['spring']);
     expect(matches.get('spring')).toBeGreaterThanOrEqual(2);
   });
 
-  it('matches multi-word phrase "rest api" as a unit', () => {
-    const matches = findMatches(sampleResume, ['rest api']);
+  it('matches multi-word phrase "rest api" as a unit', async () => {
+    const matches = await findMatches(sampleResume, ['rest api']);
     expect(matches.get('rest api')).toBeGreaterThanOrEqual(1);
   });
 
-  it('matches multi-word phrase "github actions" as a unit', () => {
-    const matches = findMatches(sampleResume, ['github actions']);
+  it('matches multi-word phrase "github actions" as a unit', async () => {
+    const matches = await findMatches(sampleResume, ['github actions']);
     expect(matches.get('github actions')).toBeGreaterThanOrEqual(1);
   });
 
-  it('matches multi-word phrase "spring boot" as a unit', () => {
-    const matches = findMatches(sampleResume, ['spring boot']);
+  it('matches multi-word phrase "spring boot" as a unit', async () => {
+    const matches = await findMatches(sampleResume, ['spring boot']);
     expect(matches.get('spring boot')).toBeGreaterThanOrEqual(1);
   });
 
-  it('is case-insensitive', () => {
-    const lowerMatches = findMatches(sampleResume.toLowerCase(), ['java']);
-    const upperMatches = findMatches(sampleResume.toUpperCase(), ['JAVA']);
-    const mixedMatches = findMatches(sampleResume, ['Java']);
+  it('is case-insensitive', async () => {
+    const lowerMatches = await findMatches(sampleResume.toLowerCase(), ['java']);
+    const upperMatches = await findMatches(sampleResume.toUpperCase(), ['JAVA']);
+    const mixedMatches = await findMatches(sampleResume, ['Java']);
     
     expect(lowerMatches.get('java')).toBe(upperMatches.get('java'));
     expect(lowerMatches.get('java')).toBe(mixedMatches.get('java'));
   });
 
-  it('returns 0 for keywords not present (not in Map)', () => {
-    const matches = findMatches(sampleResume, ['nonexistentkeyword123']);
+  it('returns 0 for keywords not present (not in Map)', async () => {
+    const matches = await findMatches(sampleResume, ['nonexistentkeyword123']);
     expect(matches.has('nonexistentkeyword123')).toBe(false);
   });
 
-  it('handles empty text input', () => {
-    const matches = findMatches('', testKeywords);
+  it('handles empty text input', async () => {
+    const matches = await findMatches('', testKeywords);
     expect(matches.size).toBe(0);
   });
 
-  it('handles empty keywords array', () => {
-    const matches = findMatches(sampleResume, []);
+  it('handles empty keywords array', async () => {
+    const matches = await findMatches(sampleResume, []);
     expect(matches.size).toBe(0);
   });
 
-  it('correctly counts multiple occurrences of same keyword', () => {
+  it('correctly counts multiple occurrences of same keyword', async () => {
     const text = 'java java java spring spring';
-    const matches = findMatches(text, ['java', 'spring']);
+    const matches = await findMatches(text, ['java', 'spring']);
     expect(matches.get('java')).toBe(3);
     expect(matches.get('spring')).toBe(2);
   });
@@ -79,8 +79,8 @@ describe('Aho-Corasick Phrase Matching', () => {
   it('matches keywords from TF-IDF extraction in resume', async () => {
     const { extractKeywords } = await import('../src/lib/algorithms/tfidf');
     const sampleJD = readFileSync(resolve(__dirname, 'fixtures/sampleJD.txt'), 'utf-8');
-    const keywords = extractKeywords(sampleJD, 30);
-    const matches = findMatches(sampleResume, keywords);
+    const keywords = await extractKeywords(sampleJD, 30);
+    const matches = await findMatches(sampleResume, keywords);
     
     // Should find matches for most extracted keywords
     expect(matches.size).toBeGreaterThan(5);

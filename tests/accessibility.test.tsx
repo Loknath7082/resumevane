@@ -14,9 +14,13 @@ vi.mock('@/lib/export/docx', () => ({
   generateResumeDOCX: vi.fn().mockResolvedValue(new Blob(['docx'], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })),
 }));
 
-vi.mock('file-saver', () => ({
-  saveAs: vi.fn(),
-}));
+vi.mock('file-saver', () => {
+  const saveAs = vi.fn();
+  return {
+    default: { saveAs },
+    saveAs,
+  };
+});
 
 vi.mock('@/lib/utils/filename', () => ({
   generateFilename: vi.fn((role, ext) => `ResumeVane_${role}_2024-01-15.${ext}`),

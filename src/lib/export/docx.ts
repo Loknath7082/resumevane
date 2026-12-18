@@ -1,7 +1,16 @@
-import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'docx';
 import type { ExportResumeData } from '../../types';
 
+let docxModule: unknown = null;
+
+async function loadDocx() {
+  if (docxModule) return docxModule;
+  docxModule = await import('docx');
+  return docxModule;
+}
+
 export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> {
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await loadDocx() as { Document: new (options: unknown) => { blob: Promise<Blob> }; Packer: { toBlob: (doc: unknown) => Promise<Blob> }; Paragraph: new (options: unknown) => unknown; TextRun: new (options: unknown) => unknown; HeadingLevel: Record<string, unknown> };
+  
   const doc = new Document({
     styles: {
       default: {
@@ -28,7 +37,7 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
         children: [
           new Paragraph({
             text: data.name,
-            heading: HeadingLevel.TITLE,
+            heading: HeadingLevel['TITLE'],
           }),
           new Paragraph({
             text: data.contact,
@@ -36,7 +45,7 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
           }),
           new Paragraph({
             text: 'PROFESSIONAL SUMMARY',
-            heading: HeadingLevel.HEADING_2,
+            heading: HeadingLevel['HEADING_2'],
           }),
           new Paragraph({
             text: data.summary,
@@ -44,7 +53,7 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
           }),
           new Paragraph({
             text: 'EXPERIENCE',
-            heading: HeadingLevel.HEADING_2,
+            heading: HeadingLevel['HEADING_2'],
           }),
           ...data.experience.flatMap((job) => [
             new Paragraph({
@@ -73,7 +82,7 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
           ]),
           new Paragraph({
             text: 'EDUCATION',
-            heading: HeadingLevel.HEADING_2,
+            heading: HeadingLevel['HEADING_2'],
           }),
           ...data.education.map(
             (edu) =>
@@ -83,7 +92,7 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
           ),
           new Paragraph({
             text: 'SKILLS',
-            heading: HeadingLevel.HEADING_2,
+            heading: HeadingLevel['HEADING_2'],
           }),
           new Paragraph({
             text: data.skills.join(', '),

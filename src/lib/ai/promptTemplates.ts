@@ -131,3 +131,94 @@ export function buildPaidPrompt(resume: string, jd: string, experienceLevel: Exp
   const freePrompt = buildFreePrompt(resume, jd, experienceLevel, matchedKeywords, slopSignals);
   return freePrompt + '\n\n<paid_mode_enhancement>\nAdditional paid-mode constraints: Include salary negotiation talking points, competing offer strategies, and role-specific technical deep-dives.\n</paid_mode_enhancement>';
 }
+
+// Phase 2: Paid Mode - AI Tailor Prompt Templates
+
+export const TONE_PROFILES = {
+  fresher: 'Entry-level candidate (0 years experience). Emphasize: academic projects, internships, coursework, hackathons, certifications, learning agility, raw potential. Tone: eager, foundational, growth-oriented.',
+  junior: 'Early-career professional (0-2 years). Emphasize: first job contributions, specific technical skills, mentorship received, measurable impact in initial roles, growth trajectory. Tone: competent, developing, hands-on.',
+  senior: 'Experienced professional (3+ years). Emphasize: leadership, architecture decisions, team mentorship, business impact metrics, strategic initiatives, cross-functional collaboration, technical ownership. Tone: authoritative, strategic, results-driven.',
+} as const;
+
+export type ToneProfile = keyof typeof TONE_PROFILES;
+
+/**
+ * Build the main tailoring prompt with XML delimiters
+ */
+export function buildTailorPrompt(params: {
+  resume: string;
+  jd: string;
+  tone: ToneProfile;
+  facts?: Array<{ questionId: string; fact: string }>;
+}): string {
+  const { resume, jd, tone, facts = [] } = params;
+  const toneProfile = TONE_PROFILES[tone];
+  
+  let prompt = `<system>
+You are an expert resume writer for the Indian tech job market.
+Constraints:
+- Output format: JSON matching TailorOutputSchema exactly
+- Every bullet MUST follow: Action Verb + Metric + Context + Outcome
+- BANNED: em-dashes (—), buzzwords (spearheaded, leveraged, etc.), reveal bridges, staged openers, forced triads, inflated verbs
+- Use Indian English conventions: LPA/CTC, notice period, relieving letter, joining bonus, variable pay, ESOPs
+- ${toneProfile}
+</system>
+
+<resume>
+${resume}
+</resume>
+
+<job_description>
+${jd}
+</job_description>
+
+<tone>
+${tone}
+</tone>`;
+
+  if (facts.length > 0) {
+    prompt += `\n<verified_facts>\n${facts.map(f => `${f.questionId}: ${f.fact}`).join('\n')}\n</verified_facts>`;
+  }
+
+  prompt += `\n<instructions>
+Analyze the resume against the job description. Generate tailored bullets that match JD keywords naturally.
+Return ONLY valid JSON matching the schema.
+</instructions>`;
+
+  return prompt;
+}
+
+/**
+ * Build interviewer prompt for Truth-Locked Evidence Interviewer
+ */
+export function buildInterviewPrompt(resume: string, jd: string): string {
+  return `<system>
+You are a technical interviewer conducting a Truth-Locked Evidence Interview.
+Generate exactly 3 questions to extract verifiable facts from the candidate.
+Each question must target a different field: metric, scope, tech_stack, outcome, or timeline.
+Return ONLY valid JSON matching InterviewQuestionsSchema.
+</system>
+
+<resume>
+${resume}
+</resume>
+
+<job_description>
+${jd}
+</job_description>`;
+}
+
+/**
+ * Build fact extraction prompt from interview answers
+ */
+export function buildFactExtractionPrompt(answers: Array<{ questionId: string; answer: string }>): string {
+  return `<system>
+You are a fact extraction system. Given interview answers, extract verifiable facts.
+Each fact must have a confidence score (0-1) based on specificity and verifiability.
+Return ONLY valid JSON matching InterviewFactsSchema.
+</system>
+
+<answers>
+${answers.map(a => `${a.questionId}: ${a.answer}`).join('\n')}
+</answers>`;
+}

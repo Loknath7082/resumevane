@@ -1,10 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-
-// CRITICAL: Set workerSrc at module level BEFORE any getDocument() call
-GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+import { useState, useRef, useCallback, useEffect } from 'react';
 
 interface PDFExtractorProps {
   onTextExtracted: (text: string, pageData: PageData[]) => void;
@@ -16,11 +12,61 @@ interface PageData {
   items: Array<{ str: string; transform: number[]; width: number; height: number; fontName: string }>;
 }
 
+interface TextItem {
+  str: string;
+  transform: number[];
+  width: number;
+  height: number;
+  fontName: string;
+  dir: string;
+  hasEOL: boolean;
+}
+
+interface PdfjsModule {
+  getDocument: (options: { data: ArrayBuffer }) => {
+    promise: Promise<{
+      numPages: number;
+      getPage: (pageNum: number) => Promise<{
+        getTextContent: () => Promise<{ items: unknown[] }>
+      }>
+    }>
+  };
+  GlobalWorkerOptions: { workerSrc: string };
+}
+
 export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pdfjsLoaded, setPdfjsLoaded] = useState(false);
+  const [pdfjsError, setPdfjsError] = useState<string | null>(null);
+
+  // Dynamically load pdfjs-dist on mount
+  useEffect(() => {
+    let mounted = true;
+    
+    const loadPdfjs = async () => {
+      try {
+        const pdfjs = await import('pdfjs-dist');
+        // Set workerSrc BEFORE any getDocument() call
+        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+        // Store pdfjs globally for use in handleFile
+        (window as unknown as { __pdfjs?: unknown }).__pdfjs = pdfjs;
+        if (mounted) {
+          setPdfjsLoaded(true);
+        }
+      } catch {
+        if (mounted) {
+          setPdfjsError('Failed to load PDF parser. Please try again.');
+        }
+      }
+    };
+    
+    loadPdfjs();
+    
+    return () => { mounted = false; };
+  }, []);
 
   const handleFile = useCallback(async (file: File) => {
     if (file.size > 5 * 1024 * 1024) {
@@ -28,12 +74,20 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
       return;
     }
 
+    if (!pdfjsLoaded) {
+      setError('PDF parser still loading. Please wait a moment.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
+      const pdfjs = (window as unknown as { __pdfjs?: PdfjsModule }).__pdfjs;
+      if (!pdfjs) throw new Error('PDF.js not loaded');
+
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await getDocument({ data: arrayBuffer }).promise;
+      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
 
       let fullText = '';
       const pageData: PageData[] = [];
@@ -44,11 +98,11 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
 
         // Filter for TextItem only (has 'str' property)
         const textItems = textContent.items
-          .filter((item): item is { str: string; transform: number[]; width: number; height: number; fontName: string; dir: string; hasEOL: boolean } => 
-            'str' in item && typeof item.str === 'string'
+          .filter((item: unknown): item is TextItem => 
+            typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
           );
 
-        const pageText = textItems.map((item) => item.str).join(' ');
+        const pageText = textItems.map((item: TextItem) => item.str).join(' ');
 
         fullText += pageText + '\n';
 
@@ -68,7 +122,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pdfjsLoaded]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -92,6 +146,16 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
     setError(null);
   };
 
+  if (pdfjsError) {
+    return (
+      <div className="space-y-4">
+        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+          {pdfjsError}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div>
@@ -107,14 +171,15 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
             onChange={handleFileSelect}
             className="sr-only"
             aria-describedby="pdf-upload-hint"
+            disabled={!pdfjsLoaded || loading}
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={loading}
+            disabled={loading || !pdfjsLoaded}
             className="px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            {loading ? 'Extracting...' : 'Choose PDF'}
+            {loading ? 'Extracting...' : !pdfjsLoaded ? 'Loading parser...' : 'Choose PDF'}
           </button>
           {text && (
             <button

@@ -1,15 +1,25 @@
-import pdfMake from 'pdfmake/build/pdfmake';
-import pdfFonts from 'pdfmake/build/vfs_fonts';
 import type { ExportResumeData } from '../../types';
-import type { TDocumentDefinitions, PageSize } from 'pdfmake/interfaces';
 
-// Register pdfmake's built-in fonts (includes Helvetica, Times, Courier, etc.)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(pdfMake as Record<string, any>)['vfs'] = (pdfFonts as Record<string, any>)['vfs'];
+let pdfMakeInstance: unknown = null;
+
+async function loadPdfMake() {
+  if (pdfMakeInstance) return pdfMakeInstance;
+  
+  const pdfMake = (await import('pdfmake/build/pdfmake')).default;
+  const pdfFonts = await import('pdfmake/build/vfs_fonts');
+  
+  // Register pdfmake's built-in fonts (includes Helvetica, Times, Courier, etc.)
+  (pdfMake as Record<string, unknown>)['vfs'] = (pdfFonts as Record<string, unknown>)['vfs'];
+  
+  pdfMakeInstance = pdfMake;
+  return pdfMake;
+}
 
 export async function generateResumePDF(data: ExportResumeData) {
-  const docDefinition: TDocumentDefinitions = {
-    pageSize: 'LETTER' as PageSize,
+  const pdfMake = await loadPdfMake() as { createPdf: (definition: unknown) => { download: (filename: string) => void } };
+  
+  const docDefinition = {
+    pageSize: 'LETTER',
     pageMargins: [72, 72, 72, 72], // 1in margins
     defaultStyle: { font: 'Helvetica', fontSize: 11, lineHeight: 1.4 },
     content: [

@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { generateResumePDF } from '../../lib/export/pdfmake';
 import { generateResumeDOCX } from '../../lib/export/docx';
-import { saveAs } from 'file-saver';
+import fileSaver from 'file-saver';
+const { saveAs } = fileSaver;
 import { generateFilename } from '../../lib/utils/filename';
 import type { ExportResumeData } from '../../types';
 

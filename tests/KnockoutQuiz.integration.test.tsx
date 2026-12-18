@@ -28,14 +28,15 @@ describe('KnockoutQuiz Integration', () => {
   it('renders without crashing', () => {
     render(<KnockoutQuiz />);
     
-    expect(screen.getByText('Indian Market Knockout')).toBeInTheDocument();
+    // Component renders questions after loading
+    expect(screen.getByText('Years of Experience')).toBeInTheDocument();
   });
 
   it('shows loading state initially', () => {
     render(<KnockoutQuiz />);
     
-    // Loading state may be too fast to catch, just verify component renders
-    expect(screen.getByText('Indian Market Knockout')).toBeInTheDocument();
+    // Loading state may be too fast to catch, just verify component renders questions
+    expect(screen.getByText('Years of Experience')).toBeInTheDocument();
   });
 
   it('renders all 5 questions after loading', async () => {
