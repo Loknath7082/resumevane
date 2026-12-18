@@ -105,7 +105,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   );
   
-  const turnstileResult = await turnstileResponse.json();
+  const turnstileResult: { success: boolean } = await turnstileResponse.json();
   if (!turnstileResult.success) {
     return new Response(JSON.stringify({ error: 'Turnstile verification failed' }), {
       status: 403,
@@ -169,7 +169,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     SET credits = credits - 1 
     WHERE token_hash = ? AND credits > 0
     RETURNING credits
-  `).bind(tokenHash).first();
+  `).bind(tokenHash).first() as { credits: number } | null;
   
   if (!deductResult) {
     return new Response(JSON.stringify({ error: 'Credit deduction failed' }), {

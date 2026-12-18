@@ -3,7 +3,7 @@
  * Handles HMAC verification and idempotency
  */
 
-const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+const WEBHOOK_SECRET = (process.env as Record<string, string | undefined>)['RAZORPAY_WEBHOOK_SECRET'] || '';
 
 /**
  * Verify Razorpay webhook signature using HMAC-SHA256

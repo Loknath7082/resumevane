@@ -59,8 +59,13 @@ export const TailorOutputSchema = z.object({
 // Convert Zod schema to JSON Schema for structured output
 export function toJSONSchema(zodSchema: z.ZodTypeAny): object {
   // Use zod-to-json-schema approach
-  const shape = zodSchema.shape;
-  if (!shape) return {};
+  // Check if it's a ZodObject
+  if (zodSchema.constructor.name !== 'ZodObject') {
+    return { type: 'object' };
+  }
+  
+  const shape = (zodSchema as z.ZodObject<any>).shape;
+  if (!shape) return { type: 'object' };
   
   const properties: Record<string, any> = {};
   const required: string[] = [];

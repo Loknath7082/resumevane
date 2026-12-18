@@ -13,6 +13,16 @@
     {
       "binding": "SESSIONS",
       "id": "sessions"
+    },
+    {
+      "binding": "RATE_LIMITER",
+      "id": "ratelimit"
+    }
+  ],
+  "rate_limiters": [
+    {
+      "binding": "RATE_LIMITER",
+      "namespace": "ratelimit"
     }
   ],
   "vars": {
