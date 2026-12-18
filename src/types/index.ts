@@ -124,3 +124,80 @@ export interface PageDataForDetection {
   text: string;
   items: TextItemWithTransform[];
 }
+
+// Phase 2: Paid Mode Types
+
+export interface MagicPass {
+  pass: string;
+  hash: string;
+  credits: number;
+  createdAt: number;
+}
+
+export interface Payment {
+  razorpayPaymentId: string;
+  razorpayOrderId: string;
+  status: 'captured' | 'failed' | 'refunded' | 'pending';
+  rawPayload: string;
+  createdAt: string;
+}
+
+export interface TailorRequest {
+  resume: string;
+  jd: string;
+  tone: 'fresher' | 'junior' | 'senior';
+  facts?: Array<{ questionId: string; fact: string }>;
+  turnstileToken: string;
+}
+
+export interface TailoredBullet {
+  original: string;
+  tailored: string;
+  actionVerb: string;
+  metric: string;
+  context: string;
+  outcome: string;
+}
+
+export interface InterviewFact {
+  questionId: string;
+  answer: string;
+  extractedFact: string;
+}
+
+export interface LinkedInSync {
+  headline: string;
+  about: string;
+}
+
+export interface ColdDM {
+  subject: string;
+  body: string;
+  cta: string;
+}
+
+export interface InterviewQA {
+  question: string;
+  answer: string;
+}
+
+export interface ApplicationPack {
+  tailoredResumeMarkdown: string;
+  linkedInSync: LinkedInSync;
+  coldDM: ColdDM;
+  interviewQA: InterviewQA[];
+}
+
+export interface TailorResponse {
+  tailoredBullets: TailoredBullet[];
+  toneProfile: 'fresher' | 'junior' | 'senior';
+  interviewFacts?: InterviewFact[];
+  humanizedVersion: string;
+  applicationPack?: ApplicationPack;
+  credits: number;
+}
+
+export interface PassStatusResponse {
+  credits: number;
+  expiresAt: string;
+}
