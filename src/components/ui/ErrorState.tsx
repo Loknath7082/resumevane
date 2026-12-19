@@ -10,22 +10,29 @@ interface ErrorStateProps {
   variant?: 'inline' | 'card' | 'page';
   dismissible?: boolean;
   onDismiss?: () => void;
+  title?: string;
 }
 
 interface RetryButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
+  size?: 'sm' | 'md' | 'lg';
 }
 
 /**
  * Retry button component
  */
-export function RetryButton({ children, onClick, disabled, className = '', ...props }: RetryButtonProps) {
+export function RetryButton({ children, onClick, disabled, className = '', size = 'md', ...props }: RetryButtonProps) {
+  const sizeClasses = {
+    sm: 'px-3 py-1.5 text-sm',
+    md: 'px-4 py-2',
+    lg: 'px-6 py-3 text-lg',
+  };
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`px-4 py-2 bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 ${className}`}
+      className={`bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 ${sizeClasses[size]} ${className}`}
       {...props}
     >
       {children}
@@ -81,7 +88,7 @@ export function CardError({
   retryLabel = 'Try Again',
   className = '',
   title = 'Something went wrong',
-}: ErrorStateProps) {
+}: ErrorStateProps & { title?: string }) {
   return (
     <div className={`bg-white rounded-xl border border-red-200 p-6 ${className}`} role="alert" aria-live="assertive">
       <div className="flex items-start gap-3">
@@ -113,7 +120,7 @@ export function PageError({
   retryLabel = 'Reload Page',
   className = '',
   title = 'Unable to load',
-}: ErrorStateProps) {
+}: ErrorStateProps & { title?: string }) {
   return (
     <div className={`min-h-screen bg-gray-50 flex items-center justify-center p-4 ${className}`} role="alert" aria-live="assertive">
       <div className="max-w-md w-full text-center">

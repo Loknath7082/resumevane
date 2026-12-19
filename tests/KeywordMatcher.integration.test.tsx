@@ -45,91 +45,164 @@ describe('KeywordMatcher Integration', () => {
   });
 
   it('renders without crashing', () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }, { keyword: 'spring boot', count: 1 }]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
     expect(screen.getByText('Keyword Match')).toBeInTheDocument();
   });
 
-  it('shows loading state initially', () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    // Component renders quickly, just verify it renders
-    expect(screen.getByText('Keyword Match')).toBeInTheDocument();
+  it('shows loading state when processing', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[]}
+        missingKeywords={[]}
+        isProcessing={true}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    expect(screen.getByText('Analyzing keywords…')).toBeInTheDocument();
   });
 
-  it('displays matched keywords with counts after processing', async () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText(/Matched \(\d+\)/)).toBeInTheDocument();
-    });
+  it('displays matched keywords with counts', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }, { keyword: 'spring boot', count: 1 }]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
 
-    // Should show matched section with keywords
-    expect(screen.getByText(/Matched \(\d+\)/)).toBeInTheDocument();
+    expect(screen.getByText('Matched (2)')).toBeInTheDocument();
+    expect(screen.getByText('java')).toBeInTheDocument();
+    expect(screen.getByText('spring boot')).toBeInTheDocument();
   });
 
-  it('displays missing keywords with highlight buttons', async () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText(/Missing \(\d+\)/)).toBeInTheDocument();
-    });
+  it('displays missing keywords with highlight buttons', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
 
-    // Should show missing section
-    expect(screen.getByText(/Missing \(\d+\)/)).toBeInTheDocument();
+    expect(screen.getByText('Missing (2)')).toBeInTheDocument();
+    expect(screen.getByText('react')).toBeInTheDocument();
+    expect(screen.getByText('typescript')).toBeInTheDocument();
+
+    const highlightButtons = screen.getAllByRole('button', { name: /highlight/i });
+    expect(highlightButtons.length).toBe(2);
   });
 
-  it('calls onHighlightKeyword when highlight button is clicked', async () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      const highlightButtons = screen.getAllByRole('button', { name: /highlight/i });
-      if (highlightButtons.length > 0) {
-        fireEvent.click(highlightButtons[0]);
-        expect(mockOnHighlight).toHaveBeenCalled();
-      }
-    });
+  it('calls onHighlightKeyword when highlight button is clicked', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    const highlightButtons = screen.getAllByRole('button', { name: /highlight/i });
+    if (highlightButtons.length > 0) {
+      fireEvent.click(highlightButtons[0]);
+      expect(mockOnHighlight).toHaveBeenCalled();
+    }
   });
 
-  it('shows "All keywords matched!" when no missing keywords', async () => {
-    // JD keywords all present in resume
-    const matchingJD = 'Java Spring Boot microservices AWS Docker Kubernetes';
-    render(<KeywordMatcher resumeText={sampleResume} jdText={matchingJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('All keywords matched!')).toBeInTheDocument();
-    });
+  it('shows "All keywords matched!" when no missing keywords', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }]}
+        missingKeywords={[]}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    expect(screen.getByText('All keywords matched!')).toBeInTheDocument();
   });
 
-  it('shows "No matched keywords found" when no matches', async () => {
-    const nonMatchingJD = 'Python Django Flask React Native';
-    render(<KeywordMatcher resumeText={sampleResume} jdText={nonMatchingJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('No matched keywords found')).toBeInTheDocument();
-    });
+  it('shows "No matched keywords found" when no matches', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    expect(screen.getByText('No matched keywords found')).toBeInTheDocument();
   });
 
   it('has aria-live polite on results section', () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText={sampleJD}
+        matchedKeywords={[{ keyword: 'java', count: 2 }]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
     const section = screen.getByText('Keyword Match').closest('section');
     expect(section).toHaveAttribute('aria-live', 'polite');
   });
 
-  it('handles empty resume text gracefully', async () => {
-    render(<KeywordMatcher resumeText='' jdText={sampleJD} onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('No matched keywords found')).toBeInTheDocument();
-    });
+  it('handles empty resume text gracefully', () => {
+    render(
+      <KeywordMatcher
+        resumeText=''
+        jdText={sampleJD}
+        matchedKeywords={[]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    expect(screen.getByText('Paste a job description to see keyword matches.')).toBeInTheDocument();
   });
 
-  it('handles empty JD text gracefully', async () => {
-    render(<KeywordMatcher resumeText={sampleResume} jdText='' onHighlightKeyword={mockOnHighlight} />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('No matched keywords found')).toBeInTheDocument();
-    });
+  it('handles empty JD text gracefully', () => {
+    render(
+      <KeywordMatcher
+        resumeText={sampleResume}
+        jdText=''
+        matchedKeywords={[]}
+        missingKeywords={['react', 'typescript']}
+        isProcessing={false}
+        onHighlightKeyword={mockOnHighlight}
+      />
+    );
+
+    expect(screen.getByText('Paste a job description to see keyword matches.')).toBeInTheDocument();
   });
 });

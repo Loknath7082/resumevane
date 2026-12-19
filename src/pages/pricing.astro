@@ -11,11 +11,7 @@ import '@/styles/global.css';
     <MetaTags path="/pricing" title={siteConfig.compliance.pricing} description={siteConfig.compliance.pricing} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased">
-    <LiveRegion politeness="polite">
-      <p id="page-announcement">Pricing page loaded</p>
-    </LiveRegion>
-
+  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
     <header class="border-b border-gray-200 bg-white">
       <div class="max-w-4xl mx-auto px-4 py-6">
         <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
@@ -23,7 +19,7 @@ import '@/styles/global.css';
       </div>
     </header>
 
-    <main class="max-w-4xl mx-auto px-4 py-12">
+    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="pricing-heading" class="mb-12">
         <h2 id="pricing-heading" class="text-2xl font-semibold text-gray-900 mb-4 text-center">Simple, Transparent Pricing</h2>
         <p class="text-center text-gray-600 max-w-2xl mx-auto mb-8">
@@ -62,13 +58,12 @@ import '@/styles/global.css';
           <p class="text-sm text-gray-500 mb-4">
             Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. No expiry. Stored locally in your browser.
           </p>
-          <button
-            class="px-8 py-3 bg-brand text-white rounded-md font-medium hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 transition-colors"
-            disabled
-            aria-disabled="true"
+          <a
+            href="/#paid-mode"
+            class="btn-primary inline-block"
           >
-            Get Started — ₹{siteConfig.priceInr} (Coming in Phase 2)
-          </button>
+            <span>Get AI Pack (₹{siteConfig.priceInr})</span>
+          </a>
         </div>
       </section>
 
@@ -76,7 +71,7 @@ import '@/styles/global.css';
         <h3 id="free-details-heading" class="text-xl font-semibold text-gray-900 mb-4">What's Free Forever</h3>
         <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {siteConfig.freeFeatures.map((feature) => (
-            <div key={feature} class="p-4 bg-white border border-gray-200 rounded-lg">
+            <div key={feature} class="card p-4">
               <p class="text-gray-700">{feature}</p>
             </div>
           ))}
@@ -87,7 +82,7 @@ import '@/styles/global.css';
         <h3 id="paid-details-heading" class="text-xl font-semibold text-gray-900 mb-4">What You Get with Magic Pass</h3>
         <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {siteConfig.paidFeatures.map((feature) => (
-            <div key={feature} class="p-4 bg-white border border-gray-200 rounded-lg">
+            <div key={feature} class="card p-4">
               <p class="text-gray-700">{feature}</p>
             </div>
           ))}
@@ -99,9 +94,9 @@ import '@/styles/global.css';
       <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
         <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
         <nav class="mt-2 flex justify-center gap-6">
-          <a href="/privacy" className="hover:underline">Privacy</a>
-          <a href="/terms" className="hover:underline">Terms</a>
-          <a href="/refund" className="hover:underline">Refund Policy</a>
+          <a href="/privacy" class="hover:underline">Privacy</a>
+          <a href="/terms" class="hover:underline">Terms</a>
+          <a href="/refund" class="hover:underline">Refund Policy</a>
         </nav>
       </div>
     </footer>

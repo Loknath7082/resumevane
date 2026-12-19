@@ -11,6 +11,7 @@ export interface AuthResult {
   credits?: number;
   expiresAt?: string;
   error?: string;
+  tokenHash?: string;
 }
 
 /**
@@ -66,6 +67,7 @@ export async function authenticatePass(
     success: true,
     credits: result.credits,
     expiresAt: result.expires_at,
+    tokenHash,
   };
 }
 

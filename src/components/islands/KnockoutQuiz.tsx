@@ -6,35 +6,36 @@ import type { KnockoutAnswers } from '../../types';
 
 const STORAGE_KEY = 'resumevane_knockout';
 
-export function KnockoutQuiz() {
-  const [answers, setAnswers] = useState<KnockoutAnswers>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isLoaded, setIsLoaded] = useState(false);
+// Check if we're running in a browser environment
+const isBrowser = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
 
-  // Load answers from localStorage on mount
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setAnswers(JSON.parse(stored));
-      }
-    } catch (error) {
-      console.error('Failed to load knockout answers:', error);
-    } finally {
-      setIsLoaded(true);
+// Lazy initializer for state - only accesses localStorage on client
+const getInitialAnswers = (): KnockoutAnswers => {
+  if (!isBrowser) return {};
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      return JSON.parse(stored);
     }
-  }, []);
+  } catch (error) {
+    console.error('Failed to load knockout answers:', error);
+  }
+  return {};
+};
+
+export function KnockoutQuiz() {
+  const [answers, setAnswers] = useState<KnockoutAnswers>(getInitialAnswers);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Save answers to localStorage whenever they change
   useEffect(() => {
-    if (isLoaded) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
-      } catch (error) {
-        console.error('Failed to save knockout answers:', error);
-      }
+    if (!isBrowser) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
+    } catch (error) {
+      console.error('Failed to save knockout answers:', error);
     }
-  }, [answers, isLoaded]);
+  }, [answers]);
 
   const handleChange = useCallback((questionId: string, value: string) => {
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
@@ -57,14 +58,6 @@ export function KnockoutQuiz() {
     }
   }, [answers]);
 
-  if (!isLoaded) {
-    return (
-      <section id="knockout-quiz" className="space-y-4" aria-live="polite">
-        <div className="text-sm text-gray-600" role="status">Loading preferences…</div>
-      </section>
-    );
-  }
-
   return (
     <section id="knockout-quiz" className="space-y-4" aria-live="polite">
       <p className="text-sm text-gray-600">
@@ -80,19 +73,15 @@ export function KnockoutQuiz() {
           return (
             <fieldset
               key={question.id}
-              className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3"
+              className="card p-4 space-y-3"
             >
               <legend className="text-sm font-medium text-gray-900 flex items-center gap-2">
                 {question.label}
                 <span
-                  className={`px-2 py-0.5 text-xs font-medium rounded-full ${
-                    isRequired
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-100 text-gray-600'
-                  }`}
+                  className={`inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ${isRequired ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}
                   aria-label={isRequired ? 'Required' : 'Optional'}
                 >
-                  {isRequired ? 'Apply' : 'Skip'}
+                  {isRequired ? 'Apply' : 'Optional'}
                 </span>
               </legend>
 
@@ -107,9 +96,7 @@ export function KnockoutQuiz() {
                     aria-invalid={!!error}
                     aria-describedby={error ? `${question.id}-error` : undefined}
                     aria-label={question.label}
-                    className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand ${
-                      error ? 'border-red-500' : 'border-gray-300'
-                    }`}
+                    className={`input input-sm ${error ? 'input-error' : ''}`}
                   >
                     <option value="" disabled>
                       Select an option
@@ -125,7 +112,7 @@ export function KnockoutQuiz() {
                     {question.options.map((option) => (
                       <label
                         key={option}
-                        className="flex items-center gap-2 cursor-pointer"
+                        className="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50 transition-colors"
                       >
                         <input
                           type="radio"

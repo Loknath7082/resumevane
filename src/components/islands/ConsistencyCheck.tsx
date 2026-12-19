@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { load } from 'cheerio';
 
 interface ConsistencyCheckProps {
   resumeText: string;
@@ -13,6 +12,34 @@ interface CheckResult {
   details: string;
   matches: string[];
   mismatches: string[];
+}
+
+function parseHtml(html: string): Document {
+  const parser = new DOMParser();
+  return parser.parseFromString(html, 'text/html');
+}
+
+function extractTextFromSelectors(doc: Document, selectors: string[]): string {
+  for (const selector of selectors) {
+    const element = doc.querySelector(selector);
+    if (element && element.textContent?.trim()) {
+      return element.textContent.trim();
+    }
+  }
+  return '';
+}
+
+function extractMetaContent(doc: Document, selectors: string[]): string {
+  for (const selector of selectors) {
+    const element = doc.querySelector(selector);
+    if (element) {
+      const content = element.getAttribute('content');
+      if (content?.trim()) {
+        return content.trim();
+      }
+    }
+  }
+  return '';
 }
 
 export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
@@ -40,20 +67,28 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
     if (!linkedinHtml.trim()) return;
     setLoading(prev => ({ ...prev, linkedin: true }));
     try {
-      const $ = load(linkedinHtml);
-      
-      // Try multiple selectors for headline and about
-      const headline = $('h1.top-card-layout__headline, h1.text-heading-xlarge, .top-card-layout__headline').first().text().trim() ||
-        $('div.top-card-layout__headline').first().text().trim() ||
-        '';
-      const about = $('div.about__summary, section.about div.pv-about__summary-text, .pv-about__summary-text').first().text().trim() ||
-        $('section.about').first().text().trim() ||
-        '';
-      
+      const doc = parseHtml(linkedinHtml);
+
+      const headlineSelectors = [
+        'h1.top-card-layout__headline',
+        'h1.text-heading-xlarge',
+        '.top-card-layout__headline',
+        'div.top-card-layout__headline',
+      ];
+      const headline = extractTextFromSelectors(doc, headlineSelectors);
+
+      const aboutSelectors = [
+        'div.about__summary',
+        'section.about div.pv-about__summary-text',
+        '.pv-about__summary-text',
+        'section.about',
+      ];
+      const about = extractTextFromSelectors(doc, aboutSelectors);
+
       const resumeKeywords = extractKeywords(resumeText);
       const linkedinKeywords = extractKeywords(`${headline} ${about}`);
       const { matches, mismatches } = compareSources(resumeKeywords, linkedinKeywords);
-      
+
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'linkedin');
         return [...filtered, {
@@ -93,16 +128,16 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
         language: string | null;
       }
       const repos = (await response.json()) as GitHubRepo[];
-      
+
       const languages = repos
         .map(r => r.language)
         .filter(Boolean) as string[];
       const repoNames = repos.map(r => r.name);
-      
+
       const resumeKeywords = extractKeywords(resumeText);
       const githubKeywords = extractKeywords([...languages, ...repoNames].join(' '));
       const { matches, mismatches } = compareSources(resumeKeywords, githubKeywords);
-      
+
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'github');
         return [...filtered, {
@@ -136,17 +171,23 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       const response = await fetch(portfolioUrl);
       if (!response.ok) throw new Error(`Portfolio fetch error: ${response.status}`);
       const html = await response.text();
-      
-      const $ = load(html);
-      
-      const title = $('meta[property="og:title"]').attr('content') || $('title').text().trim() || '';
-      const description = $('meta[property="og:description"]').attr('content') || 
-        $('meta[name="description"]').attr('content') || '';
-      
+
+      const doc = parseHtml(html);
+
+      const title = extractMetaContent(doc, [
+        'meta[property="og:title"]',
+        'title',
+      ]) || '';
+
+      const description = extractMetaContent(doc, [
+        'meta[property="og:description"]',
+        'meta[name="description"]',
+      ]) || '';
+
       const resumeKeywords = extractKeywords(resumeText);
       const portfolioKeywords = extractKeywords(`${title} ${description}`);
       const { matches, mismatches } = compareSources(resumeKeywords, portfolioKeywords);
-      
+
       setResults(prev => {
         const filtered = prev.filter(r => r.source !== 'portfolio');
         return [...filtered, {
@@ -181,119 +222,122 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
   const getStatusColor = (status: CheckResult['status']) => {
     switch (status) {
-      case 'verified': return 'bg-green-100 text-green-800 border-green-300';
-      case 'partial': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-      case 'failed': return 'bg-red-100 text-red-800 border-red-300';
-      default: return 'bg-gray-100 text-gray-800 border-gray-300';
+      case 'verified': return 'badge-success';
+      case 'partial': return 'badge-warning';
+      case 'failed': return 'badge-error';
+      default: return 'badge-neutral';
     }
   };
 
   const getStatusLabel = (status: CheckResult['status']) => {
     switch (status) {
-      case 'verified': return 'Verified';
+      case 'verified': return 'Consistent';
       case 'partial': return 'Partial Match';
-      case 'failed': return 'Failed/Mismatch';
+      case 'failed': return 'Mismatch';
       default: return 'Skipped';
     }
   };
 
   return (
-    <section className="space-y-4" aria-live="polite" aria-label="Consistency Check Results">
-      
+    <section className="space-y-4" aria-live="polite" aria-label="Profile Consistency Check">
+
       <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
         <h4 className="font-medium text-gray-900">Data Sources</h4>
-        
-        <div className="space-y-3">
+
+        <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              LinkedIn Headline &amp; About Text <span className="text-gray-500">(optional)</span>
+            <label htmlFor="linkedin-input" className="label">
+              LinkedIn Headline &amp; About Text <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <textarea
+              id="linkedin-input"
               value={linkedinHtml}
               onChange={e => setLinkedinHtml(e.target.value)}
               placeholder="Paste your LinkedIn headline &amp; about text here (plain text or HTML)..."
-              className="w-full p-2 border border-gray-300 rounded-md text-sm font-mono min-h-[100px]"
+              className="textarea text-sm font-mono min-h-[100px]"
               rows={4}
             />
             <button
               onClick={checkLinkedIn}
               disabled={loading.linkedin || !linkedinHtml.trim()}
-              className="mt-2 px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+              className="btn-secondary text-sm mt-2"
             >
               {loading.linkedin ? 'Checking...' : 'Check LinkedIn'}
             </button>
           </div>
-          
+
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              GitHub Username <span className="text-gray-500">(optional)</span>
+            <label htmlFor="github-input" className="label">
+              GitHub Username <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <input
+              id="github-input"
               type="text"
               value={githubUsername}
               onChange={e => setGithubUsername(e.target.value)}
               placeholder="e.g., octocat"
-              className="w-full p-2 border border-gray-300 rounded-md text-sm"
+              className="input input-sm"
             />
             <button
               onClick={checkGitHub}
               disabled={loading.github || !githubUsername.trim()}
-              className="mt-2 px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+              className="btn-secondary text-sm mt-2"
             >
               {loading.github ? 'Checking...' : 'Check GitHub'}
             </button>
           </div>
-          
+
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Portfolio URL <span className="text-gray-500">(optional)</span>
+            <label htmlFor="portfolio-input" className="label">
+              Portfolio URL <span className="text-gray-500 font-normal">(optional)</span>
             </label>
             <input
+              id="portfolio-input"
               type="url"
               value={portfolioUrl}
               onChange={e => setPortfolioUrl(e.target.value)}
               placeholder="https://yourportfolio.com"
-              className="w-full p-2 border border-gray-300 rounded-md text-sm"
+              className="input input-sm"
             />
             <button
               onClick={checkPortfolio}
               disabled={loading.portfolio || !portfolioUrl.trim()}
-              className="mt-2 px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+              className="btn-secondary text-sm mt-2"
             >
               {loading.portfolio ? 'Checking...' : 'Check Portfolio'}
             </button>
           </div>
         </div>
-        
+
         <button
           onClick={runAllChecks}
           disabled={loading.linkedin || loading.github || loading.portfolio}
-          className="w-full px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50"
+          className="btn-primary w-full"
         >
-          Run All Checks
+          <span>Run All Checks</span>
         </button>
       </div>
-      
+
       {results.length > 0 && (
         <div className="space-y-3">
           <h4 className="font-medium text-gray-900">Results</h4>
           {results.map((result, index) => (
-            <div key={`${result.source}-${index}`} className="p-4 border rounded-lg bg-white">
+            <div key={`${result.source}-${index}`} className="card p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="font-medium capitalize">{result.source}</span>
-                <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(result.status)}`}>
+                <span className={getStatusColor(result.status)}>
                   {getStatusLabel(result.status)}
                 </span>
               </div>
               <p className="text-sm text-gray-600 mb-2">{result.details}</p>
-              
+
               {result.matches.length > 0 && (
                 <div className="mb-2">
                   <span className="text-xs font-medium text-green-700">Matches: </span>
                   <span className="text-xs text-gray-700">{result.matches.join(', ')}</span>
                 </div>
               )}
-              
+
               {result.mismatches.length > 0 && (
                 <div>
                   <span className="text-xs font-medium text-red-700">Potential Mismatches: </span>
@@ -304,7 +348,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
           ))}
         </div>
       )}
-      
+
       {results.length === 0 && (
         <p className="text-gray-500 text-center py-4">Enter data sources above and run checks to see consistency results.</p>
       )}

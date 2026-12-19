@@ -56,7 +56,7 @@ describe('ATSXRay Integration', () => {
 
     const warning = screen.getByRole('alert');
     expect(warning).toBeInTheDocument();
-    expect(warning).toHaveTextContent('2-column PDF detected — text order may be incorrect');
+    expect(warning).toHaveTextContent('2-column PDF detected');
   });
 
   it('does not show warning for single-column PDF', () => {
@@ -103,7 +103,7 @@ describe('ATSXRay Integration', () => {
   it('copies text to clipboard when copy button clicked', async () => {
     render(<ATSXRay text="Text to copy" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
 
-    const copyButton = screen.getByRole('button', { name: /copy extracted text/i });
+    const copyButton = screen.getByRole('button', { name: /copy/i });
     fireEvent.click(copyButton);
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Text to copy');

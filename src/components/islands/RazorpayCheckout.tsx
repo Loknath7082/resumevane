@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 interface RazorpayCheckoutProps {
   email?: string;
@@ -46,34 +46,45 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
   const [error, setError] = useState<string | null>(null);
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [scriptError, setScriptError] = useState(false);
+  const scriptLoadPromise = useRef<Promise<void> | null>(null);
 
-  // Dynamically load Razorpay Checkout script
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => setScriptLoaded(true);
-    script.onerror = () => {
-      setScriptError(true);
-      setError('Failed to load Razorpay. Please check your connection.');
-    };
-    document.body.appendChild(script);
-
-    return () => {
-      document.body.removeChild(script);
-    };
-  }, []);
-
-  const handlePayment = useCallback(async () => {
-    if (!scriptLoaded || scriptError) {
-      setError('Razorpay not loaded. Please refresh and try again.');
-      return;
+  // Load Razorpay Checkout script on demand (when user clicks)
+  const ensureScriptLoaded = useCallback((): Promise<void> => {
+    if (scriptLoaded) return Promise.resolve();
+    if (scriptError) return Promise.reject(new Error('Script failed to load'));
+    
+    if (scriptLoadPromise.current) {
+      return scriptLoadPromise.current;
     }
 
-    setLoading(true);
+    scriptLoadPromise.current = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => {
+        setScriptLoaded(true);
+        resolve();
+      };
+      script.onerror = () => {
+        setScriptError(true);
+        setError('Failed to load Razorpay. Please check your connection.');
+        reject(new Error('Failed to load Razorpay script'));
+      };
+      document.body.appendChild(script);
+    });
+
+    return scriptLoadPromise.current;
+  }, [scriptLoaded, scriptError]);
+
+  const handlePayment = useCallback(async () => {
     setError(null);
 
     try {
+      // Load script on first click
+      await ensureScriptLoaded();
+
+      setLoading(true);
+
       // Call our backend to create order
       const response = await fetch('/api/payment/create-order', {
         method: 'POST',
@@ -106,11 +117,10 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
           email,
         },
         theme: {
-          color: '#2563eb', // Brand blue - will be replaced with actual brand color
+          color: '#2563eb',
         },
         handler: (response) => {
           // Payment successful - the webhook will handle pass issuance
-          // We can show a success message or redirect
           window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
         },
         modal: {
@@ -132,7 +142,7 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
       const message = err instanceof Error ? err.message : 'Payment failed. Please try again.';
       setError(message);
     }
-  }, [scriptLoaded, scriptError, email]);
+  }, [ensureScriptLoaded, email]);
 
   if (scriptError) {
     return (
@@ -156,7 +166,7 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
       <button
         type="button"
         onClick={handlePayment}
-        disabled={loading || !scriptLoaded}
+        disabled={loading}
         className="w-full px-6 py-3 bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2"
         aria-busy={loading}
       >
@@ -168,8 +178,6 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
             </svg>
             Processing...
           </span>
-        ) : !scriptLoaded ? (
-          'Loading payment...'
         ) : (
           `Upgrade to Paid Mode — ₹${import.meta.env['PUBLIC_SITE_PRICE_INR'] || 49}`
         )}

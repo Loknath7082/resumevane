@@ -5,7 +5,7 @@ import { ToneSelector } from './ToneSelector';
 import { EvidenceInterviewer } from './EvidenceInterviewer';
 import { SideBySideDiff } from './SideBySideDiff';
 import { PackDownloader } from './PackDownloader';
-import { TurnstileWidget } from './TurnstileWidget';
+import { TurnstileWidget, useTurnstileLazy } from './TurnstileWidget';
 import { MagicPassModal } from './MagicPassModal';
 import { LiveRegion } from '../ui/LiveRegion';
 import { getMagicPass, clearMagicPass } from '../../lib/storage/idb.js';
@@ -46,6 +46,16 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [showPassModal, setShowPassModal] = useState(false);
   const [receivedPass, setReceivedPass] = useState<{ pass: string; hash: string; credits: number } | null>(null);
+
+  // Lazy-load Turnstile only when paid mode is active
+  const { isVisible: turnstileVisible, show: showTurnstile } = useTurnstileLazy();
+
+  // Trigger Turnstile load when paid mode becomes active
+  useEffect(() => {
+    if (isPaidMode) {
+      showTurnstile();
+    }
+  }, [isPaidMode, showTurnstile]);
 
   // Load pass from IndexedDB on mount
   useEffect(() => {
@@ -355,13 +365,14 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       {/* Main Content */}
       {renderStep()}
 
-      {/* Turnstile Widget (hidden, used for token) */}
+      {/* Turnstile Widget (hidden, used for token) - lazy loaded when paid mode activates */}
       <div style={{ display: 'none' }}>
         <TurnstileWidget
           onSuccess={setTurnstileToken}
           onError={(err) => setError(`Turnstile: ${err}`)}
           theme="auto"
           size="normal"
+          isVisible={turnstileVisible}
         />
       </div>
 

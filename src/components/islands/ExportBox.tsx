@@ -40,11 +40,11 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
   };
 
   return (
-    <section className="border rounded-lg p-6 bg-white shadow-sm" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
+    <section className="card p-6" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
       <h2 id="export-heading" className="text-xl font-semibold text-gray-900 mb-4">Export Your Resume</h2>
       
       <div className="mb-4">
-        <label htmlFor="ai-output" className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="ai-output" className="label">
           Paste AI-tailored resume text here (optional)
         </label>
         <textarea
@@ -54,7 +54,7 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
           placeholder="Paste AI-tailored resume text here..."
           maxLength={50000}
           rows={8}
-          className="w-full border border-gray-300 rounded-md p-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent resize-y"
+          className="textarea text-sm"
           aria-describedby="ai-output-hint"
         />
         <p id="ai-output-hint" className="mt-1 text-xs text-gray-500">
@@ -66,18 +66,18 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
         <button
           onClick={handlePDFDownload}
           disabled={downloadStatus !== 'idle'}
-          className="flex-1 px-4 py-2 bg-brand text-white rounded-md font-medium hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="btn-primary flex-1"
           aria-live="polite"
         >
-          {downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
+          <span>{downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}</span>
         </button>
         <button
           onClick={handleDOCXDownload}
           disabled={downloadStatus !== 'idle'}
-          className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="btn-secondary flex-1"
           aria-live="polite"
         >
-          {downloadStatus === 'docx' ? 'Generating DOCX...' : 'Download DOCX'}
+          <span>{downloadStatus === 'docx' ? 'Generating DOCX...' : 'Download DOCX'}</span>
         </button>
       </div>
 

@@ -3,6 +3,13 @@
 @theme {
   --color-brand: oklch(0.55 0.18 260);
   --color-brand-hover: oklch(0.50 0.20 260);
+  --color-brand-light: oklch(0.95 0.05 260);
+  --color-success: oklch(0.60 0.15 145);
+  --color-success-bg: oklch(0.95 0.05 145);
+  --color-warning: oklch(0.75 0.15 85);
+  --color-warning-bg: oklch(0.97 0.05 85);
+  --color-error: oklch(0.60 0.20 25);
+  --color-error-bg: oklch(0.97 0.05 25);
   --font-sans: 'Inter', ui-sans-serif, system-ui;
   --spacing: 4px;
 }
@@ -32,5 +39,183 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+
+  /* Minimum font sizes for readability */
+  .text-tiny {
+    @apply text-[12px];
+  }
+  .text-body {
+    @apply text-[14px] leading-relaxed;
+  }
+  .text-body-lg {
+    @apply text-[16px] leading-relaxed;
+  }
+}
+
+@layer components {
+  /* Tactile primary button with sweep animation */
+  .btn-primary {
+    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-lg overflow-hidden;
+    background-color: var(--color-brand);
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  }
+  .btn-primary::before {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+  .btn-primary:hover::before {
+    transform: translateX(0);
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  .btn-primary span {
+    @apply relative z-10;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium text-gray-700 rounded-lg border border-gray-300 bg-white;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+  }
+  .btn-secondary:hover {
+    @apply bg-gray-50 border-gray-400;
+  }
+  .btn-secondary:active {
+    transform: scale(0.98);
+  }
+  .btn-secondary:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-600 rounded-lg bg-transparent;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  .btn-ghost:hover {
+    @apply bg-gray-100 text-gray-900;
+  }
+  .btn-ghost:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Card base */
+  .card {
+    @apply bg-white border border-gray-200 rounded-xl shadow-sm;
+  }
+  .card-hover {
+    @apply transition-shadow duration-200 hover:shadow-md;
+  }
+
+  /* Input styles */
+  .input {
+    @apply w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder-gray-400;
+    @apply focus:ring-2 focus:ring-brand focus:border-transparent focus:outline-none;
+    @apply transition-colors duration-150;
+  }
+  .input-error {
+    @apply border-red-500 focus:ring-red-500;
+  }
+  .input-sm {
+    @apply px-3 py-2 text-sm;
+  }
+
+  /* Textarea */
+  .textarea {
+    @apply w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder-gray-400;
+    @apply focus:ring-2 focus:ring-brand focus:border-transparent focus:outline-none;
+    @apply transition-colors duration-150;
+    @apply resize-y min-h-[120px];
+  }
+
+  /* Label */
+  .label {
+    @apply block text-sm font-medium text-gray-700 mb-1.5;
+  }
+
+  /* Section container */
+  .section {
+    @apply bg-white border border-gray-200 rounded-xl shadow-sm p-6;
+  }
+
+  /* Tab styles */
+  .tab-list {
+    @apply flex gap-1 bg-gray-100 p-1 rounded-lg;
+  }
+  .tab {
+    @apply flex-1 px-4 py-2.5 text-sm font-medium text-gray-600 rounded-md;
+    @apply transition-colors duration-150;
+  }
+  .tab-active {
+    @apply bg-white text-gray-900 shadow-sm;
+  }
+  .tab-inactive:hover {
+    @apply bg-gray-200 text-gray-900;
+  }
+
+  /* Accordion styles */
+  .accordion-trigger {
+    @apply w-full flex items-center justify-between px-4 py-3 text-left font-medium text-gray-900 bg-white border border-gray-200 rounded-lg;
+    @apply hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent;
+    @apply transition-colors duration-150;
+  }
+  .accordion-content {
+    @apply overflow-hidden transition-all duration-200 ease-out;
+  }
+
+  /* Error boundary fallback */
+  .error-fallback {
+    @apply flex flex-col items-center justify-center min-h-[300px] px-6 text-center;
+  }
+  .error-fallback-title {
+    @apply text-xl font-semibold text-gray-900 mb-2;
+  }
+  .error-fallback-message {
+    @apply text-gray-600 mb-4 max-w-md;
+  }
+  .error-fallback-button {
+    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-lg overflow-hidden;
+    background-color: var(--color-brand);
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  }
+  .error-fallback-button::before {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+  .error-fallback-button:hover::before {
+    transform: translateX(0);
+  }
+  .error-fallback-button:active {
+    transform: scale(0.98);
+  }
+  .error-fallback-button:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  .error-fallback-button span {
+    @apply relative z-10;
+  }
+
+  /* Hero badge */
+  .hero-badge {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full;
+    @apply text-gray-700;
+  }
+
+  /* Sticky header */
+  .sticky-header {
+    @apply sticky top-0 z-40 h-16 bg-white/95 backdrop-blur-md border-b border-gray-200;
   }
 }

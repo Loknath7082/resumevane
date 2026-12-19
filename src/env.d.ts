@@ -3,6 +3,14 @@
 
 /// <reference types="@cloudflare/workers-types" />
 
+interface AuthResult {
+  success: boolean;
+  credits?: number;
+  expiresAt?: string;
+  error?: string;
+  tokenHash?: string;
+}
+
 declare namespace App {
   interface Locals {
     runtime: {
@@ -29,6 +37,7 @@ declare namespace App {
     // Auth middleware sets these
     passHash?: string;
     passCredits?: number;
+    authResult?: AuthResult;
     // Turnstile middleware sets this
     turnstileVerified?: boolean;
   }

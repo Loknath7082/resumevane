@@ -6,7 +6,11 @@
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,
     "downlevelIteration": true,
-    "types": ["@cloudflare/workers-types", "vitest/globals"]
+    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
   },
   "include": ["src/**/*", "cloudflare.config.ts", "scripts/**/*", "astro.config.mjs", "src/types/**/*.d.ts"]
 }

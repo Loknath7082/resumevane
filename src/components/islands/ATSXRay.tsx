@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import type { ChangeEvent } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, forwardRef, useRef, type ChangeEvent, type ForwardedRef } from 'react';
 import { detectColumns, type ColumnDetectionResult, type PageData } from '../../lib/algorithms/columnDetection';
 
 interface ATSXRayProps {
@@ -10,7 +9,13 @@ interface ATSXRayProps {
   onTextChange: (text: string) => void;
 }
 
-export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
+export interface ATSXRayRef {
+  highlightKeyword: (keyword: string) => void;
+  clearHighlight: () => void;
+}
+
+export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
+  const { text, pageData, onTextChange } = props;
   const [localText, setLocalText] = useState(text);
   const [detectionResult, setDetectionResult] = useState<ColumnDetectionResult>({
     isMultiColumn: false,
@@ -18,6 +23,7 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
     warningMessage: '',
   });
   const [showWarning, setShowWarning] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Run column detection on mount and when pageData changes
   useEffect(() => {
@@ -40,7 +46,6 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(localText);
-      // Could add a toast notification here
     } catch (err) {
       console.error('Failed to copy:', err);
     }
@@ -49,6 +54,28 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
   const dismissWarning = () => {
     setShowWarning(false);
   };
+
+  // Expose methods to parent via ref
+  useImperativeHandle(ref, () => ({
+    highlightKeyword: (keyword: string) => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+
+      const text = textarea.value;
+      const index = text.toLowerCase().indexOf(keyword.toLowerCase());
+      if (index >= 0) {
+        textarea.focus();
+        textarea.setSelectionRange(index, index + keyword.length);
+        textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    clearHighlight: () => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.setSelectionRange(0, 0);
+      }
+    },
+  }));
 
   return (
     <div className="space-y-4">
@@ -76,22 +103,25 @@ export function ATSXRay({ text, pageData, onTextChange }: ATSXRayProps) {
           <button
             type="button"
             onClick={handleCopy}
-            className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
+            className="btn-secondary text-sm px-3 py-1.5"
             aria-label="Copy extracted text to clipboard"
           >
             Copy
           </button>
         </div>
         <textarea
+          ref={textareaRef}
           id="ats-xray-text"
           value={localText}
           onChange={handleTextChange}
           rows={15}
           spellCheck={false}
-          className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 font-mono text-sm focus:ring-2 focus:ring-brand focus:border-transparent"
+          className="textarea font-mono text-sm"
           aria-label="ATS X-Ray view — extracted resume text"
         />
       </div>
     </div>
   );
-}
+});
+
+ATSXRay.displayName = 'ATSXRay';
