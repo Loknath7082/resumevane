@@ -14,38 +14,10 @@ interface CheckResult {
   mismatches: string[];
 }
 
-function parseHtml(html: string): Document {
-  const parser = new DOMParser();
-  return parser.parseFromString(html, 'text/html');
-}
-
-function extractTextFromSelectors(doc: Document, selectors: string[]): string {
-  for (const selector of selectors) {
-    const element = doc.querySelector(selector);
-    if (element && element.textContent?.trim()) {
-      return element.textContent.trim();
-    }
-  }
-  return '';
-}
-
-function extractMetaContent(doc: Document, selectors: string[]): string {
-  for (const selector of selectors) {
-    const element = doc.querySelector(selector);
-    if (element) {
-      const content = element.getAttribute('content');
-      if (content?.trim()) {
-        return content.trim();
-      }
-    }
-  }
-  return '';
-}
-
 export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
-  const [linkedinHtml, setLinkedinHtml] = useState('');
-  const [githubUsername, setGithubUsername] = useState('');
-  const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [linkedinText, setLinkedinText] = useState('');
+  const [githubText, setGithubText] = useState('');
+  const [portfolioText, setPortfolioText] = useState('');
   const [results, setResults] = useState<CheckResult[]>([]);
   const [loading, setLoading] = useState<{ linkedin?: boolean; github?: boolean; portfolio?: boolean }>({});
 
@@ -63,156 +35,55 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
     return { matches, mismatches };
   };
 
-  const checkLinkedIn = useCallback(async () => {
-    if (!linkedinHtml.trim()) return;
-    setLoading(prev => ({ ...prev, linkedin: true }));
+  const checkSource = useCallback((source: 'linkedin' | 'github' | 'portfolio', sourceText: string) => {
+    if (!sourceText.trim()) return;
+    setLoading(prev => ({ ...prev, [source]: true }));
+    
     try {
-      const doc = parseHtml(linkedinHtml);
-
-      const headlineSelectors = [
-        'h1.top-card-layout__headline',
-        'h1.text-heading-xlarge',
-        '.top-card-layout__headline',
-        'div.top-card-layout__headline',
-      ];
-      const headline = extractTextFromSelectors(doc, headlineSelectors);
-
-      const aboutSelectors = [
-        'div.about__summary',
-        'section.about div.pv-about__summary-text',
-        '.pv-about__summary-text',
-        'section.about',
-      ];
-      const about = extractTextFromSelectors(doc, aboutSelectors);
-
       const resumeKeywords = extractKeywords(resumeText);
-      const linkedinKeywords = extractKeywords(`${headline} ${about}`);
-      const { matches, mismatches } = compareSources(resumeKeywords, linkedinKeywords);
+      const sourceKeywords = extractKeywords(sourceText);
+      const { matches, mismatches } = compareSources(resumeKeywords, sourceKeywords);
 
+      const status = matches.length > mismatches.length ? 'verified' : matches.length > 0 ? 'partial' : 'failed';
+      const sourceLabels = { linkedin: 'LinkedIn', github: 'GitHub', portfolio: 'Portfolio' };
+      
       setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'linkedin');
+        const filtered = prev.filter(r => r.source !== source);
         return [...filtered, {
-          source: 'linkedin',
-          status: matches.length > mismatches.length ? 'verified' : matches.length > 0 ? 'partial' : 'failed',
-          details: `Headline: ${headline || 'Not found'}. About: ${about.substring(0, 100)}...`,
+          source,
+          status,
+          details: `Compared against pasted ${sourceLabels[source]} text (${sourceText.length} chars)`,
           matches: matches.slice(0, 10),
           mismatches: mismatches.slice(0, 10),
         }];
       });
     } catch (error) {
       setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'linkedin');
+        const filtered = prev.filter(r => r.source !== source);
         return [...filtered, {
-          source: 'linkedin',
+          source,
           status: 'failed',
-          details: `Parse error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          details: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
           matches: [],
           mismatches: [],
         }];
       });
     } finally {
-      setLoading(prev => ({ ...prev, linkedin: false }));
+      setLoading(prev => ({ ...prev, [source]: false }));
     }
-  }, [linkedinHtml, resumeText, extractKeywords, compareSources]);
+  }, [resumeText, extractKeywords, compareSources]);
 
-  const checkGitHub = useCallback(async () => {
-    if (!githubUsername.trim()) return;
-    setLoading(prev => ({ ...prev, github: true }));
-    try {
-      const response = await fetch(`https://api.github.com/users/${githubUsername}/repos?per_page=100`, {
-        headers: { Accept: 'application/vnd.github.v3+json' },
-      });
-      if (!response.ok) throw new Error(`GitHub API error: ${response.status}`);
-      interface GitHubRepo {
-        name: string;
-        language: string | null;
-      }
-      const repos = (await response.json()) as GitHubRepo[];
+  const checkLinkedIn = useCallback(() => {
+    checkSource('linkedin', linkedinText);
+  }, [linkedinText, checkSource]);
 
-      const languages = repos
-        .map(r => r.language)
-        .filter(Boolean) as string[];
-      const repoNames = repos.map(r => r.name);
+  const checkGitHub = useCallback(() => {
+    checkSource('github', githubText);
+  }, [githubText, checkSource]);
 
-      const resumeKeywords = extractKeywords(resumeText);
-      const githubKeywords = extractKeywords([...languages, ...repoNames].join(' '));
-      const { matches, mismatches } = compareSources(resumeKeywords, githubKeywords);
-
-      setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'github');
-        return [...filtered, {
-          source: 'github',
-          status: matches.length > mismatches.length ? 'verified' : matches.length > 0 ? 'partial' : 'failed',
-          details: `Found ${repos.length} repos. Top languages: ${[...new Set(languages)].slice(0, 5).join(', ')}`,
-          matches: matches.slice(0, 10),
-          mismatches: mismatches.slice(0, 10),
-        }];
-      });
-    } catch (error) {
-      setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'github');
-        return [...filtered, {
-          source: 'github',
-          status: 'failed',
-          details: `Fetch error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          matches: [],
-          mismatches: [],
-        }];
-      });
-    } finally {
-      setLoading(prev => ({ ...prev, github: false }));
-    }
-  }, [githubUsername, resumeText, extractKeywords, compareSources]);
-
-  const checkPortfolio = useCallback(async () => {
-    if (!portfolioUrl.trim()) return;
-    setLoading(prev => ({ ...prev, portfolio: true }));
-    try {
-      const response = await fetch(portfolioUrl);
-      if (!response.ok) throw new Error(`Portfolio fetch error: ${response.status}`);
-      const html = await response.text();
-
-      const doc = parseHtml(html);
-
-      const title = extractMetaContent(doc, [
-        'meta[property="og:title"]',
-        'title',
-      ]) || '';
-
-      const description = extractMetaContent(doc, [
-        'meta[property="og:description"]',
-        'meta[name="description"]',
-      ]) || '';
-
-      const resumeKeywords = extractKeywords(resumeText);
-      const portfolioKeywords = extractKeywords(`${title} ${description}`);
-      const { matches, mismatches } = compareSources(resumeKeywords, portfolioKeywords);
-
-      setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'portfolio');
-        return [...filtered, {
-          source: 'portfolio',
-          status: matches.length > mismatches.length ? 'verified' : matches.length > 0 ? 'partial' : 'failed',
-          details: `Title: ${title}. Description: ${description.substring(0, 100)}...`,
-          matches: matches.slice(0, 10),
-          mismatches: mismatches.slice(0, 10),
-        }];
-      });
-    } catch (error) {
-      setResults(prev => {
-        const filtered = prev.filter(r => r.source !== 'portfolio');
-        return [...filtered, {
-          source: 'portfolio',
-          status: 'failed',
-          details: `Fetch error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          matches: [],
-          mismatches: [],
-        }];
-      });
-    } finally {
-      setLoading(prev => ({ ...prev, portfolio: false }));
-    }
-  }, [portfolioUrl, resumeText, extractKeywords, compareSources]);
+  const checkPortfolio = useCallback(() => {
+    checkSource('portfolio', portfolioText);
+  }, [portfolioText, checkSource]);
 
   const runAllChecks = () => {
     checkLinkedIn();
@@ -242,7 +113,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
     <section className="space-y-4" aria-live="polite" aria-label="Profile Consistency Check">
 
       <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
-        <h4 className="font-medium text-gray-900">Data Sources</h4>
+        <h4 className="font-medium text-gray-900">Paste Profile Text to Compare (runs 100% locally, no network calls)</h4>
 
         <div className="space-y-4">
           <div>
@@ -251,15 +122,15 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
             </label>
             <textarea
               id="linkedin-input"
-              value={linkedinHtml}
-              onChange={e => setLinkedinHtml(e.target.value)}
-              placeholder="Paste your LinkedIn headline &amp; about text here (plain text or HTML)..."
+              value={linkedinText}
+              onChange={e => setLinkedinText(e.target.value)}
+              placeholder="Paste your LinkedIn headline &amp; about text here..."
               className="textarea text-sm font-mono min-h-[100px]"
               rows={4}
             />
             <button
               onClick={checkLinkedIn}
-              disabled={loading.linkedin || !linkedinHtml.trim()}
+              disabled={loading.linkedin || !linkedinText.trim()}
               className="btn-secondary text-sm mt-2"
             >
               {loading.linkedin ? 'Checking...' : 'Check LinkedIn'}
@@ -268,19 +139,19 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
           <div>
             <label htmlFor="github-input" className="label">
-              GitHub Username <span className="text-gray-500 font-normal">(optional)</span>
+              GitHub Bio / README Text <span className="text-gray-500 font-normal">(optional)</span>
             </label>
-            <input
+            <textarea
               id="github-input"
-              type="text"
-              value={githubUsername}
-              onChange={e => setGithubUsername(e.target.value)}
-              placeholder="e.g., octocat"
-              className="input input-sm"
+              value={githubText}
+              onChange={e => setGithubText(e.target.value)}
+              placeholder="Paste your GitHub profile bio, README, or repo descriptions here..."
+              className="textarea text-sm font-mono min-h-[100px]"
+              rows={4}
             />
             <button
               onClick={checkGitHub}
-              disabled={loading.github || !githubUsername.trim()}
+              disabled={loading.github || !githubText.trim()}
               className="btn-secondary text-sm mt-2"
             >
               {loading.github ? 'Checking...' : 'Check GitHub'}
@@ -289,19 +160,19 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
           <div>
             <label htmlFor="portfolio-input" className="label">
-              Portfolio URL <span className="text-gray-500 font-normal">(optional)</span>
+              Portfolio / Personal Site Bio Text <span className="text-gray-500 font-normal">(optional)</span>
             </label>
-            <input
+            <textarea
               id="portfolio-input"
-              type="url"
-              value={portfolioUrl}
-              onChange={e => setPortfolioUrl(e.target.value)}
-              placeholder="https://yourportfolio.com"
-              className="input input-sm"
+              value={portfolioText}
+              onChange={e => setPortfolioText(e.target.value)}
+              placeholder="Paste your portfolio/about page bio text here..."
+              className="textarea text-sm font-mono min-h-[100px]"
+              rows={4}
             />
             <button
               onClick={checkPortfolio}
-              disabled={loading.portfolio || !portfolioUrl.trim()}
+              disabled={loading.portfolio || !portfolioText.trim()}
               className="btn-secondary text-sm mt-2"
             >
               {loading.portfolio ? 'Checking...' : 'Check Portfolio'}
@@ -350,7 +221,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       )}
 
       {results.length === 0 && (
-        <p className="text-gray-500 text-center py-4">Enter data sources above and run checks to see consistency results.</p>
+        <p className="text-gray-500 text-center py-4">Paste profile text above and run checks to see consistency results.</p>
       )}
     </section>
   );

@@ -39,6 +39,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPasteArea, setShowPasteArea] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pdfjsLoaded, setPdfjsLoaded] = useState(false);
   const [pdfjsError, setPdfjsError] = useState<string | null>(null);
@@ -165,6 +166,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
         }];
         
         setText(fullText);
+        setShowPasteArea(false);
         onTextExtracted(fullText, pageData);
       }
     } catch (err) {
@@ -186,6 +188,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
     const pastedText = e.currentTarget.value;
     if (pastedText.trim()) {
       setText(pastedText);
+      setShowPasteArea(false);
       onTextExtracted(pastedText, []);
     }
   };
@@ -287,22 +290,42 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
         </div>
       )}
 
-      <div className="space-y-2">
-        <label htmlFor="paste-text" className="label">
-          Or Paste Resume Text Directly
-        </label>
-        <textarea
-          id="paste-text"
-          onSubmit={handlePaste}
-          rows={6}
-          className="textarea"
-          placeholder="Paste your resume text here if file extraction doesn't work well..."
-          aria-label="Paste resume text directly"
-        />
-        <p className="text-sm text-gray-500">
-          Press Ctrl+Enter (Cmd+Enter on Mac) to submit pasted text.
-        </p>
-      </div>
+      {!text && (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowPasteArea(true)}
+            className="btn-secondary text-sm w-full"
+            aria-expanded={showPasteArea}
+            aria-controls="paste-text-area"
+          >
+            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Or paste resume text instead
+          </button>
+        </div>
+      )}
+
+      {showPasteArea && (
+        <div id="paste-text-area" className="space-y-2 animate-slide-down">
+          <label htmlFor="paste-text" className="label">
+            Paste Resume Text Directly
+          </label>
+          <textarea
+            id="paste-text"
+            onSubmit={handlePaste}
+            rows={6}
+            className="textarea"
+            placeholder="Paste your resume text here if file extraction doesn't work well..."
+            aria-label="Paste resume text directly"
+            autoFocus
+          />
+          <p className="text-sm text-gray-500">
+            Press Ctrl+Enter (Cmd+Enter on Mac) to submit pasted text.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

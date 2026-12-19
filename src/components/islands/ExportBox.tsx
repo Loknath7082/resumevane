@@ -9,25 +9,42 @@ import { generateFilename } from '../../lib/utils/filename';
 import type { ExportResumeData } from '../../types';
 
 interface ExportBoxProps {
-  resumeData: ExportResumeData;
+  resumeData: ExportResumeData | null;
   role: string;
 }
 
 export function ExportBox({ resumeData, role }: ExportBoxProps) {
   const [aiOutput, setAiOutput] = useState('');
-  const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'complete'>('idle');
+  const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'complete' | 'error'>('idle');
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const isDisabled = !resumeData || downloadStatus !== 'idle';
 
   const handlePDFDownload = async () => {
+    if (!resumeData) return;
     setDownloadStatus('pdf');
-    const pdf = await generateResumePDF(resumeData);
-    const filename = generateFilename(role, 'pdf');
-    pdf.download(filename);
-    setDownloadStatus('complete');
-    setTimeout(() => setDownloadStatus('idle'), 2000);
+    setDownloadError(null);
+    try {
+      const pdf = await generateResumePDF(resumeData);
+      const filename = generateFilename(role, 'pdf');
+      // Use getBlob with saveAs for reliable downloads in Chrome/Edge
+      pdf.getBlob((blob: Blob) => {
+        saveAs(blob, filename);
+        setDownloadStatus('complete');
+        setTimeout(() => setDownloadStatus('idle'), 2000);
+      });
+    } catch (error) {
+      console.error('PDF generation failed:', error);
+      setDownloadError('Failed to generate PDF. Please try again.');
+      setDownloadStatus('error');
+      setTimeout(() => setDownloadStatus('idle'), 3000);
+    }
   };
 
   const handleDOCXDownload = async () => {
+    if (!resumeData) return;
     setDownloadStatus('docx');
+    setDownloadError(null);
     try {
       const blob = await generateResumeDOCX(resumeData);
       const filename = generateFilename(role, 'docx');
@@ -35,6 +52,8 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
       setDownloadStatus('complete');
     } catch (error) {
       console.error('DOCX generation failed:', error);
+      setDownloadError('Failed to generate DOCX. Please try again.');
+      setDownloadStatus('error');
     }
     setTimeout(() => setDownloadStatus('idle'), 2000);
   };
@@ -62,10 +81,16 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
         </p>
       </div>
 
+      {downloadError && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-sm" role="alert">
+          {downloadError}
+        </div>
+      )}
+
       <div className="flex gap-3" role="group" aria-label="Export options">
         <button
           onClick={handlePDFDownload}
-          disabled={downloadStatus !== 'idle'}
+          disabled={isDisabled}
           className="btn-primary flex-1"
           aria-live="polite"
         >
@@ -73,7 +98,7 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
         </button>
         <button
           onClick={handleDOCXDownload}
-          disabled={downloadStatus !== 'idle'}
+          disabled={isDisabled}
           className="btn-secondary flex-1"
           aria-live="polite"
         >
@@ -81,8 +106,14 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
         </button>
       </div>
 
-      {downloadStatus === 'complete' && (
-        <p className="mt-3 text-sm text-green-700" role="status" aria-live="polite">
+      {!resumeData && (
+        <p className="mt-3 text-sm text-gray-600 text-center" role="status">
+          Upload a resume or paste tailored text above to download.
+        </p>
+      )}
+
+      {downloadStatus === 'complete' && resumeData && (
+        <p className="mt-3 text-sm text-green-700 text-center" role="status" aria-live="polite">
           Download started successfully!
         </p>
       )}

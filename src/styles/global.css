@@ -285,10 +285,53 @@
   button:not(:disabled),
   a[href],
   [role="button"]:not(:disabled),
+  [role="tab"]:not(:disabled),
   input[type="button"],
   input[type="submit"],
   label[for],
   .cursor-pointer {
     cursor: pointer;
+  }
+
+  /* Disabled state cursor */
+  button:disabled,
+  [role="button"]:disabled,
+  [role="tab"]:disabled,
+  input[type="button"]:disabled,
+  input[type="submit"]:disabled,
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-ghost:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Slide down animation for paste area */
+  .animate-slide-down {
+    animation: slideDown 0.2s ease-out;
+  }
+
+  @keyframes slideDown {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Badge styles for ConsistencyCheck */
+  .badge-success {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-800;
+  }
+  .badge-warning {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-amber-100 text-amber-800;
+  }
+  .badge-error {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-800;
+  }
+  .badge-neutral {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700;
   }
 }
