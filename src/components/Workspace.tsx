@@ -9,6 +9,7 @@ import { KnockoutQuiz } from './islands/KnockoutQuiz';
 import { SlopDetector } from './islands/SlopDetector';
 import { ConsistencyCheck } from './islands/ConsistencyCheck';
 import { ExportBox } from './islands/ExportBox';
+import { RazorpayCheckout } from './islands/RazorpayCheckout';
 import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState';
 import { InlineError } from '@/components/ui/ErrorState';
 import type { PageData, ExportResumeData, SlopSignal } from '../types';
@@ -22,7 +23,7 @@ interface MatchedKeyword {
   count: number;
 }
 
-type ResultTab = 'keywords' | 'readability' | 'phrases' | 'prompt' | 'ai-tailor';
+type ResultTab = 'readability' | 'keywords' | 'phrases' | 'extra' | 'ai-tailor';
 
 interface JobFitItem {
   label: string;
@@ -39,6 +40,7 @@ export function Workspace() {
 
   // JD state
   const [jdText, setJdText] = useState('');
+  const [jdInputForKeywords, setJdInputForKeywords] = useState('');
 
   // Keyword matching state
   const [matchedKeywords, setMatchedKeywords] = useState<MatchedKeyword[]>([]);
@@ -58,7 +60,7 @@ export function Workspace() {
   const [exportRole, setExportRole] = useState('Software Engineer');
 
   // UI state
-  const [activeTab, setActiveTab] = useState<ResultTab>('keywords');
+  const [activeTab, setActiveTab] = useState<ResultTab>('readability');
   const [showJobFit, setShowJobFit] = useState(false);
   const [showConsistency, setShowConsistency] = useState(false);
   const [jobFitItems, setJobFitItems] = useState<JobFitItem[]>([]);
@@ -67,11 +69,18 @@ export function Workspace() {
   // Refs for scrolling to highlights
   const atsXRayRef = useRef<ATSXRayRef>(null);
   const lastHighlightedKeyword = useRef<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
   // Handle PDF text extraction
   const handleTextExtracted = useCallback((text: string, pages: PageData[]) => {
     setResumeText(text);
     setPageData(pages);
+    // Switch to readability tab (default) when resume is loaded
+    setActiveTab('readability');
+    // Scroll to tabs area
+    setTimeout(() => {
+      tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
   }, []);
 
   // Handle resume text changes (from ATSXRay or paste)
@@ -81,7 +90,8 @@ export function Workspace() {
 
   // Process keywords when resume or JD changes
   const processKeywords = useCallback(async () => {
-    if (!jdText.trim() || !resumeText.trim()) {
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+    if (!effectiveJdText || !resumeText.trim()) {
       setMatchedKeywords([]);
       setMissingKeywords([]);
       setKeywordError(null);
@@ -90,7 +100,7 @@ export function Workspace() {
     setIsKeywordProcessing(true);
     setKeywordError(null);
     try {
-      const keywords = await extractKeywords(jdText, 30);
+      const keywords = await extractKeywords(effectiveJdText, 30);
       const matches = await findMatches(resumeText, keywords);
 
       const matched: MatchedKeyword[] = [];
@@ -115,7 +125,7 @@ export function Workspace() {
     } finally {
       setIsKeywordProcessing(false);
     }
-  }, [resumeText, jdText]);
+  }, [resumeText, jdText, jdInputForKeywords]);
 
   // Run slop detection when resume text changes
   const runSlopDetection = useCallback(() => {
@@ -125,12 +135,13 @@ export function Workspace() {
 
   // Generate smart prompt
   const handleGeneratePrompt = useCallback(() => {
-    if (!resumeText.trim() || !jdText.trim()) return;
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+    if (!resumeText.trim() || !effectiveJdText) return;
 
-    const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${jdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
+    const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${effectiveJdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
     setGeneratedPrompt(prompt);
     setPromptCopied(false);
-  }, [resumeText, jdText, matchedKeywords, missingKeywords, slopSignals, experienceLevel]);
+  }, [resumeText, jdText, jdInputForKeywords, matchedKeywords, missingKeywords, slopSignals, experienceLevel]);
 
   const handleCopyPrompt = useCallback(async () => {
     try {
@@ -183,7 +194,8 @@ export function Workspace() {
 
   // Job Fit Analysis - runs when JD and resume are available
   useEffect(() => {
-    if (!jdText.trim() || !resumeText.trim()) {
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+    if (!effectiveJdText || !resumeText.trim()) {
       setJobFitItems([]);
       return;
     }
@@ -191,8 +203,7 @@ export function Workspace() {
     const analyzeJobFit = async () => {
       setIsJobFitProcessing(true);
       try {
-        // Simple heuristic analysis based on JD and resume text
-        const jdLower = jdText.toLowerCase();
+        const jdLower = effectiveJdText.toLowerCase();
         const resumeLower = resumeText.toLowerCase();
         const items: JobFitItem[] = [];
 
@@ -276,6 +287,42 @@ export function Workspace() {
           }
         }
 
+        // Work Authorization / Visa Status - ONLY if Preferred Location is Remote (Global) or International
+        const locationPatterns = [
+          { pattern: /remote.*global|international|worldwide|anywhere/gi, label: 'Remote / International' },
+        ];
+        let isRemoteOrInternational = false;
+        for (const { pattern } of locationPatterns) {
+          if (pattern.test(jdLower)) {
+            isRemoteOrInternational = true;
+            break;
+          }
+        }
+
+        if (isRemoteOrInternational) {
+          const visaPatterns = [
+            { pattern: /visa|work.?authori[sz]ation|sponsor|h-?1b|green.?card|permanent.?residen/gi, label: 'Work Authorization / Visa Status' },
+          ];
+          for (const { pattern, label } of visaPatterns) {
+            const jdMatches = jdLower.match(pattern);
+            const resumeMatches = resumeLower.match(pattern);
+            if (jdMatches) {
+              const jobAsks = jdMatches.join(', ');
+              const yourProfile = resumeMatches ? resumeMatches.join(', ') : 'Not mentioned';
+              let status: JobFitItem['status'] = 'close';
+              let explanation = '';
+              if (resumeMatches) {
+                status = 'good';
+                explanation = 'Work authorization mentioned — good match.';
+              } else {
+                status = 'mismatch';
+                explanation = 'Role may require visa sponsorship. Clarify your work authorization status.';
+              }
+              items.push({ label, jobAsks, yourProfile, status, explanation });
+            }
+          }
+        }
+
         // Key skills match
         const skillKeywords = ['react', 'node', 'python', 'java', 'aws', 'docker', 'kubernetes', 'sql', 'typescript', 'javascript', 'go', 'rust', 'graphql', 'rest', 'microservices', 'ci/cd', 'terraform'];
         const jdSkills = skillKeywords.filter(s => jdLower.includes(s));
@@ -307,7 +354,7 @@ export function Workspace() {
     };
 
     analyzeJobFit();
-  }, [jdText, resumeText]);
+  }, [jdText, jdInputForKeywords, resumeText]);
 
   // Highlight keyword in ATS X-Ray textarea
   const handleHighlightKeyword = useCallback((keyword: string) => {
@@ -317,25 +364,17 @@ export function Workspace() {
 
   // Clear highlight when switching tabs or clearing JD
   useEffect(() => {
-    if (!jdText.trim() && lastHighlightedKeyword.current) {
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+    if (!effectiveJdText && lastHighlightedKeyword.current) {
       atsXRayRef.current?.clearHighlight();
       lastHighlightedKeyword.current = null;
     }
-  }, [jdText, activeTab]);
+  }, [jdText, jdInputForKeywords, activeTab]);
 
   const renderTabContent = () => {
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+
     switch (activeTab) {
-      case 'keywords':
-        return (
-          <KeywordMatcher
-            resumeText={resumeText}
-            jdText={jdText}
-            matchedKeywords={matchedKeywords}
-            missingKeywords={missingKeywords}
-            isProcessing={isKeywordProcessing}
-            onHighlightKeyword={handleHighlightKeyword}
-          />
-        );
       case 'readability':
         return (
           <ATSXRay
@@ -345,102 +384,306 @@ export function Workspace() {
             onTextChange={handleResumeTextChange}
           />
         );
+      case 'keywords':
+        return (
+          <div className="space-y-6">
+            <KeywordMatcher
+              resumeText={resumeText}
+              jdText={effectiveJdText}
+              matchedKeywords={matchedKeywords}
+              missingKeywords={missingKeywords}
+              isProcessing={isKeywordProcessing}
+              onHighlightKeyword={handleHighlightKeyword}
+            />
+
+            {!effectiveJdText && !jdText.trim() && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg" role="region" aria-label="Add Job Description for keyword matching">
+                <h4 className="font-medium text-blue-900 mb-3">No Job Description provided</h4>
+                <p className="text-blue-800 text-sm mb-4">Paste a job description below to see keyword matches, missing keywords, and match scores.</p>
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="jd-input-keywords" className="label">Paste Job Description</label>
+                    <textarea
+                      id="jd-input-keywords"
+                      value={jdInputForKeywords}
+                      onChange={(e) => setJdInputForKeywords(e.target.value)}
+                      rows={6}
+                      className="textarea"
+                      placeholder="Paste the job description here to analyze keyword matches..."
+                      aria-describedby="jd-keywords-hint"
+                    />
+                    <p id="jd-keywords-hint" className="text-xs text-blue-700 mt-1">
+                      Keywords will be extracted and matched against your resume automatically.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (jdInputForKeywords.trim()) {
+                        // The useEffect will pick up the change and process keywords
+                      }
+                    }}
+                    disabled={!jdInputForKeywords.trim()}
+                    className="btn-primary"
+                  >
+                    <span>Match Keywords</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
       case 'phrases':
         return (
           <SlopDetector text={resumeText} />
         );
-      case 'prompt':
+      case 'extra':
         return (
           <div className="space-y-6">
-            <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
-              <h4 className="font-medium text-gray-900">Experience Level</h4>
-              <div className="space-y-2" role="radiogroup" aria-label="Select experience level">
-                {(['fresher', 'junior', 'senior'] as const).map(level => (
-                  <label key={level} className="flex items-center space-x-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
-                    <input
-                      type="radio"
-                      name="experienceLevel"
-                      value={level}
-                      checked={experienceLevel === level}
-                      onChange={() => setExperienceLevel(level)}
-                      className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
-                    />
-                    <div>
-                      <span className="font-medium text-gray-900">
-                        {level === 'fresher' ? 'Fresher (0 years)' : level === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
-                      </span>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {level === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
-                          level === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
-                          'Focus on leadership, architecture, business impact, and mentorship'}
-                      </p>
+            {/* Job Fit Check Accordion */}
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowJobFit(!showJobFit)}
+                className="accordion-trigger w-full"
+                aria-expanded={showJobFit}
+                aria-controls="job-fit-content"
+              >
+                <span className="flex items-center gap-2">
+                  <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                  Job Fit Check (Optional)
+                </span>
+                <svg
+                  className={`w-5 h-5 text-gray-500 transition-transform ${showJobFit ? 'rotate-180' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              <div
+                id="job-fit-content"
+                className={`accordion-content ${showJobFit ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0'}`}
+                role="region"
+                aria-label="Job fit analysis"
+              >
+                <div className="p-6 space-y-4">
+                  <p className="text-gray-600 text-sm">Check how well your experience, location, and notice period match this job.</p>
+
+                  {isJobFitProcessing ? (
+                    <div className="text-center py-8" role="status">
+                      <div className="inline-block animate-spin h-8 w-8 border-4 border-brand border-t-transparent rounded-full" />
+                      <p className="mt-2 text-gray-600">Analyzing job fit...</p>
                     </div>
-                  </label>
-                ))}
+                  ) : jobFitItems.length > 0 ? (
+                    <div className="space-y-4">
+                      {jobFitItems.map((item, index) => (
+                        <div key={index} className="p-4 border rounded-lg bg-white card-hover">
+                          <div className="flex items-start gap-3">
+                            <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
+                              item.status === 'good' ? 'bg-green-100 text-green-600' :
+                              item.status === 'close' ? 'bg-amber-100 text-amber-600' :
+                              'bg-red-100 text-red-600'
+                            }`}>
+                              {item.status === 'good' && (
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                </svg>
+                              )}
+                              {item.status === 'close' && (
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                              )}
+                              {item.status === 'mismatch' && (
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                              )}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <h4 className="font-medium text-gray-900">{item.label}</h4>
+                              <div className="mt-2 space-y-1 text-sm">
+                                <div className="flex items-center gap-2 text-gray-600">
+                                  <span className="font-medium text-gray-900 w-28 shrink-0">Job asks for:</span>
+                                  <span>{item.jobAsks || 'Not specified'}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-gray-600">
+                                  <span className="font-medium text-gray-900 w-28 shrink-0">Your profile:</span>
+                                  <span>{item.yourProfile || 'Not mentioned'}</span>
+                                </div>
+                              </div>
+                              <p className="mt-2 text-sm text-gray-600">
+                                <span className={`font-medium ${
+                                  item.status === 'good' ? 'text-green-700' :
+                                  item.status === 'close' ? 'text-amber-700' :
+                                  'text-red-700'
+                                }`}>
+                                  {item.status === 'good' ? 'Good Fit' : item.status === 'close' ? 'Close / Negotiable' : 'High Mismatch'}
+                                </span>
+                                <span className="ml-2">{item.explanation}</span>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-gray-500 text-center py-4">Enter a job description and upload your resume to see job fit analysis.</p>
+                  )}
+                </div>
               </div>
             </div>
 
-            <button
-              onClick={handleGeneratePrompt}
-              disabled={!resumeText.trim() || !jdText.trim()}
-              className="btn-primary w-full"
-            >
-              <span>Generate AI Prompt</span>
-            </button>
+            {/* Profile Consistency Check Accordion */}
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowConsistency(!showConsistency)}
+                className="accordion-trigger w-full"
+                aria-expanded={showConsistency}
+                aria-controls="consistency-content"
+              >
+                <span className="flex items-center gap-2">
+                  <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Profile Consistency Check (Optional)
+                </span>
+                <svg
+                  className={`w-5 h-5 text-gray-500 transition-transform ${showConsistency ? 'rotate-180' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
 
-            {generatedPrompt && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-medium text-gray-900">Generated Prompt</h4>
-                  <button
-                    onClick={handleCopyPrompt}
-                    disabled={promptCopied}
-                    className="btn-secondary text-sm px-3 py-1.5"
-                  >
-                    {promptCopied ? '✓ Copied!' : 'Copy to Clipboard'}
-                  </button>
+              <div
+                id="consistency-content"
+                className={`accordion-content ${showConsistency ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0'}`}
+                role="region"
+                aria-label="Profile consistency check"
+              >
+                <div className="p-6">
+                  <ConsistencyCheck resumeText={resumeText} />
                 </div>
-                <textarea
-                  value={generatedPrompt}
-                  readOnly
-                  className="textarea font-mono text-sm min-h-[200px]"
-                  aria-label="Generated prompt — copy to use with your AI tool"
-                />
-                <p className="text-xs text-gray-500">
-                  Copy this prompt and paste it into your preferred AI tool (ChatGPT, Claude, etc.) to get tailored resume bullets.
-                </p>
               </div>
-            )}
-
-            {!generatedPrompt && (!resumeText.trim() || !jdText.trim()) && (
-              <p className="text-gray-500 text-center py-4">Upload resume and enter job description to enable prompt generation.</p>
-            )}
+            </div>
           </div>
         );
       case 'ai-tailor':
         return (
-          <div id="paid-mode" className="space-y-6">
-            <div className="text-center py-8">
-              <div className="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg mb-4">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                <span className="font-medium">AI Tailor (Paid Feature)</span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Get 7 AI Credits for ₹49</h3>
-              <p className="text-gray-600 max-w-md mx-auto mb-6">
-                Unlock AI-powered resume tailoring: evidence-based rewrite, humanizer, side-by-side diff, and a complete application pack.
-              </p>
-              <a
-                href="#checkout"
-                className="btn-primary inline-block"
-                onClick={(e) => {
-                  e.preventDefault();
-                  document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-              >
-                <span>Get AI Pack (₹49)</span>
-              </a>
+          <div id="checkout" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Left card: Free Export & AI Prompt */}
+              <section className="card p-6" aria-labelledby="free-export-heading">
+                <h2 id="free-export-heading" className="text-xl font-semibold text-gray-900 mb-4">Free Export &amp; AI Prompt</h2>
+                
+                <p className="text-gray-600 text-sm mb-6">
+                  Copy this prompt and paste it into ChatGPT, Gemini, or Claude to get tailored resume bullets for free. No payment needed.
+                </p>
+
+                <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
+                  <h4 className="font-medium text-gray-900">Experience Level</h4>
+                  <div className="space-y-2" role="radiogroup" aria-label="Select experience level">
+                    {(['fresher', 'junior', 'senior'] as const).map(level => (
+                      <label key={level} className="flex items-center space-x-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
+                        <input
+                          type="radio"
+                          name="experienceLevel"
+                          value={level}
+                          checked={experienceLevel === level}
+                          onChange={() => setExperienceLevel(level)}
+                          className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
+                        />
+                        <div>
+                          <span className="font-medium text-gray-900">
+                            {level === 'fresher' ? 'Fresher (0 years)' : level === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
+                          </span>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {level === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
+                              level === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
+                              'Focus on leadership, architecture, business impact, and mentorship'}
+                          </p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500"><a href="#" className="underline hover:text-brand">Change</a> — uses the level from your input step</p>
+                </div>
+
+                <button
+                  onClick={handleGeneratePrompt}
+                  disabled={!resumeText.trim() || !effectiveJdText}
+                  className="btn-primary w-full"
+                >
+                  <span>Generate Free AI Prompt</span>
+                </button>
+
+                {generatedPrompt && (
+                  <div className="space-y-3 border-t border-gray-200 pt-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-medium text-gray-900">Generated Prompt</h4>
+                      <button
+                        onClick={handleCopyPrompt}
+                        disabled={promptCopied}
+                        className="btn-secondary text-sm px-3 py-1.5"
+                      >
+                        {promptCopied ? '✓ Copied!' : 'Copy to Clipboard'}
+                      </button>
+                    </div>
+                    <textarea
+                      value={generatedPrompt}
+                      readOnly
+                      className="textarea font-mono text-sm min-h-[200px]"
+                      aria-label="Generated prompt — copy to use with your AI tool"
+                    />
+                    <p className="text-xs text-gray-500">
+                      Paste this into your preferred AI tool (ChatGPT, Claude, Gemini) to get tailored resume bullets.
+                    </p>
+                  </div>
+                )}
+
+                {!generatedPrompt && (!resumeText.trim() || !effectiveJdText) && (
+                  <p className="text-gray-500 text-center py-4">Upload resume and enter job description to enable prompt generation.</p>
+                )}
+
+                <div className="border-t border-gray-200 pt-4 mt-6">
+                  <h4 className="font-medium text-gray-900 mb-3">Download ATS-Optimized Resume</h4>
+                  <ExportBox resumeData={exportResumeData} role={exportRole} />
+                </div>
+              </section>
+
+              {/* Right card: AI Tailor Pack — 7 Resumes for ₹49 */}
+              <section className="card p-6 border-brand/20 bg-brand/5" aria-labelledby="ai-tailor-heading">
+                <h2 id="ai-tailor-heading" className="text-xl font-semibold text-gray-900 mb-4">AI Tailor Pack — 7 Resumes for ₹49</h2>
+                
+                <p className="text-gray-600 text-sm mb-6">
+                  Get 7 AI-tailored resumes with evidence-based rewrites, humanizer pass, side-by-side diffs, and a complete application pack. One-time payment, no subscription.
+                </p>
+
+                <div className="space-y-4">
+                  <RazorpayCheckout />
+                </div>
+
+                <div className="mt-6 p-4 bg-white/50 rounded-lg border border-gray-200">
+                  <h4 className="font-medium text-gray-900 mb-2">What you get (7 credits):</h4>
+                  <ul className="space-y-1 text-sm text-gray-600">
+                    <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Evidence-based rewrite using your actual achievements</li>
+                    <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Humanizer pass — removes AI tells & clichés</li>
+                    <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Side-by-side diff to review every change</li>
+                    <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Complete application pack (resume + cover letter + interview prep)</li>
+                    <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> No expiry on credits — use anytime</li>
+                  </ul>
+                </div>
+              </section>
             </div>
           </div>
         );
@@ -448,6 +691,8 @@ export function Workspace() {
         return null;
     }
   };
+
+  const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
   if (!resumeText) {
     return (
@@ -546,7 +791,6 @@ export function Workspace() {
                   <button
                     onClick={() => {
                       if (resumeText.trim() && jdText.trim()) {
-                        // Scroll to results tabs
                         document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
                       }
                     }}
@@ -560,7 +804,7 @@ export function Workspace() {
                     <p className="text-xs text-gray-500 text-center">Upload your resume first to enable the check.</p>
                   )}
                   {resumeText.trim() && !jdText.trim() && (
-                    <p className="text-xs text-gray-500 text-center">Paste a job description to run the full analysis.</p>
+                    <p className="text-xs text-gray-500 text-center">Paste a job description to run the full analysis (optional — ATS Readability works without it).</p>
                   )}
                 </div>
               </div>
@@ -581,22 +825,41 @@ export function Workspace() {
     <ErrorBoundary>
       <div className="min-h-screen bg-gray-50">
         <main id="main-content">
+          {/* Context Bar (shows when resume is loaded) */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4" aria-label="Resume status">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-white border border-gray-200 rounded-xl">
+              <div className="flex items-center gap-4">
+                <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
+                <span className="font-medium text-gray-900">Resume loaded</span>
+                <span className="text-sm text-gray-500">({resumeText.split(' ').length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})</span>
+                {jdText.trim() && (
+                  <>
+                    <span className="w-2 h-2 bg-blue-500 rounded-full" aria-hidden="true" />
+                    <span className="font-medium text-gray-900">JD pasted</span>
+                  </>
+                )}
+              </div>
+              <button
+                onClick={() => {
+                  document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
+                  document.getElementById('jd-input')?.focus();
+                }}
+                className="btn-secondary text-sm whitespace-nowrap"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit Resume or Job Description
+              </button>
+            </div>
+          </section>
+
           {/* Results Tabs */}
-          <section id="results-tabs" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" aria-labelledby="results-heading">
+          <section id="results-tabs" ref={tabsRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8" aria-labelledby="results-heading">
             <h2 id="results-heading" className="sr-only">Analysis Results</h2>
 
             {/* Tab Navigation */}
             <nav className="tab-list mb-6" role="tablist" aria-label="Analysis results">
-              <button
-                role="tab"
-                aria-selected={activeTab === 'keywords'}
-                aria-controls="panel-keywords"
-                id="tab-keywords"
-                className={`tab ${activeTab === 'keywords' ? 'tab-active' : 'tab-inactive'}`}
-                onClick={() => setActiveTab('keywords')}
-              >
-                Keywords &amp; Match
-              </button>
               <button
                 role="tab"
                 aria-selected={activeTab === 'readability'}
@@ -609,23 +872,33 @@ export function Workspace() {
               </button>
               <button
                 role="tab"
+                aria-selected={activeTab === 'keywords'}
+                aria-controls="panel-keywords"
+                id="tab-keywords"
+                className={`tab ${activeTab === 'keywords' ? 'tab-active' : 'tab-inactive'}`}
+                onClick={() => setActiveTab('keywords')}
+              >
+                Keywords &amp; Match
+              </button>
+              <button
+                role="tab"
                 aria-selected={activeTab === 'phrases'}
                 aria-controls="panel-phrases"
                 id="tab-phrases"
                 className={`tab ${activeTab === 'phrases' ? 'tab-active' : 'tab-inactive'}`}
                 onClick={() => setActiveTab('phrases')}
               >
-                Robotic Phrases
+                Weak &amp; Robotic Phrases
               </button>
               <button
                 role="tab"
-                aria-selected={activeTab === 'prompt'}
-                aria-controls="panel-prompt"
-                id="tab-prompt"
-                className={`tab ${activeTab === 'prompt' ? 'tab-active' : 'tab-inactive'}`}
-                onClick={() => setActiveTab('prompt')}
+                aria-selected={activeTab === 'extra'}
+                aria-controls="panel-extra"
+                id="tab-extra"
+                className={`tab ${activeTab === 'extra' ? 'tab-active' : 'tab-inactive'}`}
+                onClick={() => setActiveTab('extra')}
               >
-                Free Prompt &amp; Export
+                Extra Checks
               </button>
               <button
                 role="tab"
@@ -635,159 +908,25 @@ export function Workspace() {
                 className={`tab ${activeTab === 'ai-tailor' ? 'tab-active' : 'tab-inactive'}`}
                 onClick={() => setActiveTab('ai-tailor')}
               >
-                AI Tailor (₹49)
+                Export &amp; AI Tailor (₹49)
               </button>
             </nav>
 
-            {/* Tab Panels */}
-            <div role="tabpanel" id="panel-keywords" aria-labelledby="tab-keywords" hidden={activeTab !== 'keywords'}>
-              {activeTab === 'keywords' && renderTabContent()}
-            </div>
+            {/* Tab Panters */}
             <div role="tabpanel" id="panel-readability" aria-labelledby="tab-readability" hidden={activeTab !== 'readability'}>
               {activeTab === 'readability' && renderTabContent()}
+            </div>
+            <div role="tabpanel" id="panel-keywords" aria-labelledby="tab-keywords" hidden={activeTab !== 'keywords'}>
+              {activeTab === 'keywords' && renderTabContent()}
             </div>
             <div role="tabpanel" id="panel-phrases" aria-labelledby="tab-phrases" hidden={activeTab !== 'phrases'}>
               {activeTab === 'phrases' && renderTabContent()}
             </div>
-            <div role="tabpanel" id="panel-prompt" aria-labelledby="tab-prompt" hidden={activeTab !== 'prompt'}>
-              {activeTab === 'prompt' && renderTabContent()}
+            <div role="tabpanel" id="panel-extra" aria-labelledby="tab-extra" hidden={activeTab !== 'extra'}>
+              {activeTab === 'extra' && renderTabContent()}
             </div>
             <div role="tabpanel" id="panel-ai-tailor" aria-labelledby="tab-ai-tailor" hidden={activeTab !== 'ai-tailor'}>
               {activeTab === 'ai-tailor' && renderTabContent()}
-            </div>
-
-            {/* Optional: Job Fit Check Accordion */}
-            {(jdText.trim() || resumeText.trim()) && (
-              <div className="mt-8 border-t border-gray-200 pt-8">
-                <button
-                  type="button"
-                  onClick={() => setShowJobFit(!showJobFit)}
-                  className="accordion-trigger"
-                  aria-expanded={showJobFit}
-                  aria-controls="job-fit-content"
-                >
-                  <span className="flex items-center gap-2">
-                    <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                    </svg>
-                    Job Fit Check (Optional)
-                  </span>
-                  <svg
-                    className={`w-5 h-5 text-gray-500 transition-transform ${showJobFit ? 'rotate-180' : ''}`}
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-
-                <div
-                  id="job-fit-content"
-                  className={`accordion-content ${showJobFit ? 'max-h-[1000px] opacity-100 mt-4' : 'max-h-0 opacity-0'}`}
-                  role="region"
-                  aria-label="Job fit analysis"
-                >
-                  <div className="space-y-4">
-                    {isJobFitProcessing ? (
-                      <div className="text-center py-8" role="status">
-                        <div className="inline-block animate-spin h-8 w-8 border-4 border-brand border-t-transparent rounded-full" />
-                        <p className="mt-2 text-gray-600">Analyzing job fit...</p>
-                      </div>
-                    ) : jobFitItems.length > 0 ? (
-                      jobFitItems.map((item, index) => (
-                        <div key={index} className="p-4 border rounded-lg bg-white card-hover">
-                          <div className="flex items-start gap-3">
-                            <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
-                              item.status === 'good' ? 'bg-green-100 text-green-600' :
-                              item.status === 'close' ? 'bg-amber-100 text-amber-600' :
-                              'bg-red-100 text-red-600'
-                            }`}>
-                              {item.status === 'good' && (
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                                </svg>
-                              )}
-                              {item.status === 'close' && (
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                </svg>
-                              )}
-                              {item.status === 'mismatch' && (
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h4 className="font-medium text-gray-900">{item.label}</h4>
-                              <div className="mt-2 space-y-1 text-sm">
-                                <div className="flex items-center gap-2 text-gray-600">
-                                  <span className="font-medium text-gray-900 w-24 shrink-0">Job asks for:</span>
-                                  <span>{item.jobAsks || 'Not specified'}</span>
-                                </div>
-                                <div className="flex items-center gap-2 text-gray-600">
-                                  <span className="font-medium text-gray-900 w-24 shrink-0">Your profile:</span>
-                                  <span>{item.yourProfile || 'Not mentioned'}</span>
-                                </div>
-                              </div>
-                              <p className="mt-2 text-sm text-gray-600">
-                                <span className={`font-medium ${
-                                  item.status === 'good' ? 'text-green-700' :
-                                  item.status === 'close' ? 'text-amber-700' :
-                                  'text-red-700'
-                                }`}>
-                                  {item.status === 'good' ? 'Good Fit' : item.status === 'close' ? 'Close / Negotiable' : 'High Mismatch'}
-                                </span>
-                                <span className="ml-2">{item.explanation}</span>
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-gray-500 text-center py-4">Enter a job description and upload your resume to see job fit analysis.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Optional: Profile Consistency Check Accordion */}
-            <div className="mt-8 border-t border-gray-200 pt-8">
-              <button
-                type="button"
-                onClick={() => setShowConsistency(!showConsistency)}
-                className="accordion-trigger"
-                aria-expanded={showConsistency}
-                aria-controls="consistency-content"
-              >
-                <span className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                  </svg>
-                  Profile Consistency Check (Optional)
-                </span>
-                <svg
-                  className={`w-5 h-5 text-gray-500 transition-transform ${showConsistency ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              <div
-                id="consistency-content"
-                className={`accordion-content ${showConsistency ? 'max-h-[1000px] opacity-100 mt-4' : 'max-h-0 opacity-0'}`}
-                role="region"
-                aria-label="Profile consistency check"
-              >
-                <ConsistencyCheck resumeText={resumeText} />
-              </div>
             </div>
           </section>
 
@@ -807,10 +946,30 @@ export function Workspace() {
         <script
           dangerouslySetInnerHTML={{
             __html: `
-              document.querySelectorAll('a[href="#paid-mode"], a[href="#checkout"]').forEach(link => {
+              document.querySelectorAll('a[href="#checkout"]').forEach(link => {
                 link.addEventListener('click', (e) => {
                   e.preventDefault();
-                  const target = document.getElementById('paid-mode') || document.getElementById('checkout');
+                  const target = document.getElementById('checkout');
+                  if (target) {
+                    // Activate the AI Tailor tab
+                    const tab = document.getElementById('tab-ai-tailor');
+                    if (tab && !tab.getAttribute('aria-selected')) {
+                      tab.click();
+                    }
+                    target.scrollIntoView({ behavior: 'smooth' });
+                  }
+                });
+              });
+              
+              // Also handle navbar CTA "7 AI Resumes for ₹49"
+              document.querySelectorAll('a[href="/#paid-mode"]').forEach(link => {
+                link.addEventListener('click', (e) => {
+                  e.preventDefault();
+                  const tab = document.getElementById('tab-ai-tailor');
+                  if (tab) {
+                    tab.click();
+                  }
+                  const target = document.getElementById('checkout');
                   target?.scrollIntoView({ behavior: 'smooth' });
                 });
               });

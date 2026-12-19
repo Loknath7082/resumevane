@@ -41,3 +41,4 @@ coverage/
 
 # TypeScript cache
 *.tsbuildinfo
+.opencode/

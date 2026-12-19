@@ -5,9 +5,7 @@ import LiveRegion from '@/components/ui/LiveRegion.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import { Workspace } from '@/components/Workspace';
 import { MagicPassModal } from '@/components/islands/MagicPassModal';
-import { RazorpayCheckout } from '@/components/islands/RazorpayCheckout';
 import { TurnstileWidget } from '@/components/islands/TurnstileWidget';
-import { AITailorUI } from '@/components/islands/AITailorUI';
 import { SmoothScroll } from '@/components/scripts/SmoothScroll';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -31,10 +29,6 @@ import '@/styles/global.css';
       <!-- Paid Mode Islands (client:load for hydration) -->
       <MagicPassModal client:load />
       <TurnstileWidget client:load />
-      <div id="paid-mode">
-        <AITailorUI client:load />
-        <RazorpayCheckout client:load />
-      </div>
     </main>
 
     <SiteFooter />

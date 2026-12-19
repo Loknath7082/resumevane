@@ -1,4 +1,4 @@
-// 7-Signal AI-Slop Detection Rules
+// 7-Signal AI-Slop Detection Rules + Extended Resume Worded/Enhancv-style checks
 // Shared constants for both detection and humanization
 
 export const BUZZWORDS = [
@@ -17,7 +17,6 @@ export const BUZZWORDS = [
   'synergy',
   'disrupt',
   'game-changer',
-  'move the needle',
   'best-in-class',
   'cutting-edge',
   'bleeding-edge',
@@ -111,11 +110,78 @@ export const INFLATED_VERB_REPLACEMENTS: Record<string, string> = {
   'steered': 'guided',
 };
 
+// New: Passive duty phrases (Resume Worded style)
+export const PASSIVE_DUTY_PHRASES = [
+  'handled',
+  'worked on',
+  'responsible for',
+  'assisted with',
+  'helped with',
+  'involved in',
+  'duties included',
+  'tasked with',
+  'participated in',
+];
+
+export const PASSIVE_DUTY_REPLACEMENTS: Record<string, string> = {
+  'handled': 'managed',
+  'worked on': 'contributed to',
+  'responsible for': 'owned',
+  'assisted with': 'supported',
+  'helped with': 'supported',
+  'involved in': 'contributed to',
+  'duties included': 'delivered',
+  'tasked with': 'assigned to',
+  'participated in': 'collaborated on',
+};
+
+// New: AI clichés / Inflated adjectives
+export const AI_CLICHES = [
+  'synergy',
+  'results-driven',
+  'detail-oriented',
+  'dynamic',
+  'passionate',
+  'proven track record',
+  'hardworking',
+  'team player',
+  'fast learner',
+  'utilize',
+  'cutting-edge',
+  'seamless',
+  'robust',
+  'streamlined',
+  'delve',
+  'tapestry',
+];
+
+export const AI_CLICHE_REPLACEMENTS: Record<string, string> = {
+  'synergy': 'collaboration',
+  'results-driven': 'focused on outcomes',
+  'detail-oriented': 'precise',
+  'dynamic': 'adaptable',
+  'passionate': 'committed',
+  'proven track record': 'demonstrated results',
+  'hardworking': 'dedicated',
+  'team player': 'collaborative',
+  'fast learner': 'quick to adapt',
+  'utilize': 'use',
+  'cutting-edge': 'modern',
+  'seamless': 'smooth',
+  'robust': 'reliable',
+  'streamlined': 'simplified',
+  'delve': 'explore',
+  'tapestry': 'mix',
+};
+
 export interface SlopSignal {
-  type: 'em-dash' | 'buzzword' | 'reveal-bridge' | 'staged-opener' | 'forced-triad' | 'inflated-verb' | 'sentence-structure';
+  type: 'em-dash' | 'buzzword' | 'reveal-bridge' | 'staged-opener' | 'forced-triad' | 'inflated-verb' | 'sentence-structure' | 'passive-duty' | 'ai-cliche' | 'missing-metrics' | 'repeated-verbs';
   message: string;
   count: number;
   locations: number[];
+  // Extended fields for richer UI
+  matchedPhrases?: string[];
+  strongerAlternatives?: string[];
 }
 
 export function detectSlop(text: string): SlopSignal[] {
@@ -144,7 +210,7 @@ export function detectSlop(text: string): SlopSignal[] {
         locations.push(match.index);
       }
     });
-    signals.push({ type: 'buzzword', message: `Buzzwords: ${buzzwordHits.join(', ')}`, count: buzzwordHits.length, locations });
+    signals.push({ type: 'buzzword', message: `Buzzwords: ${buzzwordHits.join(', ')}`, count: buzzwordHits.length, locations, matchedPhrases: buzzwordHits });
   }
 
   // 3. Reveal bridges
@@ -169,7 +235,7 @@ export function detectSlop(text: string): SlopSignal[] {
     return lowerText.startsWith(lowerOpener) || lowerText.includes('\n' + lowerOpener) || lowerText.includes('\r\n' + lowerOpener);
   });
   if (openerHits.length > 0) {
-    signals.push({ type: 'staged-opener', message: `Staged opener: "${openerHits[0]}"`, count: openerHits.length, locations: [0] });
+    signals.push({ type: 'staged-opener', message: `Staged opener: "${openerHits[0]}"`, count: openerHits.length, locations: [0], matchedPhrases: openerHits });
   }
 
   // 5. Forced triads
@@ -194,18 +260,18 @@ export function detectSlop(text: string): SlopSignal[] {
         locations.push(match.index);
       }
     });
-    signals.push({ type: 'inflated-verb', message: `Inflated verbs: ${inflatedHits.join(', ')}`, count: inflatedHits.length, locations });
+    const replacements = inflatedHits.map(v => INFLATED_VERB_REPLACEMENTS[v] || '').filter(Boolean);
+    signals.push({ type: 'inflated-verb', message: `Inflated verbs: ${inflatedHits.join(', ')}`, count: inflatedHits.length, locations, matchedPhrases: inflatedHits, strongerAlternatives: replacements });
   }
 
   // 7. Sentence structure metrics
-  // Protect email addresses, URLs, percentages, and abbreviations from being split
   const protectedText = text
-    .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, (m) => m.replace(/\./g, '\u0001')) // emails
-    .replace(/(https?:\/\/[^\s]+)/g, (m) => m.replace(/\./g, '\u0001')) // URLs with protocol
-    .replace(/\b([a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[^\s]*)?)\b/g, (m) => m.replace(/\./g, '\u0001')) // bare domains like linkedin.com
-    .replace(/\b(\d+\.\d+)%/g, (m) => m.replace(/\./g, '\u0001')) // percentages like 99.9%
-    .replace(/\b([A-Za-z]\.){2,}/g, (m) => m.replace(/\./g, '\u0001')) // abbreviations like U.S.A.
-    .replace(/\b(\d+\.\d+)\b/g, (m) => m.replace(/\./g, '\u0001')); // version numbers like 3.14
+    .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, (m) => m.replace(/\./g, '\u0001'))
+    .replace(/(https?:\/\/[^\s]+)/g, (m) => m.replace(/\./g, '\u0001'))
+    .replace(/\b([a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[^\s]*)?)\b/g, (m) => m.replace(/\./g, '\u0001'))
+    .replace(/\b(\d+\.\d+)%/g, (m) => m.replace(/\./g, '\u0001'))
+    .replace(/\b([A-Za-z]\.){2,}/g, (m) => m.replace(/\./g, '\u0001'))
+    .replace(/\b(\d+\.\d+)\b/g, (m) => m.replace(/\./g, '\u0001'));
 
   const sentences = protectedText.split(/[.!?]+/).filter((s) => s.trim().length > 0);
   if (sentences.length > 0) {
@@ -229,6 +295,72 @@ export function detectSlop(text: string): SlopSignal[] {
         locations: [],
       });
     }
+  }
+
+  // 8. Passive duty phrases (Resume Worded style)
+  const passiveDutyHits = PASSIVE_DUTY_PHRASES.filter((p) => new RegExp(`\\b${p.replace(/\s+/g, '\\s+')}\\b`, 'gi').test(text));
+  if (passiveDutyHits.length > 0) {
+    const locations: number[] = [];
+    passiveDutyHits.forEach((phrase) => {
+      const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        locations.push(match.index);
+      }
+    });
+    const replacements = passiveDutyHits.map(p => PASSIVE_DUTY_REPLACEMENTS[p] || '').filter(Boolean);
+    signals.push({ type: 'passive-duty', message: `Passive duty phrases: ${passiveDutyHits.join(', ')}`, count: passiveDutyHits.length, locations, matchedPhrases: passiveDutyHits, strongerAlternatives: replacements });
+  }
+
+  // 9. AI clichés / Inflated adjectives
+  const aiClicheHits = AI_CLICHES.filter((c) => new RegExp(`\\b${c.replace(/\s+/g, '\\s+')}\\b`, 'gi').test(text));
+  if (aiClicheHits.length > 0) {
+    const locations: number[] = [];
+    aiClicheHits.forEach((phrase) => {
+      const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        locations.push(match.index);
+      }
+    });
+    const replacements = aiClicheHits.map(c => AI_CLICHE_REPLACEMENTS[c] || '').filter(Boolean);
+    signals.push({ type: 'ai-cliche', message: `AI clichés / inflated adjectives: ${aiClicheHits.join(', ')}`, count: aiClicheHits.length, locations, matchedPhrases: aiClicheHits, strongerAlternatives: replacements });
+  }
+
+  // 10. Bullets missing numbers/metrics (flag experience bullets that have zero digits/%/counts)
+  const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+  const bulletsWithoutMetrics = bulletLines.filter(line => !/\d/.test(line) && !/%/.test(line));
+  if (bulletsWithoutMetrics.length > 0 && bulletLines.length > 0) {
+    const locations: number[] = [];
+    bulletsWithoutMetrics.forEach((bullet) => {
+      const index = text.indexOf(bullet);
+      if (index >= 0) locations.push(index);
+    });
+    signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${bulletLines.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => b.trim().slice(0, 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'] });
+  }
+
+  // 11. Repeated opening action verbs (check first verb of each bullet)
+  const firstVerbs: string[] = [];
+  bulletLines.forEach((line) => {
+    const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
+    const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase();
+    if (firstWord && /^[a-z]+$/.test(firstWord)) {
+      firstVerbs.push(firstWord);
+    }
+  });
+  const verbCounts: Record<string, number> = {};
+  firstVerbs.forEach(v => { verbCounts[v] = (verbCounts[v] || 0) + 1; });
+  const repeatedVerbs = Object.entries(verbCounts).filter(([, count]) => count > 1).map(([verb]) => verb);
+  if (repeatedVerbs.length > 0) {
+    const locations: number[] = [];
+    repeatedVerbs.forEach((verb) => {
+      const regex = new RegExp(`(^|\\n)[•\\-*]?\\s*${verb}\\b`, 'gi');
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        locations.push(match.index);
+      }
+    });
+    signals.push({ type: 'repeated-verbs', message: `Repeated opening verbs: ${repeatedVerbs.join(', ')}`, count: repeatedVerbs.length, locations, matchedPhrases: repeatedVerbs, strongerAlternatives: ['Vary your action verbs: led, built, created, improved, reduced, increased, delivered, launched, optimized, designed'] });
   }
 
   return signals;
@@ -275,6 +407,18 @@ export function humanizeText(text: string): string {
   // 6. Deflate inflated verbs
   for (const [inflated, replacement] of Object.entries(INFLATED_VERB_REPLACEMENTS)) {
     const regex = new RegExp(`\\b${inflated}\\b`, 'gi');
+    result = result.replace(regex, replacement);
+  }
+  
+  // 6b. Replace passive duty phrases
+  for (const [passive, replacement] of Object.entries(PASSIVE_DUTY_REPLACEMENTS)) {
+    const regex = new RegExp(`\\b${passive.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    result = result.replace(regex, replacement);
+  }
+  
+  // 6c. Replace AI clichés
+  for (const [cliche, replacement] of Object.entries(AI_CLICHE_REPLACEMENTS)) {
+    const regex = new RegExp(`\\b${cliche.replace(/\s+/g, '\\s+')}\\b`, 'gi');
     result = result.replace(regex, replacement);
   }
   
