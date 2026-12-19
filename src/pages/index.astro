@@ -8,6 +8,7 @@ import { MagicPassModal } from '@/components/islands/MagicPassModal';
 import { RazorpayCheckout } from '@/components/islands/RazorpayCheckout';
 import { TurnstileWidget } from '@/components/islands/TurnstileWidget';
 import { AITailorUI } from '@/components/islands/AITailorUI';
+import { SmoothScroll } from '@/components/scripts/SmoothScroll';
 import '@/styles/global.css';
 ---
 
@@ -25,10 +26,10 @@ import '@/styles/global.css';
       
       <!-- Paid Mode Islands (client:load for hydration) -->
       <MagicPassModal client:load />
-      <RazorpayCheckout client:load />
       <TurnstileWidget client:load />
       <div id="paid-mode">
         <AITailorUI client:load />
+        <RazorpayCheckout client:load />
       </div>
     </main>
 
@@ -96,16 +97,6 @@ import '@/styles/global.css';
         </div>
       </div>
     </footer>
-
-    <!-- Smooth scroll for paid-mode links (replaces inline onClick) -->
-    <script is:inline>
-      document.querySelectorAll('a[href="#paid-mode"], a[href="#checkout"]').forEach(link => {
-        link.addEventListener('click', (e) => {
-          e.preventDefault();
-          const target = document.getElementById('paid-mode') || document.getElementById('checkout');
-          target?.scrollIntoView({ behavior: 'smooth' });
-        });
-      });
-    </script>
+  <SmoothScroll client:load />
   </body>
 </html>

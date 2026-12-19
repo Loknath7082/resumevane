@@ -15,7 +15,9 @@
     "db:migrate": "wrangler d1 migrations apply resumevane --local",
     "changelog": "node scripts/changelog.js",
     "copy-pdf-worker": "tsx scripts/copy-pdf-worker.ts",
-    "prebuild": "npm run copy-pdf-worker"
+    "inject-csp-hashes": "tsx scripts/inject-csp-hashes.ts",
+    "prebuild": "npm run copy-pdf-worker",
+    "postbuild": "npm run inject-csp-hashes"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^12.0.0",

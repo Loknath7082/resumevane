@@ -19,11 +19,36 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      name: 'mobile-chrome',
+      use: { ...devices['Pixel 5'] },
+    },
+    {
       name: 'production-gate',
       use: { 
         ...devices['Desktop Chrome'],
       },
       testMatch: 'tests/e2e/production-gate.spec.ts',
+    },
+    {
+      name: 'production-gate-mobile',
+      use: { 
+        ...devices['Pixel 5'],
+      },
+      testMatch: 'tests/e2e/production-gate.spec.ts',
+    },
+    {
+      name: 'paid-mode',
+      use: { 
+        ...devices['Desktop Chrome'],
+      },
+      testMatch: 'tests/e2e/paid-mode.spec.ts',
+    },
+    {
+      name: 'paid-mode-mobile',
+      use: { 
+        ...devices['Pixel 5'],
+      },
+      testMatch: 'tests/e2e/paid-mode.spec.ts',
     },
     {
       name: 'ui-polish',
