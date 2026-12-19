@@ -1,0 +1,68 @@
+---
+import { siteConfig } from '@/config/site';
+---
+
+<!-- Shared Site Footer -->
+<footer class="bg-gray-900 text-gray-300 mt-auto" role="contentinfo">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+      <!-- Brand Column -->
+      <div>
+        <div class="flex items-center gap-2 mb-3">
+          <svg class="w-6 h-6 text-brand-light" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="text-lg font-bold text-white">{siteConfig.name}</span>
+        </div>
+        <p class="text-sm text-gray-400 leading-relaxed">
+          Check if your resume passes ATS filters. Built for Indian tech professionals.
+        </p>
+      </div>
+
+      <!-- Legal & Compliance Links -->
+      <nav aria-label="Legal and compliance pages">
+        <h3 class="text-sm font-semibold text-white uppercase tracking-wider mb-3">Legal &amp; Compliance</h3>
+        <ul class="space-y-2" role="list">
+          <li><a href="/about" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.about}</a></li>
+          <li><a href="/contact" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.contact}</a></li>
+          <li><a href="/pricing" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.pricing}</a></li>
+          <li><a href="/privacy" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.privacy}</a></li>
+          <li><a href="/terms" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.terms}</a></li>
+          <li><a href="/refund" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.refund}</a></li>
+        </ul>
+      </nav>
+
+      <!-- Privacy & Support -->
+      <div>
+        <h3 class="text-sm font-semibold text-white uppercase tracking-wider mb-3">Privacy &amp; Support</h3>
+        <ul class="space-y-2" role="list">
+          <li>
+            <a href="mailto:{siteConfig.supportEmail}" class="text-sm hover:text-white transition-colors flex items-center gap-2 cursor-pointer">
+              <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              {siteConfig.supportEmail}
+            </a>
+          </li>
+          <li>
+            <p class="text-sm text-gray-500">
+              Your resume never leaves your browser. Zero server storage. Privacy first.
+            </p>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="mt-8 pt-6 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <p class="text-sm text-gray-500">
+        © {new Date().getFullYear()} {siteConfig.name}. All rights reserved.
+      </p>
+      <nav class="flex gap-4" aria-label="Footer navigation">
+        <a href="/privacy" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Privacy</a>
+        <a href="/terms" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Terms</a>
+        <a href="/refund" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Refund Policy</a>
+      </nav>
+    </div>
+  </div>
+</footer>

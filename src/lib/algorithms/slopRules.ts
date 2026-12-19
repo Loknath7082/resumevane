@@ -235,7 +235,7 @@ export function detectSlop(text: string): SlopSignal[] {
 }
 
 /**
- * Humanize text by removing AI-slop patterns (Zero-Jargon Humanizer)
+ * Humanize text by removing buzzword & cliché patterns (Zero-Jargon Humanizer)
  * Implements all 7-signal transformations
  * Reuses Phase 1 constants (BUZZWORDS, REVEAL_BRIDGES, STAGED_OPENERS, FORCED_TRIADS, INFLATED_VERBS)
  * 

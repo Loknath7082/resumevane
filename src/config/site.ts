@@ -10,7 +10,7 @@ export const siteConfig = {
     'ATS X-Ray: see exactly what recruiters see',
     'Keyword match against job descriptions',
     'Indian market fit questionnaire (5 questions)',
-    'AI-slop detection (buzzwords, clichés, inflated language)',
+    'Buzzword & cliché detection',
     'Profile consistency check (LinkedIn, GitHub, Portfolio)',
     'Generate a structured AI prompt for tailoring',
     'Download as PDF or DOCX (ATS-safe single column)',

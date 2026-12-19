@@ -2,6 +2,8 @@
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
+import SiteHeader from '@/components/SiteHeader.astro';
+import SiteFooter from '@/components/SiteFooter.astro';
 import '@/styles/global.css';
 ---
 
@@ -11,19 +13,10 @@ import '@/styles/global.css';
     <MetaTags path="/contact" title={siteConfig.compliance.contact} description={siteConfig.compliance.contact} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased">
-    <LiveRegion politeness="polite">
-      <p id="page-announcement">Contact page loaded</p>
-    </LiveRegion>
+  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+    <SiteHeader />
 
-    <header class="border-b border-gray-200 bg-white">
-      <div class="max-w-4xl mx-auto px-4 py-6">
-        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
-        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
-      </div>
-    </header>
-
-    <main class="max-w-4xl mx-auto px-4 py-12">
+    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="contact-heading" class="mb-12">
         <h2 id="contact-heading" class="text-2xl font-semibold text-gray-900 mb-4">Contact &amp; Support</h2>
         <div class="prose prose-gray max-w-none">
@@ -35,7 +28,7 @@ import '@/styles/global.css';
         <div class="mt-8 p-6 bg-white border border-gray-200 rounded-lg">
           <h3 class="text-lg font-medium text-gray-900 mb-4">Email Us</h3>
           <p class="text-gray-700 mb-4">
-            <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline font-medium">
+            <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline font-medium cursor-pointer">
               {siteConfig.supportEmail}
             </a>
           </p>
@@ -53,7 +46,7 @@ import '@/styles/global.css';
             </div>
             <div>
               <dt class="font-medium">Do you use cookies or tracking?</dt>
-              <dd class="mt-1 text-sm">No cookies, no analytics, no third-party trackers. See our <a href="/privacy" className="text-brand hover:underline">Privacy Policy</a>.</dd>
+              <dd class="mt-1 text-sm">No cookies, no analytics, no third-party trackers. See our <a href="/privacy" className="text-brand hover:underline cursor-pointer">Privacy Policy</a>.</dd>
             </div>
             <div>
               <dt class="font-medium">How does Magic Pass work?</dt>
@@ -61,22 +54,13 @@ import '@/styles/global.css';
             </div>
             <div>
               <dt class="font-medium">Can I use this for free?</dt>
-              <dd class="mt-1 text-sm">Yes. All core features — PDF extraction, ATS X-Ray, keyword matching, slop detection, consistency check, smart prompts, and ATS-safe export — are free forever.</dd>
+              <dd class="mt-1 text-sm">Yes. All core features — PDF extraction, ATS X-Ray, keyword matching, buzzword & cliché detection, consistency check, smart prompts, and ATS-safe export — are free forever.</dd>
             </div>
           </dl>
         </div>
       </section>
     </main>
 
-    <footer class="border-t border-gray-200 bg-white mt-12">
-      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
-        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
-        <nav class="mt-2 flex justify-center gap-6">
-          <a href="/privacy" className="hover:underline">Privacy</a>
-          <a href="/terms" className="hover:underline">Terms</a>
-          <a href="/about" className="hover:underline">About</a>
-        </nav>
-      </div>
-    </footer>
+    <SiteFooter />
   </body>
 </html>

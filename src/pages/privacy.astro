@@ -2,6 +2,8 @@
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
+import SiteHeader from '@/components/SiteHeader.astro';
+import SiteFooter from '@/components/SiteFooter.astro';
 import '@/styles/global.css';
 ---
 
@@ -11,19 +13,10 @@ import '@/styles/global.css';
     <MetaTags path="/privacy" title={siteConfig.compliance.privacy} description={siteConfig.compliance.privacy} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased">
-    <LiveRegion politeness="polite">
-      <p id="page-announcement">Privacy Policy page loaded</p>
-    </LiveRegion>
+  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+    <SiteHeader />
 
-    <header class="border-b border-gray-200 bg-white">
-      <div class="max-w-4xl mx-auto px-4 py-6">
-        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
-        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
-      </div>
-    </header>
-
-    <main class="max-w-4xl mx-auto px-4 py-12">
+    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="privacy-heading" class="mb-12">
         <h2 id="privacy-heading" class="text-2xl font-semibold text-gray-900 mb-4">Privacy Policy</h2>
         <p class="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
@@ -76,22 +69,13 @@ import '@/styles/global.css';
           <section aria-labelledby="contact-privacy-heading">
             <h3 id="contact-privacy-heading" class="text-xl font-semibold text-gray-900">Contact</h3>
             <p class="text-gray-700 leading-relaxed mt-4">
-              Questions about this policy? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline">{siteConfig.supportEmail}</a>
+              Questions about this policy? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline cursor-pointer">{siteConfig.supportEmail}</a>
             </p>
           </section>
         </div>
       </section>
     </main>
 
-    <footer class="border-t border-gray-200 bg-white mt-12">
-      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
-        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
-        <nav class="mt-2 flex justify-center gap-6">
-          <a href="/terms" className="hover:underline">Terms</a>
-          <a href="/refund" className="hover:underline">Refund Policy</a>
-          <a href="/contact" className="hover:underline">Contact</a>
-        </nav>
-      </div>
-    </footer>
+    <SiteFooter />
   </body>
 </html>

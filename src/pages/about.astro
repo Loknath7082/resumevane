@@ -2,6 +2,8 @@
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
+import SiteHeader from '@/components/SiteHeader.astro';
+import SiteFooter from '@/components/SiteFooter.astro';
 import '@/styles/global.css';
 ---
 
@@ -14,24 +16,15 @@ import '@/styles/global.css';
       <p id="page-announcement">About page loaded</p>
     </LiveRegion>
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased">
-    <LiveRegion politeness="polite">
-      <p id="page-announcement">About page loaded</p>
-    </LiveRegion>
+  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+    <SiteHeader />
 
-    <header class="border-b border-gray-200 bg-white">
-      <div class="max-w-4xl mx-auto px-4 py-6">
-        <h1 class="text-3xl font-bold text-gray-900">{siteConfig.name}</h1>
-        <p class="mt-2 text-gray-600">{siteConfig.tagline}</p>
-      </div>
-    </header>
-
-    <main class="max-w-4xl mx-auto px-4 py-12">
+    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="mission-heading" class="mb-12">
         <h2 id="mission-heading" class="text-2xl font-semibold text-gray-900 mb-4">Our Mission</h2>
         <div class="prose prose-gray max-w-none">
           <p class="text-gray-700 leading-relaxed">
-            {siteConfig.name} helps Indian tech professionals create ATS-optimized resumes that pass automated screening systems and reach human recruiters. Our tools analyze your resume against job descriptions, detect formatting issues that confuse ATS parsers, and identify AI-generated language patterns that recruiters flag.
+            {siteConfig.name} helps Indian tech professionals create ATS-optimized resumes that pass automated screening systems and reach human recruiters. Our tools analyze your resume against job descriptions, detect formatting issues that confuse ATS parsers, and identify buzzwords and clichés that recruiters flag.
           </p>
           <p class="text-gray-700 leading-relaxed mt-4">
             We believe the hiring process should be fair and transparent. Every feature we build is designed to give you confidence that your resume represents your true experience — no fluff, no hallucinations, just clear evidence of your skills and impact.
@@ -60,7 +53,7 @@ import '@/styles/global.css';
             <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">3</span>
             <div>
               <h3 class="font-medium text-gray-900">Evidence Over Claims</h3>
-              <p class="text-gray-600 text-sm mt-1">We detect AI slop, verify consistency across profiles, and help you prove what you've actually done.</p>
+              <p class="text-gray-600 text-sm mt-1">We detect buzzwords and clichés, verify consistency across profiles, and help you prove what you've actually done.</p>
             </div>
           </li>
           <li class="flex gap-3">
@@ -77,22 +70,13 @@ import '@/styles/global.css';
         <h2 id="contact-heading" class="text-2xl font-semibold text-gray-900 mb-4">Get in Touch</h2>
         <p class="text-gray-700">
           Questions, feedback, or partnership inquiries? Email us at{' '}
-          <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline">
+          <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline cursor-pointer">
             {siteConfig.supportEmail}
           </a>
         </p>
       </section>
     </main>
 
-    <footer class="border-t border-gray-200 bg-white mt-12">
-      <div class="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-gray-500">
-        <p>&copy; {new Date().getFullYear()} {siteConfig.name}. All rights reserved.</p>
-        <nav class="mt-2 flex justify-center gap-6">
-          <a href="/privacy" className="hover:underline">Privacy</a>
-          <a href="/terms" className="hover:underline">Terms</a>
-          <a href="/contact" className="hover:underline">Contact</a>
-        </nav>
-      </div>
-    </footer>
+    <SiteFooter />
   </body>
 </html>

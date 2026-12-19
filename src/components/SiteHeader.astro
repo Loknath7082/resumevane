@@ -1,0 +1,29 @@
+---
+import { siteConfig } from '@/config/site';
+---
+
+<!-- Shared Site Header -->
+<header class="sticky-header" role="banner">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
+    <div class="flex items-center justify-between h-full">
+      <!-- Logo / Home Link -->
+      <a href="/" class="flex items-center gap-3 cursor-pointer" aria-label="ResumeVane - Home">
+        <svg class="w-8 h-8 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        <span class="text-xl font-bold text-gray-900">{siteConfig.name}</span>
+      </a>
+
+      <!-- Navigation + CTA (Grouped on Right) -->
+      <div class="flex items-center gap-4">
+        <nav class="hidden md:flex items-center gap-6" aria-label="Main navigation">
+          <a href="/pricing" class="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer">Pricing</a>
+          <a href="/about" class="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer">About</a>
+        </nav>
+        <a href="/#paid-mode" class="btn-primary cursor-pointer">
+          <span>7 AI Resumes for ₹49</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>

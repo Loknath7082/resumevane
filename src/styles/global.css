@@ -218,4 +218,77 @@
   .sticky-header {
     @apply sticky top-0 z-40 h-16 bg-white/95 backdrop-blur-md border-b border-gray-200;
   }
+
+  /* Pill buttons (rounded-full) */
+  .btn-primary {
+    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-full overflow-hidden;
+    background-color: var(--color-brand);
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  }
+  .btn-primary::before {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+  .btn-primary:hover::before {
+    transform: translateX(0);
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  .btn-primary span {
+    @apply relative z-10;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium text-gray-700 rounded-full border border-gray-300 bg-white;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+  }
+  .btn-secondary:hover {
+    @apply bg-gray-50 border-gray-400;
+  }
+  .btn-secondary:active {
+    transform: scale(0.98);
+  }
+  .btn-secondary:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-600 rounded-full bg-transparent;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  .btn-ghost:hover {
+    @apply bg-gray-100 text-gray-900;
+  }
+  .btn-ghost:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Card base with subtle 3D elevation */
+  .card {
+    @apply bg-white border border-gray-200 rounded-xl shadow-sm;
+  }
+  .card-hover {
+    @apply transition-shadow duration-200 hover:shadow-md;
+  }
+
+  /* Add cursor-pointer to all interactive elements */
+  button:not(:disabled),
+  a[href],
+  [role="button"]:not(:disabled),
+  input[type="button"],
+  input[type="submit"],
+  label[for],
+  .cursor-pointer {
+    cursor: pointer;
+  }
 }

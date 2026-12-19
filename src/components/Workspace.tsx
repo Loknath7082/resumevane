@@ -127,7 +127,7 @@ export function Workspace() {
   const handleGeneratePrompt = useCallback(() => {
     if (!resumeText.trim() || !jdText.trim()) return;
 
-    const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${jdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nSlop Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
+    const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${jdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
     setGeneratedPrompt(prompt);
     setPromptCopied(false);
   }, [resumeText, jdText, matchedKeywords, missingKeywords, slopSignals, experienceLevel]);
@@ -454,146 +454,123 @@ export function Workspace() {
       <ErrorBoundary>
         <div className="min-h-screen bg-gray-50">
           {/* Hero Section */}
-          <header className="sticky-header">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-              <div className="flex items-center justify-between h-full">
-                <div className="flex items-center gap-3">
-                  <svg className="w-8 h-8 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24" aria-labelledby="hero-heading">
+            <div className="max-w-3xl mx-auto text-center">
+              <h1 id="hero-heading" className="text-4xl sm:text-5xl font-bold text-gray-900 tracking-tight leading-tight">
+                Check your resume for ATS — and see what to fix
+              </h1>
+              <p className="mt-4 text-body-lg text-gray-600 max-w-2xl mx-auto">
+                Upload your resume to find missing keywords and formatting issues in seconds — free, private, and no sign-up. Want AI to rewrite it for a job? Get 7 tailored resumes for ₹49.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <span className="hero-badge">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <span className="text-xl font-bold text-gray-900">ResumeVane</span>
-                </div>
-                <nav className="hidden md:flex items-center gap-6">
-                  <a href="/pricing" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">Pricing</a>
-                  <a href="/about" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">About</a>
-                </nav>
-                <a href="#paid-mode" className="btn-primary">
-                  <span>Get AI Pack (₹49)</span>
-                </a>
+                  100% private (stays on your device)
+                </span>
+                <span className="hero-badge">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  No sign-up needed
+                </span>
+                <span className="hero-badge">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                  Free ATS check (PDF &amp; DOCX)
+                </span>
               </div>
             </div>
-          </header>
+          </section>
 
-          <main id="main-content">
-            {/* Hero */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24" aria-labelledby="hero-heading">
-              <div className="max-w-3xl mx-auto text-center">
-                <h1 id="hero-heading" className="text-4xl sm:text-5xl font-bold text-gray-900 tracking-tight leading-tight">
-                  Check if your resume passes ATS filters
-                </h1>
-                <p className="mt-4 text-body-lg text-gray-600 max-w-2xl mx-auto">
-                  Upload your resume for a free ATS check right in your browser — no sign-up required. Need AI to tailor it for a job? Unlock 7 AI credits for ₹49.
-                </p>
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                  <span className="hero-badge">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    Runs in your browser
-                  </span>
-                  <span className="hero-badge">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                    </svg>
-                    No sign-up needed
-                  </span>
-                  <span className="hero-badge">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                    </svg>
-                    PDF &amp; DOCX supported
-                  </span>
-                </div>
+          {/* Input Workspace */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16" aria-labelledby="workspace-heading">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Upload Resume */}
+              <div className="section card-hover">
+                <h2 id="workspace-heading" className="text-lg font-semibold text-gray-900 mb-4">Step 1: Upload Resume</h2>
+                <PDFExtractor onTextExtracted={handleTextExtracted} />
               </div>
-            </section>
 
-            {/* Input Workspace */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16" aria-labelledby="workspace-heading">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Upload Resume */}
-                <div className="section">
-                  <h2 id="workspace-heading" className="text-lg font-semibold text-gray-900 mb-4">Upload Resume</h2>
-                  <PDFExtractor onTextExtracted={handleTextExtracted} />
-                </div>
+              {/* Job Description + Actions */}
+              <div className="section card-hover">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4">Step 2: Paste Job Description &amp; Check</h2>
 
-                {/* Job Description + Actions */}
-                <div className="section">
-                  <h2 className="text-lg font-semibold text-gray-900 mb-4">Job Description &amp; Check</h2>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="jd-input" className="label">Paste Job Description</label>
-                      <textarea
-                        id="jd-input"
-                        value={jdText}
-                        onChange={(e) => setJdText(e.target.value)}
-                        rows={6}
-                        className="textarea"
-                        placeholder="Paste the job description here to analyze keyword matches, readability, and more..."
-                        aria-describedby="jd-hint"
-                      />
-                      <p id="jd-hint" className="text-xs text-gray-500 mt-1">
-                        Keywords will be extracted and matched against your resume automatically.
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
-                      <h4 className="font-medium text-gray-900">Experience Level</h4>
-                      <div className="space-y-2" role="radiogroup" aria-label="Select experience level">
-                        {(['fresher', 'junior', 'senior'] as const).map(level => (
-                          <label key={level} className="flex items-center space-x-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
-                            <input
-                              type="radio"
-                              name="experienceLevel"
-                              value={level}
-                              checked={experienceLevel === level}
-                              onChange={() => setExperienceLevel(level)}
-                              className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
-                            />
-                            <div>
-                              <span className="font-medium text-gray-900">
-                                {level === 'fresher' ? 'Fresher (0 years)' : level === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
-                              </span>
-                              <p className="text-xs text-gray-500 mt-0.5">
-                                {level === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
-                                  level === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
-                                  'Focus on leadership, architecture, business impact, and mentorship'}
-                              </p>
-                            </div>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        if (resumeText.trim() && jdText.trim()) {
-                          // Scroll to results tabs
-                          document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
-                        }
-                      }}
-                      disabled={!resumeText.trim() || !jdText.trim()}
-                      className="btn-primary w-full"
-                    >
-                      <span>Check My Resume Free</span>
-                    </button>
-
-                    {!resumeText.trim() && (
-                      <p className="text-xs text-gray-500 text-center">Upload your resume first to enable the check.</p>
-                    )}
-                    {resumeText.trim() && !jdText.trim() && (
-                      <p className="text-xs text-gray-500 text-center">Paste a job description to run the full analysis.</p>
-                    )}
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="jd-input" className="label">Paste Job Description</label>
+                    <textarea
+                      id="jd-input"
+                      value={jdText}
+                      onChange={(e) => setJdText(e.target.value)}
+                      rows={6}
+                      className="textarea"
+                      placeholder="Paste the job description here to analyze keyword matches, readability, and more..."
+                      aria-describedby="jd-hint"
+                    />
+                    <p id="jd-hint" className="text-xs text-gray-500 mt-1">
+                      Keywords will be extracted and matched against your resume automatically.
+                    </p>
                   </div>
+
+                  <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
+                    <h4 className="font-medium text-gray-900">Experience Level</h4>
+                    <div className="space-y-2" role="radiogroup" aria-label="Select experience level">
+                      {(['fresher', 'junior', 'senior'] as const).map(level => (
+                        <label key={level} className="flex items-center space-x-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
+                          <input
+                            type="radio"
+                            name="experienceLevel"
+                            value={level}
+                            checked={experienceLevel === level}
+                            onChange={() => setExperienceLevel(level)}
+                            className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
+                          />
+                          <div>
+                            <span className="font-medium text-gray-900">
+                              {level === 'fresher' ? 'Fresher (0 years)' : level === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
+                            </span>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              {level === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
+                                level === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
+                                'Focus on leadership, architecture, business impact, and mentorship'}
+                            </p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      if (resumeText.trim() && jdText.trim()) {
+                        // Scroll to results tabs
+                        document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
+                      }
+                    }}
+                    disabled={!resumeText.trim() || !jdText.trim()}
+                    className="btn-primary w-full"
+                  >
+                    <span>Check My Resume Free</span>
+                  </button>
+
+                  {!resumeText.trim() && (
+                    <p className="text-xs text-gray-500 text-center">Upload your resume first to enable the check.</p>
+                  )}
+                  {resumeText.trim() && !jdText.trim() && (
+                    <p className="text-xs text-gray-500 text-center">Paste a job description to run the full analysis.</p>
+                  )}
                 </div>
               </div>
-            </section>
+            </div>
+          </section>
 
-            {/* Knockout Quiz Sidebar on Mobile */}
-            <section className="lg:hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-              <KnockoutQuiz />
-            </section>
-          </main>
+          {/* Knockout Quiz Sidebar on Mobile */}
+          <section className="lg:hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+            <KnockoutQuiz />
+          </section>
         </div>
       </ErrorBoundary>
     );
@@ -603,27 +580,6 @@ export function Workspace() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-gray-50">
-        {/* Sticky Header */}
-        <header className="sticky-header">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-            <div className="flex items-center justify-between h-full">
-              <div className="flex items-center gap-3">
-                <svg className="w-8 h-8 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <span className="text-xl font-bold text-gray-900">ResumeVane</span>
-              </div>
-              <nav className="hidden md:flex items-center gap-6">
-                <a href="/pricing" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">Pricing</a>
-                <a href="/about" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">About</a>
-              </nav>
-              <a href="#paid-mode" className="btn-primary">
-                <span>Get AI Pack (₹49)</span>
-              </a>
-            </div>
-          </div>
-        </header>
-
         <main id="main-content">
           {/* Results Tabs */}
           <section id="results-tabs" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" aria-labelledby="results-heading">
@@ -741,7 +697,7 @@ export function Workspace() {
                       </div>
                     ) : jobFitItems.length > 0 ? (
                       jobFitItems.map((item, index) => (
-                        <div key={index} className="p-4 border rounded-lg bg-white">
+                        <div key={index} className="p-4 border rounded-lg bg-white card-hover">
                           <div className="flex items-start gap-3">
                             <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
                               item.status === 'good' ? 'bg-green-100 text-green-600' :
@@ -846,71 +802,6 @@ export function Workspace() {
             </div>
           </aside>
         </main>
-
-        {/* Footer */}
-        <footer className="bg-gray-900 text-gray-300 mt-auto" role="contentinfo">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Brand Column */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <svg className="w-6 h-6 text-brand-light" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  <span className="text-lg font-bold text-white">ResumeVane</span>
-                </div>
-                <p className="text-sm text-gray-400 leading-relaxed">
-                  Check if your resume passes ATS filters. Built for Indian tech professionals.
-                </p>
-              </div>
-
-              {/* Legal & Compliance Links */}
-              <nav aria-label="Legal and compliance pages">
-                <h3 className="text-sm font-semibold text-white uppercase tracking-wider mb-3">Legal &amp; Compliance</h3>
-                <ul className="space-y-2" role="list">
-                  <li><a href="/about" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.about}</a></li>
-                  <li><a href="/contact" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.contact}</a></li>
-                  <li><a href="/pricing" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.pricing}</a></li>
-                  <li><a href="/privacy" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.privacy}</a></li>
-                  <li><a href="/terms" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.terms}</a></li>
-                  <li><a href="/refund" className="text-sm hover:text-white transition-colors">{siteConfig.compliance.refund}</a></li>
-                </ul>
-              </nav>
-
-              {/* Privacy & Support */}
-              <div>
-                <h3 className="text-sm font-semibold text-white uppercase tracking-wider mb-3">Privacy &amp; Support</h3>
-                <ul className="space-y-2" role="list">
-                  <li>
-                    <a href="mailto:{siteConfig.supportEmail}" className="text-sm hover:text-white transition-colors flex items-center gap-2">
-                      <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                      </svg>
-                      {siteConfig.supportEmail}
-                    </a>
-                  </li>
-                  <li>
-                    <p className="text-sm text-gray-500">
-                      Your resume never leaves your browser. Zero server storage. Privacy first.
-                    </p>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Bottom Bar */}
-            <div className="mt-8 pt-6 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-sm text-gray-500">
-                © {new Date().getFullYear()} {siteConfig.name}. All rights reserved.
-              </p>
-              <nav className="flex gap-4" aria-label="Footer navigation">
-                <a href="/privacy" className="text-sm text-gray-500 hover:text-white transition-colors">Privacy</a>
-                <a href="/terms" className="text-sm text-gray-500 hover:text-white transition-colors">Terms</a>
-                <a href="/refund" className="text-sm text-gray-500 hover:text-white transition-colors">Refund Policy</a>
-              </nav>
-            </div>
-          </div>
-        </footer>
 
         {/* Smooth scroll for paid-mode links */}
         <script
