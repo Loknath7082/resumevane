@@ -35,12 +35,16 @@ vi.stubGlobal('TextEncoder', class TextEncoder {
 });
 
 // Mock D1 database
+const mockRun = vi.fn().mockResolvedValue({ success: true });
+const mockFirst = vi.fn().mockResolvedValue(null);
+const mockAll = vi.fn().mockResolvedValue({ results: [] });
+
 const mockDB = {
   prepare: vi.fn(() => ({
     bind: vi.fn().mockReturnThis(),
-    run: vi.fn().mockResolvedValue({ success: true }),
-    first: vi.fn().mockResolvedValue(null),
-    all: vi.fn().mockResolvedValue({ results: [] }),
+    run: mockRun,
+    first: mockFirst,
+    all: mockAll,
   })),
   exec: vi.fn().mockResolvedValue(undefined),
 };
@@ -54,10 +58,14 @@ describe('Razorpay Webhook', () => {
     mockImportKey.mockResolvedValue({});
     mockSign.mockResolvedValue(new ArrayBuffer(32));
     mockTimingSafeEqual.mockReturnValue(true);
+    mockRun.mockResolvedValue({ success: true });
+    mockFirst.mockResolvedValue(null);
+    mockAll.mockResolvedValue({ results: [] });
     mockDB.prepare.mockReturnValue({
       bind: vi.fn().mockReturnThis(),
-      first: vi.fn().mockResolvedValue(null),
-      run: vi.fn().mockResolvedValue({ success: true }),
+      run: mockRun,
+      first: mockFirst,
+      all: mockAll,
     });
   });
 
@@ -69,10 +77,10 @@ describe('Razorpay Webhook', () => {
     it('returns true for valid signature', async () => {
       const payload = '{"test": "data"}';
       const signature = 'valid_signature';
-      
+
       const env = { RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const result = await verifyWebhook(payload, signature, env);
-      
+
       expect(result).toBe(true);
       expect(mockImportKey).toHaveBeenCalledWith(
         'raw',
@@ -86,46 +94,46 @@ describe('Razorpay Webhook', () => {
     it('returns false for tampered body', async () => {
       const payload = '{"test": "tampered"}';
       const signature = 'invalid_signature';
-      
-      // Mock timingSafeEqual to return false for different signatures
+
       mockTimingSafeEqual.mockReturnValue(false);
-      
+
       const env = { RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const result = await verifyWebhook(payload, signature, env);
-      
+
       expect(result).toBe(false);
     });
 
     it('returns false when webhook secret is not configured', async () => {
       const payload = '{"test": "data"}';
       const signature = 'valid_signature';
-      
+
       const env = { RAZORPAY_WEBHOOK_SECRET: '' };
       const result = await verifyWebhook(payload, signature, env);
-      
+
       expect(result).toBe(false);
     });
   });
 
   describe('handleWebhook', () => {
     it('handles duplicate razorpay_payment_id idempotently', async () => {
-      // First call - payment doesn't exist
+      // 1. isPaymentProcessed -> first() returns null (not processed)
+      // 2. recordPayment -> run() succeeds
+      // 3. claim order -> first() returns { order_id: 'order_test123' }
+      // 4. insert pass -> run() succeeds
       mockDB.prepare.mockReturnValueOnce({
         bind: vi.fn().mockReturnThis(),
         first: vi.fn().mockResolvedValue(null),
       });
-      
-      // Second call - insert pass
       mockDB.prepare.mockReturnValueOnce({
         bind: vi.fn().mockReturnThis(),
-        run: vi.fn().mockResolvedValue({ success: true }),
+        run: mockRun,
       });
-      
-      // Third call - insert payment record
       mockDB.prepare.mockReturnValueOnce({
         bind: vi.fn().mockReturnThis(),
-        run: vi.fn().mockResolvedValue({ success: true }),
+        run: mockRun,
+        first: vi.fn().mockResolvedValue({ order_id: 'order_test123' }),
       });
+      // Subsequent prepare calls use the default mockReturnValue (run succeeds)
 
       const webhookPayload = {
         payload: {
@@ -152,11 +160,204 @@ describe('Razorpay Webhook', () => {
 
       const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const response = await handleWebhook(request, { runtime: { env } });
-      
+
       expect(response.status).toBe(200);
       const data = await response.json();
       expect(data).toEqual({ ok: true, status: 'processed' });
       expect(data).not.toHaveProperty('pass');
+    });
+
+    it('returns 400 for mismatched amount before recordPayment is called', async () => {
+      // isPaymentProcessed -> first() returns null
+      // Amount check fails (999 != 4900) -> return 400 BEFORE recordPayment
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        first: vi.fn().mockResolvedValue(null),
+      });
+
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_amt',
+              order_id: 'order_test_amt',
+              status: 'captured',
+              amount: 999,
+              currency: 'INR',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(400);
+      const data = await response.json();
+      expect(data.error).toContain('amount or currency');
+
+      // recordPayment's INSERT should NOT have been called
+      // (prepare for INSERT INTO payments would be a 3rd call, but we only made 1)
+      expect(mockDB.prepare).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 400 for mismatched currency before recordPayment is called', async () => {
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        first: vi.fn().mockResolvedValue(null),
+      });
+
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_cur',
+              order_id: 'order_test_cur',
+              status: 'captured',
+              amount: 4900,
+              currency: 'USD',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(400);
+      const data = await response.json();
+      expect(data.error).toContain('amount or currency');
+
+      // recordPayment's INSERT should NOT have been called
+      expect(mockDB.prepare).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 400 for unknown order_id', async () => {
+      // 1. isPaymentProcessed -> first() returns null
+      // 2. recordPayment -> run() succeeds
+      // 3. claim order -> first() returns null (no such order claimed)
+      // 4. existing order check -> first() returns null (order doesn't exist)
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        first: vi.fn().mockResolvedValue(null),
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+        first: vi.fn().mockResolvedValue(null),
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+        first: vi.fn().mockResolvedValue(null),
+      });
+
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_unknown',
+              order_id: 'order_unknown',
+              status: 'captured',
+              amount: 4900,
+              currency: 'INR',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(400);
+      const data = await response.json();
+      expect(data.error).toContain('Unknown order_id');
+    });
+
+    it('returns 409 for duplicate order replay (already paid)', async () => {
+      // 1. isPaymentProcessed -> first() returns null
+      // 2. recordPayment -> run() succeeds
+      // 3. claim order -> first() returns null (already paid, UPDATE affects 0 rows)
+      // 4. existing order check -> first() returns { status: 'paid' }
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        first: vi.fn().mockResolvedValue(null),
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+        first: vi.fn().mockResolvedValue(null),
+      });
+      mockDB.prepare.mockReturnValueOnce({
+        bind: vi.fn().mockReturnThis(),
+        run: mockRun,
+        first: vi.fn().mockResolvedValue({ status: 'paid' }),
+      });
+
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_replay',
+              order_id: 'order_test_replay',
+              status: 'captured',
+              amount: 4900,
+              currency: 'INR',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(409);
+      const data = await response.json();
+      expect(data.error).toContain('already processed');
     });
 
     it('returns 200 for failed payment without issuing pass', async () => {
@@ -185,7 +386,7 @@ describe('Razorpay Webhook', () => {
 
       const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const response = await handleWebhook(request, { runtime: { env } });
-      
+
       expect(response.status).toBe(200);
       const data = await response.json();
       expect(data.message).toContain('failed');
@@ -217,7 +418,7 @@ describe('Razorpay Webhook', () => {
 
       const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const response = await handleWebhook(request, { runtime: { env } });
-      
+
       expect(response.status).toBe(200);
     });
 
@@ -247,72 +448,8 @@ describe('Razorpay Webhook', () => {
 
       const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
       const response = await handleWebhook(request, { runtime: { env } });
-      
-      expect(response.status).toBe(400);
-    });
-
-    it('returns 400 for mismatched amount (not 4900)', async () => {
-      const webhookPayload = {
-        payload: {
-          payment: {
-            entity: {
-              id: 'pay_test_amt',
-              order_id: 'order_test_amt',
-              status: 'captured',
-              amount: 999,
-              currency: 'INR',
-            },
-          },
-        },
-      };
-
-      const request = new Request('https://example.com/api/payment/webhook', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-razorpay-signature': 'valid_signature',
-        },
-        body: JSON.stringify(webhookPayload),
-      });
-
-      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
-      const response = await handleWebhook(request, { runtime: { env } });
 
       expect(response.status).toBe(400);
-      const data = await response.json();
-      expect(data.error).toContain('amount or currency');
-    });
-
-    it('returns 400 for mismatched currency (not INR)', async () => {
-      const webhookPayload = {
-        payload: {
-          payment: {
-            entity: {
-              id: 'pay_test_cur',
-              order_id: 'order_test_cur',
-              status: 'captured',
-              amount: 4900,
-              currency: 'USD',
-            },
-          },
-        },
-      };
-
-      const request = new Request('https://example.com/api/payment/webhook', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-razorpay-signature': 'valid_signature',
-        },
-        body: JSON.stringify(webhookPayload),
-      });
-
-      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
-      const response = await handleWebhook(request, { runtime: { env } });
-
-      expect(response.status).toBe(400);
-      const data = await response.json();
-      expect(data.error).toContain('amount or currency');
     });
   });
 });

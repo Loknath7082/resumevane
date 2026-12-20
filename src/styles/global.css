@@ -258,7 +258,7 @@ html.dark {
   }
   .hover-fill:hover .hover-fill-arrow,
   .hover-fill:focus-visible .hover-fill-arrow {
-    max-width: 200px;
+    max-width: 20px;
     opacity: 1;
     transform: translateX(0);
     margin-left: 8px;
@@ -472,5 +472,14 @@ html.dark {
 @layer utilities {
   .sr-only {
     margin: 0;
+  }
+
+  /* Hide scrollbar on horizontally-scrolling containers (tab list) while
+     keeping scrollability — zero visual chrome, zero page-level overflow. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }

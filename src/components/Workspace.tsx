@@ -20,7 +20,12 @@ import { detectSlop } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
 import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
 import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
-import { normalizeResumeDates, getDateNormalizationPreview, type DateChange } from '../lib/analysis/dateNormalizer';
+import {
+  normalizeResumeDates,
+  getDateNormalizationPreview,
+  hasDateInconsistencies,
+  type DateChange,
+} from '../lib/analysis/dateNormalizer';
 import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftStorage';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { HoverFillButton } from '@/components/ui/HoverFillButton';
@@ -39,7 +44,7 @@ function SectionCheckItem({ label, detected, detail }: SectionCheckItemProps) {
       </svg>
       <div className="flex-1 min-w-0">
         <span className="font-medium text-[var(--rv-ink)]">{label}</span>
-        <p className="text-xs mt-0.5 text-[var(--rv-ink-muted)] truncate">{detail}</p>
+        <p className="text-xs mt-0.5 text-[var(--rv-ink-muted)] break-words">{detail}</p>
       </div>
     </div>
   );
@@ -419,12 +424,15 @@ export function Workspace() {
     }
   }, [jdText, jdInputForKeywords]);
 
-  // Feature 3: Detect date inconsistencies when resume changes
+  // Feature 3: Detect date inconsistencies when resume changes.
+  // Only warn when 2+ distinct conflicting date formats exist — never when a
+  // single format is used (Date Consistency 100/100) or when normalization
+  // merely restyles dates within one format.
   useEffect(() => {
     if (resumeText.trim()) {
       const changes = getDateNormalizationPreview(resumeText);
       setDateChanges(changes);
-      setShowDateNotice(changes.length > 0);
+      setShowDateNotice(hasDateInconsistencies(resumeText));
     } else {
       setDateChanges([]);
       setShowDateNotice(false);
@@ -1208,11 +1216,7 @@ export function Workspace() {
                     </p>
                   </div>
                   <button
-                    onClick={() => {
-                      if (jdInputForKeywords.trim()) {
-                        // The useEffect will pick up the change and process keywords
-                      }
-                    }}
+                    onClick={processKeywords}
                     disabled={!jdInputForKeywords.trim()}
                     className="btn-primary"
                   >
@@ -1679,7 +1683,7 @@ export function Workspace() {
                   {resumeValidation.isValidResume ? 'Resume loaded' : 'Document loaded — not a valid resume'}
                 </span>
                 <span className="text-sm text-[var(--rv-ink-muted)]">
-                  ({resumeText.split(' ').length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})
+                  ({resumeText.trim().split(/\s+/).filter(Boolean).length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})
                 </span>
                 {jdText.trim() && (
                   <>
@@ -1709,8 +1713,8 @@ export function Workspace() {
           <section id="results-tabs" ref={tabsRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8" aria-labelledby="results-heading">
             <h2 id="results-heading" className="sr-only">Analysis Results</h2>
 
-            {/* Tab Navigation */}
-            <nav className="tab-list mb-6 flex-wrap justify-center gap-1.5 sm:gap-1" role="tablist" aria-label="Analysis results">
+            {/* Tab Navigation — single row that scrolls on mobile instead of wrapping into a pyramid */}
+            <nav className="tab-list mb-6 flex flex-nowrap gap-1.5 sm:gap-1 overflow-x-auto no-scrollbar" role="tablist" aria-label="Analysis results">
               <button
                 role="tab"
                 aria-selected={activeTab === 'readability'}

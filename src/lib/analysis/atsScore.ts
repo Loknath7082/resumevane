@@ -30,13 +30,20 @@ export const ATS_WEIGHTS: Record<string, number> = {
   impact_language_quality: 0.05,
 };
 
-// Section patterns for detection
+// Section patterns for detection (must stay aligned with the 5-section count
+// used by the ATS Section Check card: Contact Info + Work Experience,
+// Education, Skills, Projects — summary is not a scored section).
 const SECTION_PATTERNS = {
   summary: ['summary', 'objective', 'profile', 'about'],
   experience: ['experience', 'work history', 'employment', 'work experience', 'career'],
   education: ['education', 'academic', 'degree', 'qualification'],
   skills: ['skills', 'technologies', 'competencies', 'technical', 'tech stack', 'technical skills'],
+  projects: ['projects', 'project', 'personal projects'],
 };
+
+// Content sections counted for section completeness (excludes summary and
+// contact, which is counted separately as +1, giving a 5/5 max = 100).
+const CONTENT_SECTIONS = ['workExperience', 'education', 'skills', 'personalProjects'] as const;
 
 // Contact essentials patterns
 const EMAIL_RE = /\S+@\S+\.\S+/;
@@ -45,6 +52,14 @@ const INDIAN_PHONE_RE = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
 const LINKEDIN_RE = /linkedin\.com\/in\/[\w-]+/i;
 const GITHUB_RE = /github\.com\/[\w-]+/i;
 const PORTFOLIO_RE = /(?:https?:\/\/)?(?:www\.)?[\w-]+\.\w{2,}/;
+
+// Indian location formats: "Chhatarpur M.P., India.", "Chhatarpur M.P. , India.",
+// "Current Location: Chhatarpur", dotted state abbreviations (M.P., U.P., A.P.,
+// H.P., T.N., M.H., K.A.), and ", India" / "India." (text is lowercased before
+// testing, so patterns are case-insensitive).
+const INDIAN_STATE_ABBR_RE = /\b(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)\b/i;
+const INDIA_RE = /\bIndia\.?\b/i;
+const CURRENT_LOCATION_RE = /current\s*location\s*[:=]\s*\S/i;
 
 // Title match scores
 const TITLE_IN_HEADLINE = 100;
@@ -70,6 +85,30 @@ const DATE_STYLE_PATTERNS = [
 ];
 
 const MIN_DATES_FOR_CONSISTENCY = 2;
+
+/**
+ * Unicode Private Use Area and common bullet glyphs emitted by MS Word
+ * (Wingdings) and other PDF producers, normalized to a standard bullet so
+ * MS Word-exported PDFs are not scored as "Bullet Points: 0".
+ * Covers \uF0B7 \uF0A7 \uF076 \uF0D8 \uF0FC plus ● ○ ▪ ▸ ► ‣ ⁃ ∙.
+ */
+const BULLET_GLYPHS = /[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\u25CF\u25CB\u25AA\u25B8\u25BA\u2023\u2043\u2219]/g;
+
+/**
+ * Normalize resume text extracted from MS-Word-exported PDFs (or pasted) so
+ * scoring is source-consistent:
+ * 1. Map Wingdings/PUA and Unicode bullet glyphs to a standard `•`.
+ * 2. Collapse excessive intra-line whitespace (multiple spaces/tabs → one)
+ *    while preserving `\n` line breaks.
+ */
+export function normalizeResumeText(text: string): string {
+  if (typeof text !== 'string' || text.length === 0) return '';
+  return text
+    .replace(BULLET_GLYPHS, '•')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' '))
+    .join('\n');
+}
 
 // Action verbs for impact scoring
 const STRONG_ACTION_VERBS = new Set([
@@ -182,7 +221,7 @@ function extractAllText(data: Record<string, any>): string {
   }
   
   walk(data);
-  return parts.join(' ');
+  return normalizeResumeText(parts.join(' '));
 }
 
 /**
@@ -382,29 +421,34 @@ function computeDateConsistency(resume: Record<string, any>): number | null {
 function computeSectionCompleteness(resume: Record<string, any>): number {
   const personalInfo = resume['personalInfo'] || {};
   const hasContact = Boolean(personalInfo.email || personalInfo.phone);
-  
-  const sectionsFound = [
-    Boolean(resume['summary']) && isSectionVisible(resume, 'summary'),
-    Boolean(resume['workExperience']?.length) && isSectionVisible(resume, 'workExperience'),
-    Boolean(resume['education']?.length) && isSectionVisible(resume, 'education'),
-    Boolean(resume['additional']?.technicalSkills?.length) && isSectionVisible(resume, 'additional'),
-  ].filter(Boolean).length;
-  
+
+  const sectionsFound = CONTENT_SECTIONS.filter((key) => {
+    const visible = isSectionVisible(resume, key);
+    const has =
+      key === 'skills'
+        ? Boolean(resume['additional']?.technicalSkills?.length)
+        : Boolean(resume[key]?.length);
+    return has && visible;
+  }).length;
+
+  // Denominator is 5: Contact Info + Work Experience + Education + Skills +
+  // Projects — aligned with the ATS Section Check card (never 3/5 vs 4/5).
   if (sectionsFound > 0) {
-    return Math.round(((sectionsFound + (hasContact ? 1 : 0)) / (Object.keys(SECTION_PATTERNS).length + 1)) * 1000) / 10;
+    return Math.round(((sectionsFound + (hasContact ? 1 : 0)) / 5) * 1000) / 10;
   }
-  
-  // Legacy/unstructured: scan text for section headings
+
+  // Legacy/unstructured: scan text for section headings (same 5-section rule)
   const content = getRenderedContent(resume);
   const text = extractAllText(content).toLowerCase();
-  const headingsFound = Object.values(SECTION_PATTERNS).filter(
-    patterns => patterns.some(p => text.includes(p))
+  const contentSectionKeys = ['experience', 'education', 'skills', 'projects'] as const;
+  const headingsFound = contentSectionKeys.filter(
+    (key) => SECTION_PATTERNS[key].some((p) => text.includes(p))
   ).length;
-  
+
   if (hasContact) {
-    return Math.round(((headingsFound + 1) / (Object.keys(SECTION_PATTERNS).length + 1)) * 1000) / 10;
+    return Math.round(((headingsFound + 1) / 5) * 1000) / 10;
   }
-  return Math.round((headingsFound / Object.keys(SECTION_PATTERNS).length) * 1000) / 10;
+  return Math.round((headingsFound / 4) * 1000) / 10;
 }
 
 /**
@@ -418,7 +462,15 @@ function computeContactEssentials(resume: Record<string, any>): number {
   const checks = [
     { name: 'email', check: () => EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(text) },
     { name: 'phone', check: () => PHONE_RE.test(personalInfo.phone || '') || INDIAN_PHONE_RE.test(text) },
-    { name: 'location', check: () => Boolean(personalInfo.location) || /[a-z]+,\s*[a-z]{2,}/i.test(text) },
+    {
+      name: 'location',
+      check: () =>
+        Boolean(personalInfo.location) ||
+        /[a-z]+,\s*[a-z]{2,}/i.test(text) ||
+        INDIAN_STATE_ABBR_RE.test(text) ||
+        INDIA_RE.test(text) ||
+        CURRENT_LOCATION_RE.test(text),
+    },
     { name: 'linkedin', check: () => Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(text) },
     { name: 'github', check: () => Boolean(personalInfo.github) || GITHUB_RE.test(text) },
     { name: 'portfolio', check: () => Boolean(personalInfo.website) || PORTFOLIO_RE.test(text) },
@@ -428,15 +480,22 @@ function computeContactEssentials(resume: Record<string, any>): number {
   return Math.round((passed / checks.length) * 1000) / 10;
 }
 
+interface ParseabilityStats {
+  wordCount: number;
+  bulletCount: number;
+  bulletsWithMetrics: number;
+  hasGarbledText: boolean;
+  avgBulletLength: number;
+}
+
 /**
- * Compute parseability & readability score (0-100)
- * Text extraction quality, bullet structure, length sanity, no garbled text
+ * Compute parseability & readability stats (single source of truth for both the
+ * score and the UI breakdown — previously the breakdown hardcoded zeros).
  */
-function computeParseabilityReadability(resume: Record<string, any>): number {
+function computeParseabilityStats(resume: Record<string, any>): ParseabilityStats {
   const text = extractAllText(resume);
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-  
-  // Bullet detection
+  // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
   const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
   const bulletCount = bulletLines.length;
   
@@ -451,6 +510,16 @@ function computeParseabilityReadability(resume: Record<string, any>): number {
   const avgBulletLength = bulletCount > 0
     ? bulletLines.reduce((sum, line) => sum + line.trim().split(/\s+/).length, 0) / bulletCount
     : 0;
+  
+  return { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText, avgBulletLength };
+}
+
+/**
+ * Compute parseability & readability score (0-100)
+ * Text extraction quality, bullet structure, length sanity, no garbled text
+ */
+function computeParseabilityReadability(resume: Record<string, any>): number {
+  const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume);
   
   // Scoring components
   let score = 0;
@@ -507,13 +576,26 @@ function computeParseabilityReadability(resume: Record<string, any>): number {
  * Compute impact & language quality score (0-100)
  * Quantified results, action verbs, low cliché density
  */
-function computeImpactLanguageQuality(resume: Record<string, any>): number {
+interface ImpactStats {
+  quantifiedBullets: number;
+  totalBullets: number;
+  strongActionVerbs: number;
+  clicheCount: number;
+  passivePhraseCount: number;
+  repeatedVerbCount: number;
+}
+
+/**
+ * Compute impact & language quality stats (single source of truth for both the
+ * score and the UI breakdown — previously the breakdown hardcoded zeros).
+ */
+function computeImpactStats(resume: Record<string, any>): ImpactStats {
   const text = extractAllText(resume);
   const textLower = text.toLowerCase();
   
-  // Bullet detection
+  // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
   const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
-  const bulletCount = bulletLines.length;
+  const totalBullets = bulletLines.length;
   
   // Quantified bullets (contain numbers, percentages, $, counts)
   const quantifiedBullets = bulletLines.filter(line => /\d/.test(line) || /%/.test(line) || /\$/.test(line)).length;
@@ -551,13 +633,23 @@ function computeImpactLanguageQuality(resume: Record<string, any>): number {
   firstVerbs.forEach(v => { verbCounts[v] = (verbCounts[v] || 0) + 1; });
   const repeatedVerbCount = Object.values(verbCounts).filter(c => c > 1).length;
   
+  return { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount };
+}
+
+/**
+ * Compute impact & language quality score (0-100)
+ * Quantified results, action verbs, low cliché density
+ */
+function computeImpactLanguageQuality(resume: Record<string, any>): number {
+  const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume);
+  
   // Scoring
   let score = 0;
   const details: string[] = [];
   
   // Quantified bullets (0-30 pts)
-  if (bulletCount > 0) {
-    const quantRatio = quantifiedBullets / bulletCount;
+  if (totalBullets > 0) {
+    const quantRatio = quantifiedBullets / totalBullets;
     if (quantRatio >= 0.7) {
       score += 30;
       details.push(`${Math.round(quantRatio * 100)}% bullets quantified`);
@@ -573,8 +665,8 @@ function computeImpactLanguageQuality(resume: Record<string, any>): number {
   }
   
   // Strong action verbs (0-25 pts)
-  if (bulletCount > 0) {
-    const verbRatio = strongActionVerbs / bulletCount;
+  if (totalBullets > 0) {
+    const verbRatio = strongActionVerbs / totalBullets;
     if (verbRatio >= 0.7) {
       score += 25;
       details.push(`${strongActionVerbs} strong action verbs`);
@@ -1022,7 +1114,12 @@ export function computeATSScore(
       score: subScores.contact_essentials || 0,
       hasEmail: EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(extractAllText(refinedResume).toLowerCase()),
       hasPhone: PHONE_RE.test(personalInfo.phone || '') || INDIAN_PHONE_RE.test(extractAllText(refinedResume).toLowerCase()),
-      hasLocation: Boolean(personalInfo.location) || /[a-z]+,\s*[a-z]{2,}/i.test(extractAllText(refinedResume).toLowerCase()),
+      hasLocation:
+        Boolean(personalInfo.location) ||
+        /[a-z]+,\s*[a-z]{2,}/i.test(extractAllText(refinedResume).toLowerCase()) ||
+        INDIAN_STATE_ABBR_RE.test(extractAllText(refinedResume).toLowerCase()) ||
+        INDIA_RE.test(extractAllText(refinedResume).toLowerCase()) ||
+        CURRENT_LOCATION_RE.test(extractAllText(refinedResume).toLowerCase()),
       hasLinkedIn: Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(extractAllText(refinedResume).toLowerCase()),
       hasGitHub: Boolean(personalInfo.github) || GITHUB_RE.test(extractAllText(refinedResume).toLowerCase()),
       hasPortfolio: Boolean(personalInfo.website) || PORTFOLIO_RE.test(extractAllText(refinedResume).toLowerCase()),
@@ -1038,25 +1135,31 @@ export function computeATSScore(
       detectedSections: [],
       details: [],
     },
-    parseability_readability: {
-      score: subScores.parseability_readability || 0,
-      wordCount: extractAllText(refinedResume).trim().split(/\s+/).filter(Boolean).length,
-      bulletCount: 0,
-      bulletsWithMetrics: 0,
-      hasGarbledText: false,
-      avgBulletLength: 0,
-      details: [],
-    },
-    impact_language_quality: {
-      score: subScores.impact_language_quality || 0,
-      quantifiedBullets: 0,
-      totalBullets: 0,
-      strongActionVerbs: 0,
-      clicheCount: 0,
-      passivePhraseCount: 0,
-      repeatedVerbCount: 0,
-      details: [],
-    },
+    parseability_readability: (() => {
+      const s = computeParseabilityStats(refinedResume);
+      return {
+        score: subScores.parseability_readability || 0,
+        wordCount: s.wordCount,
+        bulletCount: s.bulletCount,
+        bulletsWithMetrics: s.bulletsWithMetrics,
+        hasGarbledText: s.hasGarbledText,
+        avgBulletLength: s.avgBulletLength,
+        details: [],
+      };
+    })(),
+    impact_language_quality: (() => {
+      const s = computeImpactStats(refinedResume);
+      return {
+        score: subScores.impact_language_quality || 0,
+        quantifiedBullets: s.quantifiedBullets,
+        totalBullets: s.totalBullets,
+        strongActionVerbs: s.strongActionVerbs,
+        clicheCount: s.clicheCount,
+        passivePhraseCount: s.passivePhraseCount,
+        repeatedVerbCount: s.repeatedVerbCount,
+        details: [],
+      };
+    })(),
     date_issues: validateDateChronology(refinedResume),
   };
   

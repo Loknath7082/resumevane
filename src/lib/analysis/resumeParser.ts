@@ -9,6 +9,8 @@
  * - Indian phone number (+91/10-digit) and degree (B.Tech, B.E., B.Com, BCA, MCA, MBA, B.Sc, CGPA) support
  */
 
+import { normalizeResumeText } from './atsScore';
+
 // ============================================================================
 // Types (adapted from OpenResume)
 // ============================================================================
@@ -459,8 +461,13 @@ const EMAIL_REGEX = /\S+@\S+\.\S+/;
 // Matches: +91-XXXXXXXXXX, +91 XXXXXXXXXX, 91XXXXXXXXXX, XXXXXXXXXX, (XXX) XXX-XXXX, etc.
 const PHONE_REGEX = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
 
-// Location: "City, ST" or "City, State"
-const LOCATION_REGEX = /[A-Z][a-zA-Z\s]+,\s*[A-Z]{2,}/;
+// Location: "City, ST" or "City, State" — extended for Indian formats:
+// "Chhatarpur M.P., India." (dotted state abbreviations + ", India").
+const LOCATION_REGEX = /[A-Z][a-zA-Z\s.]+,\s*[A-Z]{2,}/;
+
+// Indian location strings: "Current Location: Chhatarpur",
+// "Chhatarpur M.P. , India." / "Chhatarpur M.P., India.", ", India" / "India."
+const INDIAN_LOCATION_RE = /(?:current\s+location\s*:\s*\S+)|(?:[a-z][a-z\s.]*?(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)\s*,?\s*india\.?\b)|(?:,\s*india\.?\b)|(?:\bindia\.?\b)/i;
 
 // URL patterns
 const URL_REGEX = /\S+\.[a-z]+\/\S+/;
@@ -504,6 +511,7 @@ const PHONE_FEATURE_SETS: FeatureSet[] = [
 
 const LOCATION_FEATURE_SETS: FeatureSet[] = [
   [(item) => item.text.match(LOCATION_REGEX), 4, true],
+  [(item) => item.text.match(INDIAN_LOCATION_RE), 4, true],
   [(item) => item.isBold, -1],
   [hasAt, -4],
   [hasParenthesis, -3],
@@ -924,8 +932,9 @@ function extractSkills(sections: Section[]): SkillData {
  * Parses resume text into structured sections using OpenResume's algorithm
  */
 function parseResume(text: string): ParsedResume {
-  // Step 1: Group text into lines
-  const lines = groupTextIntoLines(text);
+  // Step 1: Normalize MS Word (Wingdings/PUA) bullets and collapse excessive
+  // intra-line spacing, then group into lines.
+  const lines = groupTextIntoLines(normalizeResumeText(text));
   
   // Step 2: Group lines into sections
   const sections = groupLinesIntoSections(lines);

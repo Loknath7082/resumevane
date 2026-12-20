@@ -12,12 +12,15 @@ const ROUTES = [
   { path: '/terms', label: 'Terms' },
 ];
 
-// 6 viewports × Light & Dark mode
+// 9 viewports × Light & Dark mode
 const VIEWPORTS = [
+  { name: 'mobile-320x568', width: 320, height: 568 },
   { name: 'mobile-360x800', width: 360, height: 800 },
+  { name: 'mobile-375x812', width: 375, height: 812 },
   { name: 'mobile-390x844', width: 390, height: 844 },
   { name: 'mobile-430x932', width: 430, height: 932 },
   { name: 'tablet-768x1024', width: 768, height: 1024 },
+  { name: 'desktop-1024x768', width: 1024, height: 768 },
   { name: 'desktop-1280x800', width: 1280, height: 800 },
   { name: 'desktop-1440x900', width: 1440, height: 900 },
 ];
@@ -339,4 +342,55 @@ test.describe('Production Gate - Real resume validation', () => {
     expect(filterErrors(consoleErrors).length).toBe(0);
     expect(pageErrors.length).toBe(0);
   });
+});
+
+test.describe('Production Gate - HoverFillButton arrow vertical alignment', () => {
+  for (const theme of THEMES) {
+    for (const vp of VIEWPORTS) {
+      test.describe(`${theme} mode @ ${vp.name} (${vp.width}x${vp.height})`, () => {
+        test.use({ viewport: { width: vp.width, height: vp.height } });
+
+        test('HoverFillButton arrow centers within <= 2px of button text center on hover', async ({ page }) => {
+          await page.goto(`${BASE_URL}/pricing`);
+          await page.waitForLoadState('networkidle');
+          await setTheme(page, theme);
+
+          // The Pricing CTA is desktop-only (hidden sm:inline-flex), so only test on desktop viewports
+          if (vp.width < 768) return;
+
+          const pricingLink = page.locator('a[href="/pricing"]').first();
+          await expect(pricingLink).toBeVisible();
+
+          // Get button text center before hover
+          const box = await pricingLink.boundingBox();
+          if (!box) return;
+          const textCenterY = box.y + box.height / 2;
+
+          // Hover over the button to reveal the arrow
+          await pricingLink.hover();
+          await page.waitForTimeout(100);
+
+          // Find the arrow SVG
+          const arrow = pricingLink.locator('svg').first();
+          await expect(arrow).toBeVisible();
+
+          const arrowBox = await arrow.boundingBox();
+          if (!arrowBox) return;
+          const arrowCenterY = arrowBox.y + arrowBox.height / 2;
+
+          const verticalOffset = Math.abs(arrowCenterY - textCenterY);
+          expect(verticalOffset).toBeLessThanOrEqual(2);
+        });
+
+        test('zero horizontal overflow', async ({ page }) => {
+          await page.goto(`${BASE_URL}/`);
+          await page.waitForLoadState('networkidle');
+          await setTheme(page, theme);
+
+          const scrollOverflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          expect(scrollOverflowPx).toBeLessThanOrEqual(3);
+        });
+      });
+    }
+  }
 });

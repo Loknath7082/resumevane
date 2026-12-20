@@ -335,7 +335,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
             {loading && !interviewQuestions.length && (
               <div className="text-center py-8" role="status">
                 <div className="inline-block animate-spin h-8 w-8 border-4 border-brand border-t-transparent rounded-full" />
-                <p className="mt-2 text-gray-600">Generating interview questions...</p>
+                <p className="mt-2 text-[var(--rv-ink-secondary)]">Generating interview questions...</p>
               </div>
             )}
           </div>
@@ -373,7 +373,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
             
             {/* Kit Tabs */}
             <div className="mb-6" role="tablist" aria-label="Application Kit sections">
-              <div className="flex flex-wrap gap-2 border-b border-gray-200" role="tablist">
+              <div className="flex flex-wrap gap-2 border-b border-[var(--rv-border)]" role="tablist">
                 {KIT_TABS.map((tab) => {
                   const hasContent = 
                     (tab.id === 'resume' && tailoredBullets.length > 0) ||
@@ -396,7 +396,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                         cursor-pointer
                         ${activeKitTab === tab.id 
                           ? 'bg-brand text-white border-b-2 border-brand' 
-                          : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'}
+                          : 'text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:bg-[var(--rv-subtle)]'}
                         ${!hasContent ? 'opacity-50 cursor-not-allowed' : ''}
                       `}
                       disabled={!hasContent}
@@ -423,12 +423,12 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                   <PackDownloader pack={applicationPack} role="Tailored Resume" />
                 )}
                 {!applicationPack && tailoredBullets.length > 0 && (
-                  <div className="bg-white border border-gray-200 rounded-xl p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Tailored Resume Bullets</h3>
+                  <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-6">
+                    <h3 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Tailored Resume Bullets</h3>
                     <div className="space-y-3 max-h-96 overflow-y-auto">
                       {tailoredBullets.map((bullet, index) => (
-                        <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-100">
-                          <p className="text-gray-900">{bullet.tailored}</p>
+                        <div key={index} className="p-4 bg-[var(--rv-subtle)] rounded-lg border border-[var(--rv-border)]">
+                          <p className="text-[var(--rv-ink)]">{bullet.tailored}</p>
                           <div className="flex gap-2 mt-2">
                             <button
                               onClick={() => copyToClipboard(bullet.tailored, 'Bullet')}
@@ -436,7 +436,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                             >
                               Copy
                             </button>
-                            <span className="text-xs text-gray-500">
+                            <span className="text-xs text-[var(--rv-ink-muted)]">
                               {bullet.actionVerb} • {bullet.metric} • {bullet.context} • {bullet.outcome}
                             </span>
                           </div>
@@ -444,12 +444,12 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                       ))}
                     </div>
                     {humanizedVersion && (
-                      <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                        <h4 className="font-medium text-blue-900 mb-2">Humanized Full Resume</h4>
-                        <p className="text-blue-800 whitespace-pre-wrap text-sm">{humanizedVersion}</p>
+                      <div className="mt-4 p-4 bg-[var(--rv-brand-tint)] border border-[var(--rv-brand)] rounded-lg">
+                        <h4 className="font-medium text-[var(--rv-brand)] mb-2">Humanized Full Resume</h4>
+                        <p className="text-[var(--rv-brand)] whitespace-pre-wrap text-sm">{humanizedVersion}</p>
                         <button
                           onClick={() => copyToClipboard(humanizedVersion, 'Humanized resume')}
-                          className="mt-2 text-xs text-blue-700 hover:underline cursor-pointer"
+                          className="mt-2 text-xs text-[var(--rv-brand)] hover:underline cursor-pointer"
                         >
                           Copy Full Resume
                         </button>
@@ -468,9 +468,9 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                 className={activeKitTab === 'coverLetter' ? 'block' : 'hidden'}
               >
                 {coverLetter ? (
-                  <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+                  <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-6 space-y-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-gray-900">Cover Letter</h3>
+                      <h3 className="text-lg font-semibold text-[var(--rv-ink)]">Cover Letter</h3>
                       <div className="flex gap-2">
                         <button
                           onClick={handleDownloadCoverLetter}
@@ -480,19 +480,19 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                         </button>
                         <button
                           onClick={() => copyToClipboard(coverLetter.fullText, 'Cover letter')}
-                          className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                          className="border border-[var(--rv-border)] rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors cursor-pointer px-3 py-1.5 text-sm"
                         >
                           Copy Full Text
                         </button>
                       </div>
                     </div>
-                    <div className="prose prose-sm max-w-none bg-gray-50 p-4 rounded-lg border border-gray-100 whitespace-pre-wrap">
+                    <div className="prose prose-sm max-w-none bg-[var(--rv-subtle)] p-4 rounded-lg border border-[var(--rv-border)] whitespace-pre-wrap">
                       {coverLetter.fullText}
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-gray-200">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[var(--rv-border)]">
                       <div>
-                        <h4 className="font-medium text-gray-900 mb-2">Greeting</h4>
-                        <p className="text-gray-700 text-sm">{coverLetter.greeting}</p>
+                        <h4 className="font-medium text-[var(--rv-ink)] mb-2">Greeting</h4>
+                        <p className="text-[var(--rv-ink-secondary)] text-sm">{coverLetter.greeting}</p>
                         <button
                           onClick={() => copyToClipboard(coverLetter.greeting, 'Greeting')}
                           className="mt-1 text-xs text-brand hover:underline cursor-pointer"
@@ -501,8 +501,8 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                         </button>
                       </div>
                       <div>
-                        <h4 className="font-medium text-gray-900 mb-2">Sign-off</h4>
-                        <p className="text-gray-700 text-sm">{coverLetter.signOff}</p>
+                        <h4 className="font-medium text-[var(--rv-ink)] mb-2">Sign-off</h4>
+                        <p className="text-[var(--rv-ink-secondary)] text-sm">{coverLetter.signOff}</p>
                         <button
                           onClick={() => copyToClipboard(coverLetter.signOff, 'Sign-off')}
                           className="mt-1 text-xs text-brand hover:underline cursor-pointer"
@@ -513,7 +513,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                     </div>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-500">
+                  <div className="text-center py-12 text-[var(--rv-ink-muted)]">
                     <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
@@ -533,32 +533,32 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                 {interviewPrep && interviewPrep.length > 0 ? (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-gray-900">Interview Preparation</h3>
+                      <h3 className="text-lg font-semibold text-[var(--rv-ink)]">Interview Preparation</h3>
                       <button
                         onClick={() => copyToClipboard(
                           interviewPrep.map((item, i) => `Q${i+1}: ${item.question}\nFocus: ${item.focusArea}\nTalking Points:\n${item.talkingPoints.map(tp => `• ${tp}`).join('\n')}`).join('\n\n'),
                           'All interview questions'
                         )}
-                        className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                        className="px-3 py-1.5 text-sm border border-[var(--rv-border)] rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors cursor-pointer"
                       >
                         Copy All Questions
                       </button>
                     </div>
                     <div className="space-y-3">
                       {interviewPrep.map((item, index) => (
-                        <div key={index} className="bg-white border border-gray-200 rounded-xl p-5">
+                        <div key={index} className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-5">
                           <div className="flex items-start gap-3">
                             <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 text-brand flex items-center justify-center text-sm font-medium">
                               {index + 1}
                             </span>
                             <div className="flex-1 min-w-0">
-                              <h4 className="font-medium text-gray-900 mb-1">{item.question}</h4>
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mb-2">
+                              <h4 className="font-medium text-[var(--rv-ink)] mb-1">{item.question}</h4>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)] mb-2">
                                 {item.focusArea}
                               </span>
                               <div className="space-y-1">
                                 {item.talkingPoints.map((point, pi) => (
-                                  <div key={pi} className="flex items-start gap-2 text-sm text-gray-700">
+                                  <div key={pi} className="flex items-start gap-2 text-sm text-[var(--rv-ink-secondary)]">
                                     <span className="flex-shrink-0 text-brand">•</span>
                                     <span>{point}</span>
                                   </div>
@@ -571,7 +571,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                     </div>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-500">
+                  <div className="text-center py-12 text-[var(--rv-ink-muted)]">
                     <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                     </svg>
@@ -589,13 +589,13 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                 className={activeKitTab === 'hrEmail' ? 'block' : 'hidden'}
               >
                 {applicationEmail ? (
-                  <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+                  <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-6 space-y-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-gray-900">HR Application Email</h3>
+                      <h3 className="text-lg font-semibold text-[var(--rv-ink)]">HR Application Email</h3>
                       <div className="flex gap-2">
                         <button
                           onClick={() => copyToClipboard(`${applicationEmail.subject}\n\n${applicationEmail.body}`, 'HR email')}
-                          className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                          className="px-3 py-1.5 text-sm border border-[var(--rv-border)] rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors cursor-pointer"
                         >
                           Copy Full Email
                         </button>
@@ -603,13 +603,13 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                     </div>
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Subject</label>
+                        <label className="block text-xs font-medium text-[var(--rv-ink-muted)] mb-1">Subject</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="text"
                             value={applicationEmail.subject}
                             readOnly
-                            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 font-medium"
+                            className="flex-1 px-3 py-2 bg-[var(--rv-input-bg)] border border-[var(--rv-border-strong)] rounded-lg text-[var(--rv-ink)] font-medium"
                           />
                           <button
                             onClick={() => copyToClipboard(applicationEmail.subject, 'Email subject')}
@@ -620,12 +620,12 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Body</label>
+                        <label className="block text-xs font-medium text-[var(--rv-ink-muted)] mb-1">Body</label>
                         <textarea
                           value={applicationEmail.body}
                           readOnly
                           rows={12}
-                          className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 font-mono text-sm resize-none"
+                          className="w-full px-3 py-2 bg-[var(--rv-input-bg)] border border-[var(--rv-border-strong)] rounded-lg text-[var(--rv-ink)] font-mono text-sm resize-none"
                         />
                         <button
                           onClick={() => copyToClipboard(applicationEmail.body, 'Email body')}
@@ -637,7 +637,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                     </div>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-500">
+                  <div className="text-center py-12 text-[var(--rv-ink-muted)]">
                     <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
@@ -660,17 +660,17 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   return (
     <div className="space-y-6" role="region" aria-label="AI Tailor paid mode">
       {/* Feature Description - Updated for Full Application Kit */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+      <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-5">
+        <h3 className="font-semibold text-[var(--rv-ink)] mb-3 flex items-center gap-2">
           <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
           Full Job Application Kit — 1 Credit = 4 Artifacts
         </h3>
-        <p className="text-gray-600 text-sm mb-4">
+        <p className="text-[var(--rv-ink-secondary)] text-sm mb-4">
           Each ₹49 AI credit generates a complete application kit in a single request:
         </p>
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-700">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-[var(--rv-ink-secondary)]">
           {[
             'Tailored Resume — evidence-based rewrites with side-by-side diffs',
             'Cover Letter — professional, resume-grounded, ready to send',
@@ -688,7 +688,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       </div>
 
       {/* Progress Indicator */}
-      <nav className="bg-white border border-gray-200 rounded-xl p-4" aria-label="Tailoring progress">
+      <nav className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-4" aria-label="Tailoring progress">
         <ol className="flex items-center justify-center space-x-4" role="list">
           {[
             { key: 'tone', label: 'Tone', num: 1 },
@@ -702,7 +702,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
               <li key={s.key} className="flex flex-col items-center relative">
                 <div className={`
                   w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium transition-all
-                  ${isComplete ? 'bg-green-600 text-white' : isCurrent ? 'bg-brand text-white' : 'bg-gray-200 text-gray-500'}
+                  ${isComplete ? 'bg-green-600 text-white' : isCurrent ? 'bg-brand text-white' : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)]'}
                 `} aria-current={isCurrent ? 'step' : undefined}>
                   {isComplete ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -710,13 +710,13 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                     </svg>
                   ) : s.num}
                 </div>
-                <span className={`mt-1 text-xs font-medium ${isComplete || isCurrent ? 'text-gray-900' : 'text-gray-500'}`}>
+                <span className={`mt-1 text-xs font-medium ${isComplete || isCurrent ? 'text-[var(--rv-ink)]' : 'text-[var(--rv-ink-muted)]'}`}>
                   {s.label}
                 </span>
                 {index < 3 && (
                   <div className={`
                     absolute top-5 left-[calc(50%+20px)] right-[calc(50%+20px)] h-0.5
-                    ${['tone', 'interview', 'diff'].indexOf(step) > index ? 'bg-green-600' : 'bg-gray-200'}
+                    ${['tone', 'interview', 'diff'].indexOf(step) > index ? 'bg-green-600' : 'bg-[var(--rv-subtle)]'}
                   `} aria-hidden="true" />
                 )}
               </li>

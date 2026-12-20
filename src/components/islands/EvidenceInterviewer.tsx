@@ -122,9 +122,9 @@ export function EvidenceInterviewer({
 
   return (
     <div className="space-y-4" role="region" aria-label="Evidence interviewer">
-      <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-        <h3 className="font-semibold text-blue-800 mb-1">Evidence Interviewer</h3>
-        <p className="text-blue-700 text-sm">
+      <div className="p-4 bg-[var(--rv-brand-tint)] border border-[var(--rv-brand)] rounded-lg">
+        <h3 className="font-semibold text-[var(--rv-brand)] mb-1">Evidence Interviewer</h3>
+        <p className="text-[var(--rv-brand-solid)] text-sm">
           Answer {questions.length} targeted questions to provide factual evidence for your tailored resume.
           Be specific with numbers, tools, and outcomes.
         </p>
@@ -134,7 +134,7 @@ export function EvidenceInterviewer({
         {questions.map((question, index) => (
           <div 
             key={question.id} 
-            className="bg-white border border-gray-200 rounded-xl p-5"
+            className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-5"
           >
             <div className="flex items-start gap-3 mb-3">
               <span 
@@ -143,8 +143,8 @@ export function EvidenceInterviewer({
                 {FIELD_LABELS[question.field]}
               </span>
               <div className="flex-1">
-                <p className="font-medium text-gray-900">{question.question}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{question.context}</p>
+                <p className="font-medium text-[var(--rv-ink)]">{question.question}</p>
+                <p className="text-xs text-[var(--rv-ink-muted)] mt-0.5">{question.context}</p>
               </div>
             </div>
 
@@ -156,12 +156,12 @@ export function EvidenceInterviewer({
               rows={4}
               maxLength={500}
               placeholder="Your answer (max 500 characters)..."
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-900 focus:ring-2 focus:ring-brand focus:border-transparent resize-y font-mono text-sm"
+              className="textarea font-mono text-sm"
               aria-label={`Answer for: ${question.question}`}
               aria-describedby={`${question.id}-hint`}
               disabled={submitted}
             />
-            <div className="flex justify-between text-xs text-gray-500 mt-1">
+            <div className="flex justify-between text-xs text-[var(--rv-ink-muted)] mt-1">
               <span id={`${question.id}-hint`}>
                 {answers[question.id]?.length || 0}/500 characters
               </span>
@@ -171,12 +171,12 @@ export function EvidenceInterviewer({
         ))}
       </div>
 
-      <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+      <div className="flex justify-end gap-3 pt-4 border-t border-[var(--rv-border)]">
         <button
           type="button"
           onClick={() => setSubmitted(false)}
           disabled={submitted}
-          className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          className="px-4 py-2 border border-[var(--rv-border)] text-[var(--rv-ink-secondary)] rounded-lg hover:bg-[var(--rv-subtle)] disabled:opacity-50 transition-colors"
         >
           Edit Answers
         </button>
@@ -201,7 +201,7 @@ export function EvidenceInterviewer({
       </div>
 
       {!allAnswered && !submitted && (
-        <p className="text-center text-sm text-gray-500">
+        <p className="text-center text-sm text-[var(--rv-ink-muted)]">
           Please answer all questions to continue.
         </p>
       )}

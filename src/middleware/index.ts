@@ -31,11 +31,31 @@ const auth = defineMiddleware(async (context: APIContext, next: MiddlewareNext) 
   const method = context.request.method;
   const isStateChanging = method === 'POST' || method === 'PUT' || method === 'DELETE';
   if (isStateChanging) {
+    const secFetchSite = context.request.headers.get('Sec-Fetch-Site');
     const originHeader = context.request.headers.get('Origin');
+    const refererHeader = context.request.headers.get('Referer');
+    const requestUrl = context.url;
+
+    // Reject cross-site navigations
+    if (secFetchSite === 'cross-site') {
+      return new Response(JSON.stringify({ error: 'Cross-origin request blocked' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Reject if BOTH Origin and Referer are missing
+    if (!originHeader && !refererHeader) {
+      return new Response(JSON.stringify({ error: 'Origin or Referer header required' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Validate Origin against request origin
     if (originHeader) {
       try {
         const originUrl = new URL(originHeader);
-        const requestUrl = context.url;
         if (originUrl.origin !== requestUrl.origin) {
           return new Response(JSON.stringify({ error: 'Cross-origin request blocked' }), {
             status: 403,
@@ -44,6 +64,24 @@ const auth = defineMiddleware(async (context: APIContext, next: MiddlewareNext) 
         }
       } catch {
         return new Response(JSON.stringify({ error: 'Invalid Origin header' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // Validate Referer against request origin
+    if (refererHeader) {
+      try {
+        const refererUrl = new URL(refererHeader);
+        if (refererUrl.origin !== requestUrl.origin) {
+          return new Response(JSON.stringify({ error: 'Cross-origin request blocked' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } catch {
+        return new Response(JSON.stringify({ error: 'Invalid Referer header' }), {
           status: 403,
           headers: { 'Content-Type': 'application/json' },
         });

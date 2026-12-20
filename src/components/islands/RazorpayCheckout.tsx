@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { TurnstileWidget, useTurnstileLazy } from './TurnstileWidget';
 
 interface RazorpayPaymentResponse {
   razorpay_payment_id: string;
@@ -53,13 +54,18 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   const [error, setError] = useState<string | null>(null);
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [scriptError, setScriptError] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string>('');
+  const [turnstileError, setTurnstileError] = useState<string | null>(null);
   const scriptLoadPromise = useRef<Promise<void> | null>(null);
+
+  // Lazy-load Turnstile only when payment flow starts
+  const { isVisible: turnstileVisible, show: showTurnstile } = useTurnstileLazy();
 
   // Load Razorpay Checkout script on demand (when user clicks)
   const ensureScriptLoaded = useCallback((): Promise<void> => {
     if (scriptLoaded) return Promise.resolve();
     if (scriptError) return Promise.reject(new Error('Script failed to load'));
-    
+
     if (scriptLoadPromise.current) {
       return scriptLoadPromise.current;
     }
@@ -85,72 +91,107 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
 
   const handlePayment = useCallback(async () => {
     setError(null);
+    setTurnstileError(null);
 
     try {
+      // Always collect a Turnstile token before calling create-order.
+      // If TURNSTILE_SECRET is not configured server-side, create-order will
+      // still proceed (middleware returns 500 only if secret is missing; we
+      // can't know that from the client, so we always try with a token first).
+      if (!turnstileToken) {
+        // Show the Turnstile challenge and wait for a token
+        showTurnstile();
+        setTurnstileError('Please complete the verification challenge below before paying.');
+        return;
+      }
+
       // Load script on first click
       await ensureScriptLoaded();
 
       setLoading(true);
 
-      // Call our backend to create order
+      // Call our backend to create order, sending the Turnstile token
       const response = await fetch('/api/payment/create-order', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'cf-turnstile-response': turnstileToken,
         },
       });
 
       if (!response.ok) {
         const errorData: { error?: string } = await response.json();
+        // If Turnstile is not configured server-side (500), retry without token
+        if (response.status === 500 && errorData.error?.includes('Turnstile not configured')) {
+          setTurnstileToken('');
+          const retryResponse = await fetch('/api/payment/create-order', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+          });
+          if (!retryResponse.ok) {
+            const retryData: { error?: string } = await retryResponse.json();
+            throw new Error(retryData.error || 'Failed to create order');
+          }
+          const { order_id, amount, currency } = await retryResponse.json() as CreateOrderResponse;
+          proceedToRazorpay(order_id, amount, currency);
+          return;
+        }
         throw new Error(errorData.error || 'Failed to create order');
       }
 
       const { order_id, amount, currency } = await response.json() as CreateOrderResponse;
-
-      // Get Razorpay key from environment (injected at build time)
-      const keyId = import.meta.env['RAZORPAY_KEY_ID'];
-
-      if (!keyId) {
-        throw new Error('Payment not configured. Please contact support.');
-      }
-
-      // Open Razorpay Checkout
-      const options: RazorpayOptions = {
-        key: keyId,
-        amount,
-        currency,
-        order_id,
-        prefill: {
-          email,
-        },
-        theme: {
-          color: '#2563eb',
-        },
-        handler: (response) => {
-          // Payment successful - notify parent, then the webhook handles pass issuance
-          onSuccess?.(response, amount);
-          window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
-        },
-        modal: {
-          ondismiss: () => {
-            setLoading(false);
-            setError(null);
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on('payment.failed', (response: { error: { code: string; description: string } }) => {
-        setLoading(false);
-        setError(`Payment failed: ${response.error.description}`);
-      });
-      rzp.open();
+      proceedToRazorpay(order_id, amount, currency);
     } catch (err) {
       setLoading(false);
       const message = err instanceof Error ? err.message : 'Payment failed. Please try again.';
       setError(message);
     }
-  }, [ensureScriptLoaded, email]);
+  }, [ensureScriptLoaded, email, turnstileToken, showTurnstile]);
+
+  const proceedToRazorpay = (order_id: string, amount: number, currency: string) => {
+    // Get Razorpay key from environment (injected at build time)
+    const keyId = import.meta.env['RAZORPAY_KEY_ID'];
+
+    if (!keyId) {
+      setLoading(false);
+      setError('Payment not configured. Please contact support.');
+      return;
+    }
+
+    // Open Razorpay Checkout
+    const options: RazorpayOptions = {
+      key: keyId,
+      amount,
+      currency,
+      order_id,
+      prefill: {
+        email,
+      },
+      theme: {
+        color: '#2563eb',
+      },
+      handler: (response) => {
+        // Payment successful - notify parent, then the webhook handles pass issuance
+        onSuccess?.(response, amount);
+        window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
+      },
+      modal: {
+        ondismiss: () => {
+          setLoading(false);
+          setError(null);
+        },
+      },
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.on('payment.failed', (response: { error: { code: string; description: string } }) => {
+      setLoading(false);
+      setError(`Payment failed: ${response.error.description}`);
+    });
+    rzp.open();
+  };
 
   if (scriptError) {
     return (
@@ -190,6 +231,23 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
           `Upgrade to Paid Mode — ₹${import.meta.env['PUBLIC_SITE_PRICE_INR'] || 49}`
         )}
       </button>
+
+      {turnstileError && (
+        <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg" role="alert">
+          {turnstileError}
+        </div>
+      )}
+
+      {/* Turnstile widget — rendered when the payment flow starts and Turnstile is active */}
+      <div style={{ display: turnstileToken ? 'none' : 'block' }}>
+        <TurnstileWidget
+          onSuccess={setTurnstileToken}
+          onError={(err) => setTurnstileError(`Turnstile: ${err}`)}
+          theme="auto"
+          size="normal"
+          isVisible={turnstileVisible || !!turnstileError}
+        />
+      </div>
 
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">

@@ -82,19 +82,42 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
       headers: { 'Content-Type': 'application/json' },
     });
   }
-  
+
+  // F-02: Strictly verify amount and currency BEFORE recording payment
+  // so invalid webhooks never pollute the idempotency table.
+  if (status === 'captured' && (payment.amount !== 4900 || payment.currency !== 'INR')) {
+    return new Response(JSON.stringify({ error: 'Invalid payment amount or currency' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   // Record payment for idempotency
   await recordPayment(DB, paymentId, orderId, status, rawBody);
   
   // Handle payment status
   if (status === 'captured') {
-    // F-02: Strictly verify amount and currency before issuing a Magic Pass
-    if (payment.amount !== 4900 || payment.currency !== 'INR') {
-      return new Response(JSON.stringify({ error: 'Invalid payment amount or currency' }), {
-        status: 400,
+    // F-02 + Local order binding: atomically validate and claim the local order
+    // before issuing a Magic Pass. Reject unknown or already-paid orders.
+    const claimStmt = DB.prepare(`
+      UPDATE payment_orders SET status = 'paid' WHERE order_id = ? AND status = 'created' RETURNING order_id
+    `);
+    const claimed = await claimStmt.bind(orderId).first();
+    if (!claimed) {
+      // Check if the order exists at all to distinguish 400 vs 409
+      const existing = await DB.prepare('SELECT status FROM payment_orders WHERE order_id = ?').bind(orderId).first();
+      if (!existing) {
+        return new Response(JSON.stringify({ error: 'Unknown order_id' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ error: 'Order already processed' }), {
+        status: 409,
         headers: { 'Content-Type': 'application/json' },
       });
     }
+
     // Generate Magic Pass
     const { pass, hash } = await generateMagicPass();
     

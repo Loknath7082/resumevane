@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { computeATSScore, getScoreColor, getSubScoreLabel } from '../src/lib/analysis/atsScore';
+import {
+  computeATSScore,
+  getScoreColor,
+  getSubScoreLabel,
+  normalizeResumeText,
+} from '../src/lib/analysis/atsScore';
+import { hasDateInconsistencies } from '../src/lib/analysis/dateNormalizer';
 
 describe('atsScore - computeATSScore', () => {
   // Sample valid resume with all sections
@@ -32,6 +38,7 @@ describe('atsScore - computeATSScore', () => {
     additional: {
       technicalSkills: ['Python', 'JavaScript', 'AWS', 'Docker', 'Kubernetes'],
     },
+    personalProjects: [{ name: 'Portfolio Site', descriptions: ['Built with React'] }],
     sectionMeta: [],
   };
 
@@ -355,5 +362,145 @@ describe('atsScore - getSubScoreLabel', () => {
     expect(getSubScoreLabel('contact_essentials')).toBe('Contact & Essentials');
     expect(getSubScoreLabel('parseability_readability')).toBe('Parseability & Readability');
     expect(getSubScoreLabel('impact_language_quality')).toBe('Impact & Language Quality');
+  });
+});
+
+describe('atsScore - MS Word PUA bullet normalization', () => {
+  const jobKeywords = {
+    role: 'Software Engineer',
+    required_skills: ['React', 'Node.js'],
+    preferred_skills: [],
+    keywords: [],
+  };
+
+  it('normalizes PUA/unicode bullets to • and collapses intra-line spacing', () => {
+    expect(normalizeResumeText('Lead \uF0B7  Built x   \uF0A7  Led y')).toBe('Lead • Built x • Led y');
+    expect(normalizeResumeText('● one\n\n○ two\t\tthree')).toBe('• one\n\n• two three');
+    expect(normalizeResumeText('\uF0D8\uF0FC\u25AA\u25B8\u25BA\u2023\u2043\u2219')).toBe('••••••••');
+  });
+
+  it('detects Wingdings \uF0B7 bullets: non-zero bullets, metrics, and action verbs', () => {
+    const resume = {
+      personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210', location: '' },
+      summary: `Customer-focused engineer.\n\uF0B7 Built and launched customer-facing features increasing revenue by 25%.\n\uF0A7 Led a team of 4 engineers and reduced latency by 40%.\n\uF076 Improved CI/CD pipelines, cutting deployment time in half.`,
+      workExperience: [{ title: 'Software Engineer', company: 'Tech Corp', years: 'Jan 2020 - Mar 2023', description: [] }],
+      education: [{ institution: 'University', degree: 'B.Tech', years: '2016 - 2020' }],
+      additional: { technicalSkills: ['React', 'Node.js'] },
+      sectionMeta: [],
+    };
+
+    const result = computeATSScore(resume, jobKeywords, 50, [], []);
+
+    expect(result.isValidResume).toBe(true);
+    expect(result.breakdown.parseability_readability.bulletCount).toBeGreaterThan(0);
+    expect(result.breakdown.parseability_readability.bulletsWithMetrics).toBeGreaterThan(0);
+    expect(result.breakdown.impact_language_quality.strongActionVerbs).toBeGreaterThan(0);
+    expect(result.sub_scores.parseability_readability).toBeGreaterThan(0);
+  });
+});
+
+describe('atsScore - Indian location detection', () => {
+  const jobKeywords = {
+    role: 'Engineer',
+    required_skills: [],
+    preferred_skills: [],
+    keywords: [],
+  };
+
+  const baseResume = {
+    personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210', location: '' },
+    workExperience: [{ title: 'Engineer', company: 'C', years: '2020 - 2021', description: [] }],
+    education: [],
+    additional: { technicalSkills: [] },
+    sectionMeta: [],
+  };
+
+  it('detects "Chhatarpur M.P. , India." as a valid location', () => {
+    const resume = { ...baseResume, summary: 'Chhatarpur M.P. , India.' };
+    const result = computeATSScore(resume, jobKeywords, 50, [], []);
+
+    expect(result.breakdown.contact_essentials.hasLocation).toBe(true);
+    expect(result.sub_scores.contact_essentials).toBeGreaterThan(0);
+  });
+
+  it('detects dotted state abbreviations and "Current Location: Chhatarpur"', () => {
+    for (const locationText of [
+      'Chhatarpur M.P., India.',
+      'Current Location: Chhatarpur',
+      'Pune M.H. India.',
+      'Hyderabad T.N. , India.',
+    ]) {
+      const resume = { ...baseResume, summary: locationText };
+      const result = computeATSScore(resume, jobKeywords, 50, [], []);
+      expect(result.breakdown.contact_essentials.hasLocation, locationText).toBe(true);
+    }
+  });
+});
+
+describe('atsScore - date consistency single format', () => {
+  const jobKeywords = {
+    role: 'Engineer',
+    required_skills: [],
+    preferred_skills: [],
+    keywords: [],
+  };
+
+  it('does not flag inconsistent dates when only one date format is used', () => {
+    expect(hasDateInconsistencies('Jan 2020 - Mar 2023\nJan 2021 - Dec 2022')).toBe(false);
+    expect(hasDateInconsistencies('No dates at all')).toBe(false);
+
+    const resume = {
+      personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210' },
+      summary: 'Engineer.',
+      workExperience: [
+        { title: 'Engineer', company: 'A', years: 'Jan 2020 - Mar 2023', description: [] },
+        { title: 'Senior Engineer', company: 'B', years: 'Jan 2021 - Dec 2022', description: [] },
+      ],
+      education: [{ institution: 'University', degree: 'B.Tech', years: 'Jan 2016 - Dec 2019' }],
+      additional: { technicalSkills: [] },
+      sectionMeta: [],
+    };
+
+    const result = computeATSScore(resume, jobKeywords, 50, [], []);
+    expect(result.sub_scores.date_consistency).toBe(100);
+  });
+});
+
+describe('atsScore - word count & section completeness consistency', () => {
+  const jobKeywords = {
+    role: 'Engineer',
+    required_skills: [],
+    preferred_skills: [],
+    keywords: [],
+  };
+
+  it('computes word count identically to the top banner rule and sections on the same 5/5 rule', () => {
+    const resume = {
+      personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210', location: 'Chhatarpur M.P. , India.' },
+      summary: 'Engineer.',
+      workExperience: [{ title: 'Engineer', company: 'C', years: '2020 - 2021', description: [] }],
+      education: [{ institution: 'University', degree: 'B.Tech', years: '2016 - 2020' }],
+      additional: { technicalSkills: ['React', 'Node.js'] },
+      sectionMeta: [],
+    };
+
+    const result = computeATSScore(resume, jobKeywords, 50, [], []);
+
+    // Top banner rule: split on whitespace — identical to Parseability & Readability
+    const textBits = [
+      resume.personalInfo.email,
+      resume.personalInfo.phone,
+      resume.personalInfo.location,
+      resume.summary,
+      ...resume.workExperience.flatMap((e) => [e.title, e.company, e.years, ...e.description]),
+      ...resume.education.flatMap((e) => [e.institution, e.degree, e.years]),
+      ...resume.additional.technicalSkills,
+    ];
+    const bannerRuleWords = textBits.join(' ').trim().split(/\s+/).filter(Boolean).length;
+    expect(result.breakdown.parseability_readability.wordCount).toBe(bannerRuleWords);
+
+    // Section completeness: contact (1) + 3 content sections = 4/5 = 80 — the
+    // same denominator the ATS Section Check card uses ("4 of 5 sections").
+    expect(result.sub_scores.section_completeness).toBe(80);
   });
 });

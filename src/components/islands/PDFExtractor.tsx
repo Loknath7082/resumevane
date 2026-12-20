@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
 import { detectColumns } from '@/lib/algorithms/columnDetection';
+import { normalizeResumeText } from '@/lib/analysis/atsScore';
 
 interface PDFExtractorProps {
   onTextExtracted: (text: string, pageData: PageData[], fileName?: string) => void;
@@ -327,7 +328,9 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
             if (i > 0 && line.gapToPrev > PDF_PARAGRAPH_GAP_PT) parts.push('');
             parts.push(line.text);
           });
-          const pageText = parts.join('\n');
+          // Normalize MS Word (Wingdings/PUA) bullets and collapse
+          // excessive intra-line spacing while preserving line breaks.
+          const pageText = normalizeResumeText(parts.join('\n'));
 
           fullText += pageText + '\n';
 
@@ -351,7 +354,9 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         const mammoth = await loadMammoth();
         const result = await mammoth.extractRawText({ arrayBuffer });
 
-        const fullText = result.value;
+        // Normalize MS Word (Wingdings/PUA) bullets and collapse excessive
+        // intra-line spacing while preserving line breaks.
+        const fullText = normalizeResumeText(result.value);
         const messages = result.messages; // Any warnings (e.g., unsupported features)
 
         if (messages.length > 0) {

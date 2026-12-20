@@ -36,6 +36,13 @@ export const POST: APIRoute = async ({ locals }) => {
   try {
     const order = await createOrder(receipt, env);
     
+    // Persist the local order for atomic validation in the webhook
+    const insertStmt = env.DB.prepare(`
+      INSERT INTO payment_orders (order_id, amount, currency, status, created_at)
+      VALUES (?, ?, ?, 'created', datetime('now'))
+    `);
+    await insertStmt.bind(order.id, order.amount, order.currency).run();
+    
     return new Response(JSON.stringify({
       order_id: order.id,
       amount: order.amount,
