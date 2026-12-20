@@ -4,8 +4,11 @@ import {
   getScoreColor,
   getSubScoreLabel,
   normalizeResumeText,
+  computeGarbageGlyphRatio,
+  hasGarbageFonts,
 } from '../src/lib/analysis/atsScore';
 import { hasDateInconsistencies } from '../src/lib/analysis/dateNormalizer';
+import { parseResume } from '../src/lib/analysis/resumeParser';
 
 describe('atsScore - computeATSScore', () => {
   // Sample valid resume with all sections
@@ -504,3 +507,73 @@ describe('atsScore - word count & section completeness consistency', () => {
     expect(result.sub_scores.section_completeness).toBe(80);
   });
 });
+
+describe('atsScore - Overleaf/LaTeX ligature normalization (NFKC)', () => {
+  it('converts ﬁ ﬂ ﬄ ligatures to ASCII fi fl ff', () => {
+    expect(normalizeResumeText('Proﬁcient in Workﬂow & oﬄine systems')).toBe(
+      'Proficient in Workflow & offline systems',
+    );
+  });
+});
+
+describe('atsScore - Canva spaced-caps section detection', () => {
+  it('detects spaced-caps headings (E X P E R I E N C E, E D U C A T I O N, S K I L L S) as sections', () => {
+    const text = `John Doe
+john@example.com
+
+E X P E R I E N C E
+Software Engineer, TechCorp (2020 - 2024)
+
+E D U C A T I O N
+B.S. Computer Science, State University (2016 - 2020)
+
+S K I L L S
+React, TypeScript, Node.js
+`;
+
+    const parsed = parseResume(text);
+    const detected = parsed.detectedSectionNames;
+    expect(detected).toContain('experience');
+    expect(detected).toContain('education');
+    expect(detected).toContain('skills');
+  });
+
+  it('does not mangle normal multi-word phrases', () => {
+    expect(normalizeSectionNameViaParse('WORK EXPERIENCE')).toContain('work experience');
+  });
+});
+
+describe('atsScore - garbage font / replacement char detection', () => {
+  it('returns warning when replacement-char ratio >= 10%', () => {
+    const dirty = 'A'.repeat(90) + '\uFFFD'.repeat(10); // exactly 10%
+    expect(computeGarbageGlyphRatio(dirty)).toBe(0.10);
+    expect(hasGarbageFonts(dirty)).toBe(true);
+  });
+
+  it('returns false on clean text', () => {
+    expect(computeGarbageGlyphRatio('Clean resume text with no garbage.')).toBe(0);
+    expect(hasGarbageFonts('Clean resume text with no garbage.')).toBe(false);
+    expect(hasGarbageFonts('')).toBe(false);
+  });
+
+  it('returns false below the 10% threshold', () => {
+    const mostlyClean = 'A'.repeat(95) + '\uFFFD'.repeat(5); // 5%
+    expect(computeGarbageGlyphRatio(mostlyClean)).toBe(0.05);
+    expect(hasGarbageFonts(mostlyClean)).toBe(false);
+  });
+});
+
+// Helper used by the "does not mangle normal multi-word phrases" test.
+function normalizeSectionNameViaParse(heading: string): string {
+  const text = `John Doe
+john@example.com
+
+${heading}
+Software Engineer, TechCorp (2020 - 2024)
+
+E D U C A T I O N
+B.S. Computer Science, State University (2016 - 2020)
+`;
+
+  return parseResume(text).detectedSectionNames.join(' ');
+}

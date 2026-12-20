@@ -4,7 +4,7 @@ import { useState, useRef, useCallback } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
 import { detectColumns } from '@/lib/algorithms/columnDetection';
-import { normalizeResumeText } from '@/lib/analysis/atsScore';
+import { normalizeResumeText, computeGarbageGlyphRatio } from '@/lib/analysis/atsScore';
 
 interface PDFExtractorProps {
   onTextExtracted: (text: string, pageData: PageData[], fileName?: string) => void;
@@ -173,6 +173,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
   const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fontWarning, setFontWarning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pdfjsLoaded, setPdfjsLoaded] = useState(false);
   const [pdfjsError, setPdfjsError] = useState<string | null>(null);
@@ -342,9 +343,20 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         }
 
         if (!fullText.trim()) {
-          setError('No readable text found in this PDF. Try pasting your resume text instead.');
+          setError('This PDF looks scanned or image-based — real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
           return;
         }
+
+        // Scanned / image-only PDF: valid PDF but almost no extractable text.
+        const extractedWordCount = fullText.trim().split(/\s+/).filter(Boolean).length;
+        if (extractedWordCount < 15) {
+          setError('This PDF looks scanned or image-based — real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
+          return;
+        }
+
+        // Canva / broken custom font warning (non-blocking): extraction
+        // proceeds, but show an amber banner when garbage-glyph ratio >= 10%.
+        setFontWarning(computeGarbageGlyphRatio(fullText) >= 0.10);
 
         setText(fullText);
         setFileName(file.name);
@@ -380,10 +392,18 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         onTextExtracted(fullText, pageData, file.name);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to extract text from file';
-      setError(message);
+      const errorObj = err instanceof Error ? err : new Error(String(err));
+      const message = errorObj.message || 'Failed to extract text from file';
+
+      // Password-protected PDF: pdfjs-dist rejects with PasswordException.
+      if (errorObj.name === 'PasswordException' || /password/i.test(message)) {
+        setError('This PDF is password-protected. Remove the password before uploading — real ATS systems also reject locked PDFs.');
+      } else {
+        setError(message);
+      }
       setText('');
       setFileName(null);
+      setFontWarning(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -401,6 +421,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
     e.preventDefault();
     if (!pasteText.trim()) return;
     setError(null);
+    setFontWarning(false);
     setText(pasteText);
     setFileName(null);
     onTextExtracted(pasteText, []);
@@ -414,6 +435,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
     setFileName(null);
     setPasteText('');
     setError(null);
+    setFontWarning(false);
     setMode('upload');
     onReset?.();
   };
@@ -434,6 +456,13 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
   if (text) {
     return (
       <div className="flex flex-1 flex-col">
+        {fontWarning && (
+          <div className="rounded-lg border border-[var(--rv-warning)] bg-[var(--rv-warning-bg)] px-4 py-3 text-[var(--rv-warning)]" role="alert" aria-live="polite">
+            <p className="font-medium text-sm">
+              Some custom fonts in this PDF didn't extract cleanly — real ATS parsers may misread parts of your resume. Review the ATS X-Ray View below.
+            </p>
+          </div>
+        )}
         <div
           className="flex flex-1 flex-col items-center justify-center rounded-xl border border-[var(--rv-success)] bg-[var(--rv-success-bg)] px-4 py-6 text-center"
           role="status"

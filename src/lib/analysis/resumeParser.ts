@@ -173,29 +173,49 @@ function startsWithCapital(text: string): boolean {
 
 /**
  * Normalize PDF kerning-split section headings on all-caps candidates.
- * Collapses isolated single-space splits so headings like
- * "WORK EXPER IENCE" → "WORK EXPERIENCE" and "EDUCAT ION" → "EDUCATION"
- * match known section keywords. Normal headings (e.g. "SKILLS", "WORK EXPERIENCE")
- * are returned unchanged (lowercased).
+ * Collapses Canva/Figma inter-letter kerning spaces so headings like
+ * "E X P E R I E N C E" → "experience" and
+ * "W O R K   E X P E R I E N C E" → "work experience" match known section
+ * keywords. Normal Title-Case multi-word phrases (e.g. "Work Experience")
+ * bypass this and are returned lowercased unchanged.
  */
 function normalizeSectionName(text: string): string {
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
   if (!isAllUpperCase(trimmed)) return lower;
 
-  // If the spaced version already matches a keyword, keep it as-is (presentable).
-  if (ALL_SECTION_KEYWORDS.some(kw => lower.includes(kw.toLowerCase()))) {
-    return lower;
+  // Detect Canva-style kerning: every space-separated token is a single
+  // letter (e.g. "E X P E R I E N C E"). Multi-space runs are word gaps.
+  const spaceTokens = trimmed.split(/\s+/);
+  const isKerned = spaceTokens.length > 1 && spaceTokens.every((t) => t.length === 1);
+
+  let collapsed: string;
+  if (isKerned) {
+    // Remove inter-letter single spaces, preserve multi-space word gaps.
+    const placeholder = '\x00';
+    collapsed = trimmed
+      .replace(/\s{2,}/g, placeholder) // word gaps → placeholder
+      .replace(/\s/g, '')               // kerning single spaces → removed
+      .replace(new RegExp(placeholder, 'g'), ' '); // restore word gaps
+  } else {
+    // Normal all-caps multi-word: just collapse wide gaps to single spaces.
+    collapsed = trimmed.replace(/\s{2,}/g, ' ');
   }
 
-  // Kerning split: spaced version doesn't match, but removing spaces does.
-  // "WORK EXPER IENCE" → "workexperience" includes "experience".
-  const noSpaces = trimmed.replace(/\s+/g, '').toLowerCase();
-  if (ALL_SECTION_KEYWORDS.some(kw => noSpaces.includes(kw.replace(/\s+/g, '')))) {
-    return noSpaces;
+  const collapsedLower = collapsed.toLowerCase();
+
+  // Known section keyword present in the collapsed form.
+  if (ALL_SECTION_KEYWORDS.some((kw) => collapsedLower.includes(kw.toLowerCase()))) {
+    return collapsedLower;
   }
 
-  return lower;
+  // Residual kerning across word boundaries (no spaces at all).
+  const noSpaces = collapsed.replace(/\s+/g, '').toLowerCase();
+  if (ALL_SECTION_KEYWORDS.some((kw) => noSpaces.includes(kw.replace(/\s+/g, '')))) {
+    return collapsedLower;
+  }
+
+  return collapsedLower;
 }
 
 function hasOnlyLettersSpacesAmpersands(text: string): boolean {
@@ -259,7 +279,18 @@ function isSectionTitle(line: Line, lineIndex: number): boolean {
   if (item.isBold && item.isUpperCase) {
     return true;
   }
-  
+
+  // Canva/Figma spaced-caps headings: all-caps where letters are kerned with
+  // single spaces (e.g. "E X P E R I E N C E") or word gaps are wide
+  // (e.g. "W O R K   E X P E R I E N C E"). Collapse kerning and match
+  // against known section keywords so these are detected as titles.
+  if (item.isUpperCase) {
+    const collapsed = normalizeSectionName(text);
+    if (ALL_SECTION_KEYWORDS.some((kw) => collapsed.includes(kw.toLowerCase()))) {
+      return true;
+    }
+  }
+
   // Fallback heuristic: Title-Case headings (e.g., Work Experience, Education,
   // Projects, Skills, Professional Work Experience, Technical Skills & Tools,
   // Technical Proficiencies, Key Capabilities, Core Competencies,

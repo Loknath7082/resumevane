@@ -95,19 +95,50 @@ const MIN_DATES_FOR_CONSISTENCY = 2;
 const BULLET_GLYPHS = /[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\u25CF\u25CB\u25AA\u25B8\u25BA\u2023\u2043\u2219]/g;
 
 /**
+ * Unicode replacement char (U+FFFD) plus non-printable CMap garbage glyphs
+ * emitted by broken/custom PDF fonts (Canva, Figma, scanned). Excludes
+ * normal whitespace (\t \n \r) so layout whitespace doesn't inflate the ratio.
+ */
+const GARBAGE_GLYPH_RE = /[\uFFFD\u0000-\u0008\u000B\u000E-\u001F\u007F-\u009F]/g;
+
+/**
  * Normalize resume text extracted from MS-Word-exported PDFs (or pasted) so
  * scoring is source-consistent:
- * 1. Map Wingdings/PUA and Unicode bullet glyphs to a standard `•`.
- * 2. Collapse excessive intra-line whitespace (multiple spaces/tabs → one)
+ * 1. Apply Unicode NFKC normalization so Overleaf/LaTeX ligatures (ﬁ ﬂ ﬀ ﬃ ﬄ)
+ *    cleanly convert to standard ASCII ("fi", "fl", "ff") and never break
+ *    keyword matching.
+ * 2. Map Wingdings/PUA and Unicode bullet glyphs to a standard `•`.
+ * 3. Collapse excessive intra-line whitespace (multiple spaces/tabs → one)
  *    while preserving `\n` line breaks.
  */
 export function normalizeResumeText(text: string): string {
   if (typeof text !== 'string' || text.length === 0) return '';
   return text
+    .normalize('NFKC')
     .replace(BULLET_GLYPHS, '•')
     .split('\n')
     .map((line) => line.replace(/[ \t]{2,}/g, ' '))
     .join('\n');
+}
+
+/**
+ * Ratio of Unicode replacement characters (U+FFFD) and non-printable CMap
+ * garbage glyphs in extracted text. Used to detect Canva/Figma custom-font
+ * PDFs whose text didn't extract cleanly. Returns 0 for empty text.
+ */
+export function computeGarbageGlyphRatio(text: string): number {
+  if (typeof text !== 'string' || text.length === 0) return 0;
+  const garbage = (text.match(GARBAGE_GLYPH_RE) || []).length;
+  return garbage / text.length;
+}
+
+/**
+ * Returns true when the replacement-char / garbage-glyph ratio meets or
+ * exceeds `threshold` (default 10%). Non-blocking: extraction may proceed,
+ * but the caller should show an amber warning.
+ */
+export function hasGarbageFonts(text: string, threshold = 0.10): boolean {
+  return computeGarbageGlyphRatio(text) >= threshold;
 }
 
 // Action verbs for impact scoring
