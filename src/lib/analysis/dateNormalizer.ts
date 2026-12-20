@@ -242,3 +242,173 @@ export function getDateNormalizationPreview(text: string): DateChange[] {
   const result = normalizeResumeDates(text);
   return result.changes;
 }
+
+// ============================================================================
+// Experience Duration Helper
+// ============================================================================
+
+export interface ExperienceRange {
+  startMonth: number;
+  startYear: number;
+  endMonth: number;
+  endYear: number;
+  isPresent: boolean;
+  original: string;
+}
+
+export interface ExperienceDurationResult {
+  totalMonths: number;
+  totalYears: number;
+  totalYearsRounded: number;
+  ranges: ExperienceRange[];
+}
+
+/**
+ * Parses a single date-range string (e.g. "Jan 2020 - Mar 2024", "2021 - Present")
+ * into an ExperienceRange. Returns null if unparseable.
+ */
+/**
+ * Parses a single date part (e.g. "Jan 2020", "2020", "Present") into month/year.
+ * Independent of the legacy parseSingleDate to avoid its century-vs-full-year bug.
+ */
+function parseDatePart(part: string): { month: number; year: number; isPresent: boolean } | null {
+  const str = part.trim().toLowerCase();
+  if (!str) return null;
+
+  // Present indicators
+  if (PRESENT_INDICATORS.some(ind => str === ind || str.endsWith(' ' + ind))) {
+    const now = new Date();
+    return { month: now.getMonth(), year: now.getFullYear(), isPresent: true };
+  }
+
+  // MMM YYYY or Month YYYY (Jan 2023, January 2023, Jan. 2023)
+  let match = str.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{4})\s*$/i);
+  if (match) {
+    const month = MONTH_MAP[(match[1] ?? '').toLowerCase()];
+    const year = parseInt(match[2] ?? '', 10);
+    if (month !== undefined && year >= 1900 && year <= 2100) return { month, year, isPresent: false };
+  }
+
+  // Bare YYYY (2023)
+  match = str.match(/^(\d{4})\s*$/);
+  if (match) {
+    const year = parseInt(match[1] ?? '', 10);
+    if (year >= 1900 && year <= 2100) return { month: 0, year, isPresent: false };
+  }
+
+  return null;
+}
+
+/**
+ * Parses a single date-range string (e.g. "Jan 2020 - Mar 2024", "2021 - Present")
+ * into an ExperienceRange. Returns null if unparseable.
+ */
+function parseDateRangeString(dateStr: string): ExperienceRange | null {
+  const str = dateStr.trim();
+  if (!str) return null;
+
+  const parts = str.split(/[-–—]/).map(p => p.trim());
+
+  const startStr = parts[0];
+  if (!startStr) return null;
+  const startParsed = parseDatePart(startStr);
+  if (!startParsed) return null;
+
+  let endParsed: { month: number; year: number; isPresent: boolean } | null = null;
+  if (parts.length >= 2) {
+    const endStr = parts[1];
+    if (endStr) {
+      endParsed = parseDatePart(endStr);
+    }
+  }
+
+  const isPresent = startParsed.isPresent || (endParsed?.isPresent ?? false);
+
+  return {
+    startMonth: startParsed.month,
+    startYear: startParsed.year,
+    endMonth: endParsed ? endParsed.month : startParsed.month,
+    endYear: endParsed ? endParsed.year : startParsed.year,
+    isPresent,
+    original: str,
+  };
+}
+
+/**
+ * Computes total experience in months/years from an array of date-range strings.
+ * Handles `Present`/`Current` end dates and merges overlapping/adjacent ranges
+ * so shared time is not double-counted.
+ *
+ * @param dateStrings - Array of date range strings from work experience entries
+ * @returns Total months, years, and the merged ranges
+ */
+export function computeExperienceDuration(dateStrings: string[]): ExperienceDurationResult {
+  const now = new Date();
+
+  // Parse each date string into a range
+  const ranges: ExperienceRange[] = [];
+  for (const dateStr of dateStrings) {
+    const parsed = parseDateRangeString(dateStr);
+    if (parsed) ranges.push(parsed);
+  }
+
+  if (ranges.length === 0) {
+    return { totalMonths: 0, totalYears: 0, totalYearsRounded: 0, ranges: [] };
+  }
+
+  // Sort by start date (year, then month)
+  ranges.sort((a, b) => {
+    if (a.startYear !== b.startYear) return a.startYear - b.startYear;
+    return a.startMonth - b.startMonth;
+  });
+
+  // Merge overlapping or adjacent ranges (next starts within 1 month of current end)
+  const merged: ExperienceRange[] = [];
+  let current = ranges[0]!;
+
+  for (let i = 1; i < ranges.length; i++) {
+    const next = ranges[i]!;
+
+    const currentEndMonth = current.isPresent ? now.getMonth() : current.endMonth;
+    const currentEndYear = current.isPresent ? now.getFullYear() : current.endYear;
+    const currentEndTotal = currentEndYear * 12 + currentEndMonth;
+
+    const nextStartTotal = next.startYear * 12 + next.startMonth;
+
+    if (nextStartTotal <= currentEndTotal + 1) {
+      // Overlapping or adjacent — extend current range if next goes further
+      if (!next.isPresent) {
+        const nextEndTotal = next.endYear * 12 + next.endMonth;
+        if (nextEndTotal > currentEndTotal) {
+          current.endMonth = next.endMonth;
+          current.endYear = next.endYear;
+          current.isPresent = false;
+        }
+      } else {
+        current.isPresent = true;
+        current.endMonth = now.getMonth();
+        current.endYear = now.getFullYear();
+      }
+    } else {
+      merged.push(current);
+      current = next;
+    }
+  }
+  merged.push(current);
+
+  // Compute total months from merged ranges
+  let totalMonths = 0;
+  for (const range of merged) {
+    const endMonth = range.isPresent ? now.getMonth() : range.endMonth;
+    const endYear = range.isPresent ? now.getFullYear() : range.endYear;
+    const months = (endYear - range.startYear) * 12 + (endMonth - range.startMonth);
+    totalMonths += Math.max(0, months);
+  }
+
+  return {
+    totalMonths,
+    totalYears: totalMonths / 12,
+    totalYearsRounded: Math.round((totalMonths / 12) * 10) / 10,
+    ranges: merged,
+  };
+}

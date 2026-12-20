@@ -70,20 +70,33 @@ test.describe('SEO & Sharing Meta Tags', () => {
       const twitterUrl = page.locator('meta[name="twitter:url"]');
       await expect(twitterUrl).toHaveAttribute('content', expectedCanonical);
 
-      // Check JSON-LD structured data
-      const jsonLd = page.locator('script[type="application/ld+json"]');
-      await expect(jsonLd).toHaveCount(1);
-      
-      const jsonLdContent = await jsonLd.textContent();
-      expect(jsonLdContent).toBeTruthy();
-      
-      const structuredData = JSON.parse(jsonLdContent!);
-      expect(structuredData['@context']).toBe('https://schema.org');
-      expect(structuredData['@type']).toBe('WebSite');
-      expect(structuredData.name).toBe('ResumeVane');
-      expect(structuredData.url).toContain('resumevane');
-      expect(structuredData.potentialAction).toBeDefined();
-      expect(structuredData.potentialAction['@type']).toBe('SearchAction');
+      // Check JSON-LD structured data — find the WebSite schema (FAQPage may also exist on /contact)
+      const jsonLdScripts = page.locator('script[type="application/ld+json"]');
+      const jsonLdCount = await jsonLdScripts.count();
+      expect(jsonLdCount).toBeGreaterThanOrEqual(1);
+
+      // Find the WebSite schema among potentially multiple JSON-LD blocks
+      let websiteSchema: any = null;
+      for (let i = 0; i < jsonLdCount; i++) {
+        const content = await jsonLdScripts.nth(i).textContent();
+        if (content) {
+          try {
+            const parsed = JSON.parse(content);
+            if (parsed['@type'] === 'WebSite') {
+              websiteSchema = parsed;
+              break;
+            }
+          } catch {
+            // Not valid JSON, skip
+          }
+        }
+      }
+      expect(websiteSchema).not.toBeNull();
+      expect(websiteSchema['@context']).toBe('https://schema.org');
+      expect(websiteSchema.name).toBe('ResumeVane');
+      expect(websiteSchema.url).toContain('resumevane');
+      expect(websiteSchema.potentialAction).toBeDefined();
+      expect(websiteSchema.potentialAction['@type']).toBe('SearchAction');
     });
   }
 

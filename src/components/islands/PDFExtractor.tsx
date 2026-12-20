@@ -3,11 +3,14 @@
 import { useState, useRef, useCallback } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
+import { detectColumns } from '@/lib/algorithms/columnDetection';
+
 interface PDFExtractorProps {
   onTextExtracted: (text: string, pageData: PageData[], fileName?: string) => void;
   onReset?: () => void;
   initialText?: string;
   initialFileName?: string | null;
+  isValidResume?: boolean;
 }
 
 interface PageData {
@@ -24,6 +27,49 @@ interface TextItem {
   fontName: string;
   dir: string;
   hasEOL: boolean;
+}
+
+/**
+ * Reorders text items column-by-column for multi-column PDF layouts.
+ * Clusters items by x-coordinate into columns, sorts each column top-to-bottom
+ * by y-coordinate (transform[5]), then concatenates columns left-to-right.
+ * Single-column layouts are returned unchanged.
+ */
+export function reorderTextItemsByColumn(items: TextItem[]): TextItem[] {
+  if (items.length < 2) return items;
+
+  const PAGE_WIDTH_PT = 612;
+  const GAP_THRESHOLD_PT = PAGE_WIDTH_PT * 0.3; // 183.6pt
+
+  const getX = (item: TextItem): number => item.transform[4] ?? 0;
+  const getY = (item: TextItem): number => item.transform[5] ?? 0;
+
+  // Sort items by x-coordinate (transform[4])
+  const sortedByX = [...items].sort((a, b) => getX(a) - getX(b));
+
+  // Find column boundaries by detecting significant gaps in x-coordinates
+  const boundaries: number[] = [0];
+  for (let i = 1; i < sortedByX.length; i++) {
+    const gap = getX(sortedByX[i]!) - getX(sortedByX[i - 1]!);
+    if (gap > GAP_THRESHOLD_PT) {
+      boundaries.push(i);
+    }
+  }
+
+  // Single column: no reordering needed
+  if (boundaries.length <= 1) return items;
+
+  // Split into columns, sort each top-to-bottom by y, concatenate left-to-right
+  const reordered: TextItem[] = [];
+  for (let c = 0; c < boundaries.length; c++) {
+    const start = boundaries[c];
+    const end = c + 1 < boundaries.length ? boundaries[c + 1] : sortedByX.length;
+    const column = sortedByX.slice(start, end);
+    column.sort((a, b) => getY(a) - getY(b));
+    reordered.push(...column);
+  }
+
+  return reordered;
 }
 
 interface PdfjsModule {
@@ -45,7 +91,7 @@ interface MammothModule {
   }>;
 }
 
-export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFileName }: PDFExtractorProps) {
+export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFileName, isValidResume = true }: PDFExtractorProps) {
   const [mode, setMode] = useState<'upload' | 'paste'>('upload');
   const [text, setText] = useState(initialText ?? '');
   const [fileName, setFileName] = useState<string | null>(initialFileName ?? null);
@@ -158,7 +204,17 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
               typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
             );
 
-          const pageText = textItems.map((item: TextItem) => item.str).join(' ');
+          // Detect multi-column layout and reorder column-by-column when detected.
+          // Single-column pages are left completely unchanged.
+          const columnDetection = detectColumns([
+            { pageNumber: pageNum, text: '', items: textItems },
+          ]);
+          const orderedItems =
+            columnDetection.isMultiColumn && columnDetection.columnCount > 1
+              ? reorderTextItemsByColumn(textItems)
+              : textItems;
+
+          const pageText = orderedItems.map((item: TextItem) => item.str).join(' ');
 
           fullText += pageText + '\n';
 
@@ -266,12 +322,21 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
           role="status"
           aria-live="polite"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--rv-success-bg)] text-[var(--rv-success)]" aria-hidden="true">
+          <div
+            className="flex h-10 w-10 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: isValidResume ? 'var(--rv-success-bg)' : '#FEF3C7',
+              color: isValidResume ? 'var(--rv-success)' : '#D97706',
+            }}
+            aria-hidden="true"
+          >
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
             </svg>
-          </span>
-          <p className="mt-3 font-medium text-[var(--rv-ink)]">Resume loaded</p>
+          </div>
+          <p className="mt-3 font-medium text-[var(--rv-ink)]">
+            {isValidResume ? 'Resume loaded' : 'Document loaded — not a valid resume'}
+          </p>
           <p className="mt-1 max-w-full break-words text-sm text-[var(--rv-ink-secondary)]">
             {fileName ? `${fileName} · ` : ''}
             {wordCount} {wordCount === 1 ? 'word' : 'words'}

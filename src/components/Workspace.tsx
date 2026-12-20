@@ -23,6 +23,7 @@ import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib
 import { normalizeResumeDates, getDateNormalizationPreview, type DateChange } from '../lib/analysis/dateNormalizer';
 import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftStorage';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { HoverFillButton } from '@/components/ui/HoverFillButton';
 
 interface SectionCheckItemProps {
   label: string;
@@ -1356,7 +1357,7 @@ export function Workspace() {
       case 'ai-tailor':
         return (
           <div id="checkout" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Left card: Free Export & AI Prompt */}
               <section className="card p-6" aria-labelledby="free-export-heading">
                 <h2 id="free-export-heading" className="text-xl font-semibold text-gray-900 mb-4">Free Export &amp; AI Prompt</h2>
@@ -1446,7 +1447,7 @@ export function Workspace() {
               </section>
 
               {/* Right card: AI Tailor Pack — 7 Resumes for ₹49 */}
-              <section className="card p-6 border-brand/20 bg-brand/5" aria-labelledby="ai-tailor-heading">
+              <section className="card p-6 border-brand/20 bg-brand/5 lg:sticky lg:top-24" aria-labelledby="ai-tailor-heading">
                 <h2 id="ai-tailor-heading" className="text-xl font-semibold text-gray-900 mb-4">AI Tailor Pack — 7 Resumes for ₹49</h2>
                 
                 <p className="text-gray-600 text-sm mb-6">
@@ -1524,6 +1525,7 @@ export function Workspace() {
                   onReset={handleResumeReset}
                   initialText={resumeText}
                   initialFileName={resumeFileName}
+                  isValidResume={resumeValidation.isValidResume}
                 />
               </div>
 
@@ -1551,14 +1553,14 @@ export function Workspace() {
 
             {/* Primary CTA */}
             <div className="mt-8 flex flex-col items-center gap-2">
-              <button
+              <HoverFillButton
                 type="button"
                 onClick={() => setShowResults(true)}
                 disabled={!resumeText.trim()}
-                className="btn-primary w-full max-w-xs px-8 py-3.5 text-base disabled:cursor-not-allowed disabled:opacity-50"
+                className="px-7 py-3 text-base disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span>Check My Resume Free</span>
-              </button>
+              </HoverFillButton>
               <p className="text-center text-xs text-[var(--rv-ink-muted)]">
                 {!resumeText.trim()
                   ? 'Upload or paste your resume to enable the check.'
@@ -1608,15 +1610,23 @@ export function Workspace() {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-white border border-gray-200 rounded-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl">
               <div className="flex items-center gap-4">
-                <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
-                <span className="font-medium text-gray-900">Resume loaded</span>
-                <span className="text-sm text-gray-500">({resumeText.split(' ').length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})</span>
+                {resumeValidation.isValidResume ? (
+                  <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
+                ) : (
+                  <div className="w-2 h-2 bg-[#D97706] rounded-full" aria-hidden="true" />
+                )}
+                <span className="font-medium text-[var(--rv-ink)]">
+                  {resumeValidation.isValidResume ? 'Resume loaded' : 'Document loaded — not a valid resume'}
+                </span>
+                <span className="text-sm text-[var(--rv-ink-muted)]">
+                  ({resumeText.split(' ').length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})
+                </span>
                 {jdText.trim() && (
                   <>
                     <span className="w-2 h-2 bg-blue-500 rounded-full" aria-hidden="true" />
-                    <span className="font-medium text-gray-900">JD pasted</span>
+                    <span className="font-medium text-[var(--rv-ink)]">JD pasted</span>
                   </>
                 )}
               </div>

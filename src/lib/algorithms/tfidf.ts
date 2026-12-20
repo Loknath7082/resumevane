@@ -7,7 +7,10 @@
  * - Stopword filtering
  * - Lightweight Porter stemmer
  * - TF-IDF calculation
+ * - Skill canonicalization (variant spellings map to canonical forms)
  */
+
+import { canonicalizeSkill } from '@/lib/analysis/skillCanonicalizer';
 
 interface TokenizerOptions {
   stopwords?: Set<string>;
@@ -49,7 +52,7 @@ const STOPWORDS = new Set<string>([
   'build', 'builds', 'built', 'building',
   'maintain', 'maintains', 'maintained', 'maintaining',
   'manage', 'manages', 'managed', 'managing', 'management',
-  'lead', 'leads', 'led', 'leading', 'leadership',
+  'leads', 'led', 'leading', 'leadership',
   'collaborate', 'collaborates', 'collaborated', 'collaborating',
   'participate', 'participates', 'participated', 'participating',
   'review', 'reviews', 'reviewed', 'reviewing',
@@ -64,10 +67,10 @@ const STOPWORDS = new Set<string>([
   'cutting', 'edge', 'state', 'art', 'best', 'practices',
   'plus', 'bonus', 'nice', 'have', 'plus',
   'years', 'year', 'month', 'months', 'experience',
-  'senior', 'junior', 'mid', 'level', 'lead', 'principal',
-  'staff', 'architect', 'engineer', 'developer', 'programmer',
+  'mid', 'level', 'principal',
+  'staff', 'programmer',
   'software', 'application', 'applications', 'system', 'systems',
-  'web', 'mobile', 'cloud', 'backend', 'frontend', 'fullstack', 'full-stack',
+  'web', 'mobile', 'cloud', 'full-stack',
   'api', 'apis', 'rest', 'restful', 'graphql', 'grpc',
   'database', 'databases', 'nosql', 'query', 'queries',
   'cloud', 'azure', 'gcp', 'google', 'cloud', 'platform',
@@ -324,7 +327,20 @@ export async function extractKeywords(jdText: string, topN = 30): Promise<string
     }
   }
   
-  return sortedTerms.map(term => originalTerms.get(term) || term);
+  return sortedTerms.map(term => canonicalizeSkill(originalTerms.get(term) || term));
+}
+
+/**
+ * Canonicalizes an array of extracted keywords (deduplicated, sorted).
+ * Useful for JD keyword matching where variant spellings should match.
+ */
+export function canonicalizeKeywords(keywords: string[]): string[] {
+  const canonicalSet = new Set<string>();
+  for (const kw of keywords) {
+    if (!kw || !kw.trim()) continue;
+    canonicalSet.add(canonicalizeSkill(kw));
+  }
+  return Array.from(canonicalSet).sort();
 }
 
 /**

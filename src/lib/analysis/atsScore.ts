@@ -15,6 +15,9 @@
  * Non-resume documents (missing core sections) score low (<35) with amber warning.
  */
 
+// Skill canonicalization for variant-spelling matching
+import { canonicalizeSkill, canonicalizeSkills } from './skillCanonicalizer';
+
 // Weights must sum to 1.0
 export const ATS_WEIGHTS: Record<string, number> = {
   keyword_match: 0.25,
@@ -252,13 +255,16 @@ function computeSkillsCoverage(
   const content = getRenderedContent(resume);
   const resumeSkills: string[] = (content['additional']?.technicalSkills || []).filter((s: string): s is string => typeof s === 'string');
   const resumeText = extractAllText(content).toLowerCase();
-  const resumeSkillsLower = new Set(resumeSkills.map(s => s.toLowerCase()));
+  
+  // Canonicalize JD skills and resume skills so variant spellings match
+  const canonicalJdSkills = new Set(jdSkills.map(s => canonicalizeSkill(s)));
+  const canonicalResumeSkills = new Set(canonicalizeSkills(resumeSkills));
   
   let matched = 0;
   for (const skill of jdSkills) {
-    const skillLower = skill.toLowerCase();
-    // Direct skill list match or whole-word text match
-    if (resumeSkillsLower.has(skillLower) || keywordInText(skill, resumeText)) {
+    const canonical = canonicalizeSkill(skill);
+    // Direct skill list match (canonical) or whole-word text match
+    if (canonicalResumeSkills.has(canonical) || keywordInText(skill, resumeText)) {
       matched++;
     }
   }

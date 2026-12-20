@@ -115,6 +115,9 @@ const SECONDARY_SECTION_KEYWORDS = [
   'internship',
   'co-op',
   'coop',
+  'proficienc', // Technical Proficiencies
+  'capabilit',   // Key Capabilities
+  'competenc',   // Core Competencies
 ];
 
 const ALL_SECTION_KEYWORDS = [...PRIMARY_SECTION_KEYWORDS, ...SECONDARY_SECTION_KEYWORDS];
@@ -229,11 +232,13 @@ function isSectionTitle(line: Line, lineIndex: number): boolean {
   }
   
   // Fallback heuristic: Title-Case headings (e.g., Work Experience, Education,
-  // Projects, Skills) detected alongside ALL-CAPS headings.
-  // 1-4 words, letters/spaces/& only, starts with a capital, and contains a
+  // Projects, Skills, Professional Work Experience, Technical Skills & Tools,
+  // Technical Proficiencies, Key Capabilities, Core Competencies,
+  // Academic Background) detected alongside ALL-CAPS headings.
+  // 1-6 words, letters/spaces/& only, starts with a capital, and contains a
   // known section keyword.
   const wordCount_ = wordCount(text);
-  const isShortHeading = wordCount_ >= 1 && wordCount_ <= 4;
+  const isShortHeading = wordCount_ >= 1 && wordCount_ <= 6;
   const startsWithCap = startsWithCapital(text);
   const onlyLettersSpacesAmp = hasOnlyLettersSpacesAmpersands(text);
   const hasSectionKeyword = ALL_SECTION_KEYWORDS.some(kw => 
@@ -885,6 +890,27 @@ function extractSkills(sections: Section[]): SkillData {
       .filter(item => item.text.trim())
       .slice(0, 6)
       .map(item => item.text);
+  }
+  
+  // Comma/pipe-separated skill lists: extract even when no bullet symbols present.
+  // e.g. "React, TypeScript, Node.js, AWS" or "React | TypeScript | Node.js"
+  // Inspect lines before the descriptions index (or all lines when idx is 0),
+  // skipping lines that look like actual bullet descriptions.
+  const skillListLines = descriptionsLineIdx === 0 ? lines : lines.slice(0, descriptionsLineIdx);
+  const commaPipeSkills: string[] = [];
+  for (const line of skillListLines) {
+    for (const item of line.items) {
+      const text = item.text.trim();
+      if (!text) continue;
+      if (/^[\-\*\•\d+\.]\s/.test(text)) continue; // skip actual bullet lines
+      if (text.includes(',') || text.includes('|')) {
+        const parts = text.split(/[,\|]/).map(s => s.trim()).filter(s => s.length > 0);
+        commaPipeSkills.push(...parts);
+      }
+    }
+  }
+  if (commaPipeSkills.length > 0) {
+    featuredSkills = [...new Set([...featuredSkills, ...commaPipeSkills])];
   }
   
   return { featuredSkills, descriptions };

@@ -9,7 +9,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Allow inline scripts only in local `astro dev` so Vite/Astro dev scripts and React islands hydrate.
   const scriptSrc = import.meta.env.DEV
     ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com"
-    : "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com";
+    : "script-src 'self' 'sha256-tFrAgMdR3l0oLyW2oOdIj7thJDK5dlOoO7ewK9yUJhI=' 'sha256-QzWFZi+FLIx23tnm9SBU4aEgx4x8DsuASP07mfqol/c=' 'sha256-U7a72oKuFFz8D7GUHLA1NZ0ciymHmDOc9T9aVDg2rWU=' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com";
 
   response.headers.set(
     'Content-Security-Policy',

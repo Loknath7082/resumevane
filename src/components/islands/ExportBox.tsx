@@ -402,7 +402,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
       {/* Template Picker */}
       <div className="mb-6" aria-labelledby="template-heading">
         <h3 id="template-heading" className="label mb-3">Choose Template</h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3" role="radiogroup" aria-label="Resume template">
+        <div className="grid grid-cols-2 gap-3.5" role="radiogroup" aria-label="Resume template">
           {TEMPLATE_META.map((template) => (
             <TemplateCard key={template.id} template={template} />
           ))}
@@ -443,7 +443,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         <HoverFillButton
           onClick={handlePDFDownload}
           disabled={isDisabled || downloadStatus === 'pdf'}
-          className="btn-primary flex-1"
+          className="flex-1"
           aria-live="polite"
         >
           {downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}

@@ -10,7 +10,9 @@ interface HoverFillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 /**
  * Primary CTA that reveals a right-side arrow on hover / focus-visible.
  *
- * Guardrails (Tailwind v4):
+ * Pointer-anchored hover-fill:
+ * - onPointerEnter / onFocus set --rv-fill-x / --rv-fill-y so the fill ripple
+ *   expands from the pointer position (or center on keyboard focus).
  * - Rest state AND hover reveal both live in @layer components (global.css);
  *   `max-w-0`/`opacity-0` are never applied as utilities on the arrow.
  * - `inline-flex` is only added when `className` does not already carry a
@@ -20,10 +22,31 @@ export function HoverFillButton({ children, className = '', ...props }: HoverFil
   const hasResponsiveDisplay = /(^|\s)(hidden|md:inline-flex|lg:inline-flex)(\s|$)/.test(className);
   const baseDisplay = hasResponsiveDisplay ? '' : 'inline-flex';
 
+  const handlePointerEnter = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    e.currentTarget.style.setProperty('--rv-fill-x', `${x}px`);
+    e.currentTarget.style.setProperty('--rv-fill-y', `${y}px`);
+  };
+
+  const handleFocus = (e: React.FocusEvent<HTMLButtonElement>) => {
+    e.currentTarget.style.setProperty('--rv-fill-x', '50%');
+    e.currentTarget.style.setProperty('--rv-fill-y', '50%');
+  };
+
+  const handleBlur = (e: React.FocusEvent<HTMLButtonElement>) => {
+    e.currentTarget.style.removeProperty('--rv-fill-x');
+    e.currentTarget.style.removeProperty('--rv-fill-y');
+  };
+
   return (
     <button
       type="button"
       className={`hover-fill relative overflow-hidden ${baseDisplay} ${className}`.trim()}
+      onPointerEnter={handlePointerEnter}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
       {...props}
     >
       <span className="relative z-10">{children}</span>

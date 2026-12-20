@@ -120,15 +120,20 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           aria-label="ATS X-Ray view — extracted resume text"
         />
         {/* Paste fallback: used when PDF extraction is unusable */}
-        <textarea
-          id="ats-xray-paste"
-          rows={6}
-          spellCheck={false}
-          className="textarea font-mono text-sm mt-2"
-          placeholder="Paste your resume text here if PDF extraction doesn't work well..."
-          aria-label="Paste resume text directly"
-          onChange={(e) => onTextChange(e.target.value)}
-        />
+        <div className="space-y-2 pt-2 border-t border-[var(--rv-border)]">
+          <span className="text-xs font-medium text-[var(--rv-ink-muted)] uppercase tracking-wider">
+            PDF text look off? Edit or paste raw resume text below:
+          </span>
+          <textarea
+            id="ats-xray-paste"
+            rows={6}
+            spellCheck={false}
+            className="textarea font-mono text-sm mt-2"
+            placeholder="Paste your resume text here if PDF extraction doesn't work well..."
+            aria-label="Paste resume text directly"
+            onChange={(e) => onTextChange(e.target.value)}
+          />
+        </div>
       </div>
     </div>
   );

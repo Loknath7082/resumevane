@@ -40,10 +40,13 @@
   --rv-subtle: #F1F5F9;
   /* Ink */
   --rv-ink: #0F172A;
-  --rv-ink-secondary: #475569;
-  --rv-ink-muted: #64748B;
+  --rv-ink-secondary: #334155;
+  --rv-ink-muted: #475569;
   /* Border / brand */
-  --rv-border: #E2E8F0;
+  --rv-border: rgba(15, 23, 42, 0.12);
+  --rv-border-strong: rgba(15, 23, 42, 0.24);
+  --rv-bevel: rgba(15, 23, 42, 0.16);
+  --rv-input-bg: #F8FAFC;
   --rv-brand: #0D9488;
   --rv-brand-solid: #0F766E;
   --rv-brand-tint: rgba(13, 148, 136, 0.10);
@@ -63,14 +66,17 @@ html.dark {
   --rv-card-elevated: #182030;
   --rv-subtle: #182030;
   /* Ink */
-  --rv-ink: #F1F5F9;
-  --rv-ink-secondary: #94A3B8;
-  --rv-ink-muted: #64748B;
+  --rv-ink: #F8FAFC;
+  --rv-ink-secondary: #CBD5E1;
+  --rv-ink-muted: #94A3B8;
   /* Border / brand */
-  --rv-border: rgba(255, 255, 255, 0.08);
-  --rv-brand: #14B8A6;
-  --rv-brand-solid: #0D9488;
-  --rv-brand-tint: rgba(20, 184, 166, 0.14);
+  --rv-border: rgba(255, 255, 255, 0.14);
+  --rv-border-strong: rgba(255, 255, 255, 0.24);
+  --rv-bevel: rgba(255, 255, 255, 0.18);
+  --rv-input-bg: #0D121D;
+  --rv-brand: #0D9488;
+  --rv-brand-solid: #0F766E;
+  --rv-brand-tint: rgba(13, 148, 136, 0.10);
   /* Semantic */
   --rv-success: #10B981;
   --rv-success-bg: rgba(16, 185, 129, 0.14);
@@ -203,9 +209,42 @@ html.dark {
   /* ─── Hover-fill button with revealing right-side arrow ──
      Rest state AND hover reveal BOTH live in @layer components.
      Never use max-w-0 / opacity-0 Tailwind utilities on the arrow span.
+     Pointer-anchored fill: onPointerEnter/onFocus set --rv-fill-x/--rv-fill-y.
      ─── */
   .hover-fill {
     @apply relative inline-flex items-center justify-center overflow-hidden;
+    min-height: 44px;
+    border-radius: 9999px;
+    white-space: nowrap;
+    /* Monochrome Ink base: #0F172A light / #FFFFFF dark */
+    background-color: var(--rv-ink);
+    color: var(--rv-card);
+    transition: color 0.25s ease, background-color 0.25s ease;
+  }
+  html.dark .hover-fill {
+    color: #0F172A;
+  }
+  .hover-fill:hover,
+  .hover-fill:focus-visible {
+    background-color: #0D9488; /* Deep Teal fill on hover */
+    color: #FFFFFF;
+  }
+  .hover-fill span {
+    @apply relative z-10;
+  }
+  /* Pointer-anchored fill ripple: expands from --rv-fill-x/--rv-fill-y on hover/focus */
+  .hover-fill::before {
+    content: '';
+    @apply absolute inset-0 rounded-full;
+    background-color: #0D9488;
+    transform: translate(-50%, -50%) scale(0);
+    transform-origin: var(--rv-fill-x, 50%) var(--rv-fill-y, 50%);
+    transition: transform 0.45s ease;
+    z-index: 0;
+  }
+  .hover-fill:hover::before,
+  .hover-fill:focus-visible::before {
+    transform: translate(-50%, -50%) scale(2.2);
   }
   .hover-fill .hover-fill-arrow {
     @apply relative flex-shrink-0;
@@ -223,6 +262,17 @@ html.dark {
     margin-left: 8px;
   }
 
+  /* ─── Sticky header: higher opacity + deeper blur to kill scroll bleed-through ── */
+  .sticky-header {
+    @apply sticky top-0 z-40 h-16 border-b;
+    background-color: rgba(248, 249, 250, 0.94);
+    backdrop-filter: blur(12px);
+    border-color: var(--rv-border);
+  }
+  html.dark .sticky-header {
+    background-color: rgba(9, 12, 17, 0.94);
+  }
+
   /* ─── Cards ─── */
   .card {
     @apply border rounded-xl;
@@ -232,14 +282,16 @@ html.dark {
   .card-3d {
     @apply border rounded-xl;
     background-color: var(--rv-card);
-    border-color: var(--rv-border);
-    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+    border: 1px solid var(--rv-border);
+    border-bottom: 3px solid var(--rv-bevel);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(2, 6, 23, 0.06), 0 12px 26px -20px rgba(2, 6, 23, 0.45);
     transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
   }
   .card-3d:hover,
   .card-3d:focus-within {
     border-color: var(--color-brand);
-    box-shadow: 0 4px 12px -1px var(--rv-brand-tint), 0 2px 4px -1px rgb(0 0 0 / 0.06);
+    box-shadow: 0 1px 2px rgba(2, 6, 23, 0.06), 0 12px 26px -20px rgba(2, 6, 23, 0.45), 0 0 0 1px var(--rv-brand);
   }
   @media (prefers-reduced-motion: reduce) {
     .card-3d {
@@ -255,8 +307,8 @@ html.dark {
   .input,
   .textarea {
     @apply w-full px-4 py-3 rounded-lg;
-    background-color: var(--rv-card);
-    border-color: var(--rv-border);
+    background-color: var(--rv-input-bg);
+    border: 1.5px solid var(--rv-border-strong);
     color: var(--rv-ink);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
@@ -267,7 +319,7 @@ html.dark {
   .input:focus,
   .textarea:focus {
     outline: none;
-    border-color: var(--color-brand);
+    border-color: var(--rv-brand);
     box-shadow: 0 0 0 3px var(--rv-brand-tint);
   }
   .textarea {

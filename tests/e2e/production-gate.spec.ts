@@ -12,10 +12,14 @@ const ROUTES = [
   { path: '/terms', label: 'Terms' },
 ];
 
+// 6 viewports × Light & Dark mode
 const VIEWPORTS = [
   { name: 'mobile-360x800', width: 360, height: 800 },
+  { name: 'mobile-390x844', width: 390, height: 844 },
+  { name: 'mobile-430x932', width: 430, height: 932 },
   { name: 'tablet-768x1024', width: 768, height: 1024 },
   { name: 'desktop-1280x800', width: 1280, height: 800 },
+  { name: 'desktop-1440x900', width: 1440, height: 900 },
 ];
 
 type Theme = 'light' | 'dark';
@@ -84,11 +88,7 @@ test.describe('Production Gate - Route health (HTTP 200, zero errors, no overflo
             expect(filterErrors(consoleErrors).length).toBe(0);
             expect((page as any)._pageErrors.length).toBe(0);
 
-            // Zero horizontal overflow at this viewport. (document.documentElement
-            // scrollWidth can exceed window.innerWidth by ~2-3px at the 768px
-            // breakpoint purely from Chromium subpixel rounding when no element
-            // actually overflows; we tolerate that and flag anything larger as real
-            // horizontal overflow.)
+            // Zero horizontal overflow at this viewport.
             const scrollOverflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
             expect(scrollOverflowPx).toBeLessThanOrEqual(3);
           });
@@ -98,26 +98,81 @@ test.describe('Production Gate - Route health (HTTP 200, zero errors, no overflo
   }
 });
 
+test.describe('Production Gate - Automated Link Crawler', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('every internal <a href> resolves with HTTP 200 across all 7 routes', async ({ page }) => {
+    const deadLinks: string[] = [];
+    const mailtoLinks: string[] = [];
+
+    for (const route of ROUTES) {
+      const response = await page.goto(`${BASE_URL}${route.path}`);
+      await page.waitForLoadState('networkidle');
+      expect(response?.status()).toBe(200);
+
+      // Collect all anchor hrefs on the page
+      const anchors = page.locator('a[href]');
+      const count = await anchors.count();
+
+      for (let i = 0; i < count; i++) {
+        const href = await anchors.nth(i).getAttribute('href');
+        if (!href) continue;
+
+        // Skip mailto: links - validate separately
+        if (href.startsWith('mailto:')) {
+          mailtoLinks.push(`${route.path}: ${href}`);
+          continue;
+        }
+
+        // Skip hash-only links (dead # links)
+        if (href.startsWith('#') || href === '#') {
+          deadLinks.push(`${route.path}: ${href} (hash-only)`);
+          continue;
+        }
+
+        // Skip external links
+        if (href.startsWith('http://') || href.startsWith('https://')) {
+          continue;
+        }
+
+        // Fetch internal link to verify HTTP 200
+        try {
+          const linkResponse = await page.request.fetch(`${BASE_URL}${href}`);
+          if (linkResponse.status() !== 200) {
+            deadLinks.push(`${route.path}: ${href} -> HTTP ${linkResponse.status()}`);
+          }
+        } catch {
+          deadLinks.push(`${route.path}: ${href} (fetch failed)`);
+        }
+      }
+    }
+
+    expect(deadLinks.length).toBe(0);
+    // All mailto links should be properly formed (not placeholders)
+    for (const mailto of mailtoLinks) {
+      expect(mailto).not.toContain('{siteConfig.supportEmail}');
+      expect(mailto).not.toContain('supportEmail');
+      expect(mailto).toMatch(/mailto:.+@.+\..+/);
+    }
+  });
+});
+
 test.describe('Production Gate - Theme toggle & persistence', () => {
   test('switches html.dark and persists across reload', async ({ page }) => {
-    // Fresh context: no saved theme -> light by default (headless prefers light).
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
 
-    // Toggle to dark.
     const toggle = page.locator('[aria-label="Switch to dark mode"]').first();
     await expect(toggle).toBeVisible();
     await toggle.click();
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
     expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
 
-    // Reload -> dark must persist via localStorage + ThemeScript.
     await page.reload();
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
 
-    // Toggle back to light.
     const lightToggle = page.locator('[aria-label="Switch to light mode"]').first();
     await expect(lightToggle).toBeVisible();
     await lightToggle.click();
@@ -128,7 +183,7 @@ test.describe('Production Gate - Theme toggle & persistence', () => {
 test.describe('Production Gate - Mobile menu drawer (360px)', () => {
   test.use({ viewport: { width: 360, height: 800 } });
 
-  test('opens and closes cleanly', async ({ page }) => {
+  test('opens drawer, shows nav links, and closes cleanly on Escape', async ({ page }) => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
 
@@ -138,9 +193,24 @@ test.describe('Production Gate - Mobile menu drawer (360px)', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     const drawer = page.locator('#mobile-drawer');
+    await expect(drawer).toBeVisible();
+
+    // Nav links should be visible in the drawer
+    await expect(page.locator('[data-menu-close]:has-text("Home")')).toBeVisible();
+    await expect(page.locator('[data-menu-close]:has-text("About")')).toBeVisible();
+    await expect(page.locator('[data-menu-close]:has-text("Contact")')).toBeVisible();
+    await expect(page.locator('[data-menu-close]:has-text("Pricing")')).toBeVisible();
+
+    // Close via Escape key
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(drawer).toHaveClass(/hidden/);
+
+    // Re-open and close via close button
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const closeButton = page.locator('[aria-label="Close menu"]').first();
     await expect(closeButton).toBeVisible();
-
     await closeButton.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(drawer).toHaveClass(/hidden/);
@@ -162,6 +232,72 @@ test.describe('Production Gate - Footer mailto link', () => {
   });
 });
 
+test.describe('Production Gate - FaqConsole accordion', () => {
+  test.describe('desktop (1280x800)', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('switches active answers on desktop', async ({ page }) => {
+      await page.goto(`${BASE_URL}/contact`);
+      await page.waitForLoadState('networkidle');
+
+      const tabButtons = page.locator('[role="tab"]');
+      expect(await tabButtons.count()).toBeGreaterThan(0);
+
+      // Click the second tab to switch active answer
+      await tabButtons.nth(1).click();
+      await expect(tabButtons.nth(1)).toHaveAttribute('aria-expanded', 'true');
+
+      // The answer panel should show the selected question's answer
+      await expect(page.locator('#faq-answer-heading')).toHaveText('Do you use cookies or tracking?');
+    });
+  });
+
+  test.describe('mobile (360x800)', () => {
+    test.use({ viewport: { width: 360, height: 800 } });
+
+    test('accordion expands/collapses on mobile', async ({ page }) => {
+      await page.goto(`${BASE_URL}/contact`);
+      await page.waitForLoadState('networkidle');
+
+      const tabButtons = page.locator('[role="tab"]');
+      expect(await tabButtons.count()).toBeGreaterThan(0);
+
+      // On mobile, the first panel is expanded by default
+      await expect(tabButtons.first()).toHaveAttribute('aria-expanded', 'true');
+
+      // Click a different tab to collapse first and expand second
+      await tabButtons.nth(1).click();
+      await expect(tabButtons.first()).toHaveAttribute('aria-expanded', 'false');
+      await expect(tabButtons.nth(1)).toHaveAttribute('aria-expanded', 'true');
+    });
+  });
+});
+
+test.describe('Production Gate - Workspace tabs', () => {
+  const TABS = [
+    'ATS Readability',
+    'Keywords & Match',
+    'Weak & Robotic Phrases',
+    'Extra Checks',
+    'Export & AI Tailor',
+  ];
+
+  test('all tabs switch cleanly with 0 console errors', async ({ page }) => {
+    const consoleErrors = collectConsoleErrors(page);
+    await page.goto(BASE_URL);
+    await page.waitForLoadState('networkidle');
+
+    for (const tabName of TABS) {
+      const tab = page.locator('button').filter({ hasText: tabName }).first();
+      if ((await tab.count()) === 0) continue;
+
+      await tab.click();
+      await page.waitForTimeout(200);
+      expect(filterErrors(consoleErrors).length).toBe(0);
+    }
+  });
+});
+
 test.describe('Production Gate - Real resume validation', () => {
   const NON_RESUME_DOC = `## API Specification\n\nThis is a handoff / spec document, not a resume.\n\n\`\`\`json\n{ "endpoints": ["/v1/resume"] }\n\`\`\`\n\n## Milestone 3\nRelease notes for the final QA gate.\n`;
 
@@ -172,7 +308,6 @@ test.describe('Production Gate - Real resume validation', () => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
 
-    // Switch to paste mode, paste a spec/handoff doc, submit, then request the check.
     await page.locator('button:has-text("Paste resume text instead")').click();
     await page.locator('#paste-text').fill(NON_RESUME_DOC);
     await page.locator('button:has-text("Use Resume Text")').click();
