@@ -119,11 +119,11 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           className="textarea font-mono text-sm"
           aria-label="ATS X-Ray view — extracted resume text"
         />
-        {/* Paste fallback: used when PDF extraction is unusable */}
-        <div className="space-y-2 pt-2 border-t border-[var(--rv-border)]">
-          <span className="text-xs font-medium text-[var(--rv-ink-muted)] uppercase tracking-wider">
-            PDF text look off? Edit or paste raw resume text below:
-          </span>
+        {/* Paste fallback: used when PDF extraction is unusable — closed by default */}
+        <details className="mt-4 space-y-2 pt-2 border-t border-[var(--rv-border)]">
+          <summary className="cursor-pointer list-none text-xs font-medium text-[var(--rv-ink-muted)] uppercase tracking-wider select-none hover:text-[var(--rv-ink)] transition-colors">
+            PDF text look off? Edit or paste raw resume text manually
+          </summary>
           <textarea
             id="ats-xray-paste"
             rows={6}
@@ -133,7 +133,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
             aria-label="Paste resume text directly"
             onChange={(e) => onTextChange(e.target.value)}
           />
-        </div>
+        </details>
       </div>
     </div>
   );

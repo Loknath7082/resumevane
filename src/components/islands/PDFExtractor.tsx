@@ -30,6 +30,80 @@ interface TextItem {
 }
 
 /**
+ * Tolerance (in points) for treating two text items as belonging to the same
+ * visual line. pdfjs-dist transform[5] is the item's y-coordinate.
+ */
+const PDF_LINE_Y_TOLERANCE = 3;
+
+/**
+ * Vertical gap (in points) between two lines that counts as a paragraph break,
+ * rendered as a blank line (\n\n) in extracted text.
+ */
+const PDF_PARAGRAPH_GAP_PT = 10;
+
+export interface PdfLine {
+  y: number;
+  text: string;
+  /** Vertical gap to the previous line in points (0 for the first line). */
+  gapToPrev: number;
+}
+
+/**
+ * Groups pdfjs-dist text items into visual lines.
+ *
+ * - Items are clustered by rounded Y (transform[5]) within PDF_LINE_Y_TOLERANCE.
+ * - Lines are ordered top-to-bottom (descending Y).
+ * - Items within a line are ordered left-to-right (ascending X, transform[4]),
+ *   after any multi-column reordering applied by reorderTextItemsByColumn.
+ * - gapToPrev is the vertical gap to the previous line; callers use it to insert
+ *   paragraph breaks (\n\n) on larger gaps.
+ */
+export function groupPdfItemsIntoLines(items: TextItem[]): PdfLine[] {
+  if (items.length === 0) return [];
+
+  // Cluster by Y, ties by X (ascending) so each cluster is deterministic.
+  const sorted = [...items].sort((a, b) => {
+    const ya = Math.round(a.transform[5] ?? 0);
+    const yb = Math.round(b.transform[5] ?? 0);
+    if (ya !== yb) return ya - yb;
+    return (a.transform[4] ?? 0) - (b.transform[4] ?? 0);
+  });
+
+  const rawLines: Array<{ y: number; text: string }> = [];
+  let current: TextItem[] = [];
+  let currentY: number | null = null;
+
+  const flush = () => {
+    if (current.length === 0) return;
+    current.sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
+    rawLines.push({ y: currentY!, text: current.map((item) => item.str).join(' ') });
+    current = [];
+    currentY = null;
+  };
+
+  for (const item of sorted) {
+    const y = Math.round(item.transform[5] ?? 0);
+    if (currentY === null || Math.abs(y - currentY) <= PDF_LINE_Y_TOLERANCE) {
+      current.push(item);
+      if (currentY === null) currentY = y;
+    } else {
+      flush();
+      current = [item];
+      currentY = y;
+    }
+  }
+  flush();
+
+  // Top-to-bottom = descending Y (pdfjs y grows upward from the page bottom).
+  rawLines.reverse();
+
+  return rawLines.map((line, i) => ({
+    ...line,
+    gapToPrev: i === 0 ? 0 : rawLines[i - 1]!.y - line.y,
+  }));
+}
+
+/**
  * Reorders text items column-by-column for multi-column PDF layouts.
  * Clusters items by x-coordinate into columns, sorts each column top-to-bottom
  * by y-coordinate (transform[5]), then concatenates columns left-to-right.
@@ -214,7 +288,16 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
               ? reorderTextItemsByColumn(textItems)
               : textItems;
 
-          const pageText = orderedItems.map((item: TextItem) => item.str).join(' ');
+          // Group items into visual lines (top-to-bottom by Y, left-to-right by X
+          // within each line) so line breaks and paragraph gaps survive extraction.
+          const lines = groupPdfItemsIntoLines(orderedItems);
+          const parts: string[] = [];
+          lines.forEach((line, i) => {
+            // Larger vertical gap => paragraph break: insert a blank line.
+            if (i > 0 && line.gapToPrev > PDF_PARAGRAPH_GAP_PT) parts.push('');
+            parts.push(line.text);
+          });
+          const pageText = parts.join('\n');
 
           fullText += pageText + '\n';
 

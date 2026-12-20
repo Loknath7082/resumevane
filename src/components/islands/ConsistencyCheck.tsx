@@ -112,13 +112,13 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
   return (
     <section className="space-y-4" aria-live="polite" aria-label="Profile Consistency Check">
 
-      <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
-        <h4 className="font-medium text-gray-900">Paste Profile Text to Compare (runs 100% locally, no network calls)</h4>
+      <div className="space-y-4 p-4 rounded-lg bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
+        <h4 className="font-medium text-[var(--rv-ink)]">Paste Profile Text to Compare (runs 100% locally, no network calls)</h4>
 
         <div className="space-y-4">
           <div>
             <label htmlFor="linkedin-input" className="label">
-              LinkedIn Headline &amp; About Text <span className="text-gray-500 font-normal">(optional)</span>
+              LinkedIn Headline &amp; About Text <span className="text-[var(--rv-ink-muted)] font-normal">(optional)</span>
             </label>
             <textarea
               id="linkedin-input"
@@ -139,7 +139,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
           <div>
             <label htmlFor="github-input" className="label">
-              GitHub Bio / README Text <span className="text-gray-500 font-normal">(optional)</span>
+              GitHub Bio / README Text <span className="text-[var(--rv-ink-muted)] font-normal">(optional)</span>
             </label>
             <textarea
               id="github-input"
@@ -160,7 +160,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
           <div>
             <label htmlFor="portfolio-input" className="label">
-              Portfolio / Personal Site Bio Text <span className="text-gray-500 font-normal">(optional)</span>
+              Portfolio / Personal Site Bio Text <span className="text-[var(--rv-ink-muted)] font-normal">(optional)</span>
             </label>
             <textarea
               id="portfolio-input"
@@ -191,7 +191,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
 
       {results.length > 0 && (
         <div className="space-y-3">
-          <h4 className="font-medium text-gray-900">Results</h4>
+          <h4 className="font-medium text-[var(--rv-ink)]">Results</h4>
           {results.map((result, index) => (
             <div key={`${result.source}-${index}`} className="card p-4">
               <div className="flex items-center justify-between mb-2">
@@ -200,19 +200,19 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
                   {getStatusLabel(result.status)}
                 </span>
               </div>
-              <p className="text-sm text-gray-600 mb-2">{result.details}</p>
+              <p className="text-sm text-[var(--rv-ink-muted)] mb-2">{result.details}</p>
 
               {result.matches.length > 0 && (
                 <div className="mb-2">
-                  <span className="text-xs font-medium text-green-700">Matches: </span>
-                  <span className="text-xs text-gray-700">{result.matches.join(', ')}</span>
+                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Matches: </span>
+                  <span className="text-xs text-[var(--rv-ink-muted)]">{result.matches.join(', ')}</span>
                 </div>
               )}
 
               {result.mismatches.length > 0 && (
                 <div>
-                  <span className="text-xs font-medium text-red-700">Potential Mismatches: </span>
-                  <span className="text-xs text-gray-700">{result.mismatches.join(', ')}</span>
+                  <span className="text-xs font-medium text-red-700 dark:text-red-400">Potential Mismatches: </span>
+                  <span className="text-xs text-[var(--rv-ink-muted)]">{result.mismatches.join(', ')}</span>
                 </div>
               )}
             </div>
@@ -221,7 +221,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
       )}
 
       {results.length === 0 && (
-        <p className="text-gray-500 text-center py-4">Paste profile text above and run checks to see consistency results.</p>
+        <p className="text-[var(--rv-ink-muted)] text-center py-4">Paste profile text above and run checks to see consistency results.</p>
       )}
     </section>
   );

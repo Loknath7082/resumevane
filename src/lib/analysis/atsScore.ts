@@ -874,7 +874,7 @@ function generateRecommendations(
     );
   }
   
-  if (keywordScore < 60 && missingKeywords.length > 0) {
+  if (keywordScore < 60 && missingKeywords.length > 0 && subScores.keyword_match !== null) {
     const top = missingKeywords.slice(0, 5).join(', ');
     tips.push(`Add these high-priority missing keywords: ${top}.`);
   }
@@ -886,7 +886,7 @@ function generateRecommendations(
     );
   }
   
-  if (skillsScore < 60) {
+  if (skillsScore < 60 && subScores.skills_coverage !== null) {
     tips.push(
       'Expand your Skills section to include more of the tools and technologies listed in the job description.'
     );
@@ -973,7 +973,7 @@ function generateRecommendations(
 export function computeATSScore(
   refinedResume: Record<string, any>,
   jobKeywords: Record<string, any>,
-  keywordMatchPercentage: number,
+  keywordMatchPercentage: number | null,
   missingKeywords: string[],
   injectableKeywords: string[]
 ): ATSScoreResult {
@@ -1000,10 +1000,14 @@ export function computeATSScore(
   const orderedMissing = orderKeywordsByPosting(missingKeywords, jobKeywords);
   const orderedInjectable = orderKeywordsByPosting(injectableKeywords, jobKeywords);
   
+  // When no job description was provided, JD-dependent sub-scores are null (N/A)
+  // so ATS_WEIGHTS redistributes their weight across the resume-only dimensions.
+  const hasJd = keywordMatchPercentage !== null;
+
   // Compute sub-scores
   const subScores = {
-    keyword_match: Math.min(100, Math.max(0, keywordMatchPercentage)),
-    skills_coverage: computeSkillsCoverage(refinedResume, jobKeywords),
+    keyword_match: keywordMatchPercentage !== null ? Math.min(100, Math.max(0, keywordMatchPercentage)) : null,
+    skills_coverage: hasJd ? computeSkillsCoverage(refinedResume, jobKeywords) : null,
     title_match: computeTitleMatch(refinedResume, jobKeywords),
     section_completeness: computeSectionCompleteness(refinedResume),
     date_consistency: computeDateConsistency(refinedResume),

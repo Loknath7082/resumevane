@@ -9,17 +9,17 @@ interface SlopDetectorProps {
 }
 
 const SIGNAL_COLORS: Record<SlopSignal['type'], string> = {
-  'em-dash': 'bg-amber-100 text-amber-800 border-amber-300',
-  'buzzword': 'bg-red-100 text-red-800 border-red-300',
-  'reveal-bridge': 'bg-orange-100 text-orange-800 border-orange-300',
-  'staged-opener': 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  'forced-triad': 'bg-purple-100 text-purple-800 border-purple-300',
-  'inflated-verb': 'bg-pink-100 text-pink-800 border-pink-300',
-  'sentence-structure': 'bg-blue-100 text-blue-800 border-blue-300',
-  'passive-duty': 'bg-indigo-100 text-indigo-800 border-indigo-300',
-  'ai-cliche': 'bg-rose-100 text-rose-800 border-rose-300',
-  'missing-metrics': 'bg-teal-100 text-teal-800 border-teal-300',
-  'repeated-verbs': 'bg-lime-100 text-lime-800 border-lime-300',
+  'em-dash': 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-500/30',
+  'buzzword': 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-400 border-red-300 dark:border-red-500/30',
+  'reveal-bridge': 'bg-orange-100 dark:bg-orange-900/30 text-orange-800 dark:text-orange-400 border-orange-300 dark:border-orange-500/30',
+  'staged-opener': 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 border-yellow-300 dark:border-yellow-500/30',
+  'forced-triad': 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-purple-300 dark:border-purple-500/30',
+  'inflated-verb': 'bg-pink-100 dark:bg-pink-900/30 text-pink-800 dark:text-pink-400 border-pink-300 dark:border-pink-500/30',
+  'sentence-structure': 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 border-blue-300 dark:border-blue-500/30',
+  'passive-duty': 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-400 border-indigo-300 dark:border-indigo-500/30',
+  'ai-cliche': 'bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 border-rose-300 dark:border-rose-500/30',
+  'missing-metrics': 'bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-400 border-teal-300 dark:border-teal-500/30',
+  'repeated-verbs': 'bg-lime-100 dark:bg-lime-900/30 text-lime-800 dark:text-lime-400 border-lime-300 dark:border-lime-500/30',
 };
 
 const SIGNAL_LABELS: Record<SlopSignal['type'], string> = {
@@ -61,16 +61,16 @@ export function SlopDetector({ text }: SlopDetectorProps) {
 
   if (signals.length === 0) {
     return (
-      <div className="p-4 bg-green-50 border border-green-200 rounded-lg" aria-live="polite">
-        <p className="text-green-800 font-medium">No robotic phrases or clichés detected ✓</p>
-        <p className="text-green-700 text-sm mt-1">Your resume reads clean and specific.</p>
+      <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-[var(--rv-border)] dark:border-emerald-500/20" aria-live="polite">
+        <p className="text-emerald-800 dark:text-emerald-400 font-medium">No robotic phrases or clichés detected ✓</p>
+        <p className="text-emerald-700 dark:text-emerald-300 text-sm mt-1">Your resume reads clean and specific.</p>
       </div>
     );
   }
 
   return (
     <section className="space-y-3" aria-live="polite" aria-label="Weak & Robotic Phrase Detection Results">
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-[var(--rv-ink-muted)]">
         These patterns can make your resume sound generic or AI-generated. Click a card to see matched phrases, the exact line from your resume, and stronger alternatives.
       </p>
       <ul className="space-y-2" role="list">
@@ -86,7 +86,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <span className="font-medium">{SIGNAL_LABELS[signal.type]}</span>
-                  <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-white/50">
+                  <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
                     {signal.count}
                   </span>
                 </div>
@@ -97,7 +97,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
             </button>
             <div
               id={`signal-details-${index}`}
-              className={`mt-2 pl-7 pr-4 pb-4 text-sm text-gray-600 border-l-2 border-current/30 transition-all duration-200 ${expandedIndex === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}
+              className={`mt-2 pl-7 pr-4 pb-4 text-sm text-[var(--rv-ink-muted)] border-l-2 border-current/30 transition-all duration-200 ${expandedIndex === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}
               role="region"
               aria-label={`${SIGNAL_LABELS[signal.type]} explanation`}
             >
@@ -106,10 +106,10 @@ export function SlopDetector({ text }: SlopDetectorProps) {
               {/* Show exact matching line from resume with flagged phrase highlighted */}
               {signal.contextLines && signal.contextLines.length > 0 && (
                 <div className="space-y-2">
-                  <h5 className="font-medium text-gray-900 text-sm">Found in your resume:</h5>
+                  <h5 className="font-medium text-[var(--rv-ink)] text-sm">Found in your resume:</h5>
                   <ul className="space-y-1.5">
                     {signal.contextLines.slice(0, 10).map((contextLine, i) => (
-                      <li key={i} className="font-mono text-xs bg-white/50 px-2 py-1.5 rounded border border-current/20 relative">
+                      <li key={i} className="font-mono text-xs rounded px-2 py-1.5 border border-current/20 relative bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
                         {contextLine}
                         {signal.matchedPhrases && signal.matchedPhrases[i] && (
                           <span className="absolute -top-1.5 right-2 text-[10px] px-1.5 py-0.5 bg-current/20 text-current rounded">
@@ -119,7 +119,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                       </li>
                     ))}
                     {signal.contextLines.length > 10 && (
-                      <li className="text-xs text-gray-500">+ {signal.contextLines.length - 10} more</li>
+                      <li className="text-xs text-[var(--rv-ink-muted)]">+ {signal.contextLines.length - 10} more</li>
                     )}
                   </ul>
                 </div>
@@ -127,15 +127,15 @@ export function SlopDetector({ text }: SlopDetectorProps) {
               
               {signal.matchedPhrases && signal.matchedPhrases.length > 0 && !signal.contextLines && (
                 <div className="space-y-2">
-                  <h5 className="font-medium text-gray-900 text-sm">Found in your resume:</h5>
+                  <h5 className="font-medium text-[var(--rv-ink)] text-sm">Found in your resume:</h5>
                   <ul className="space-y-1.5">
                     {signal.matchedPhrases.slice(0, 10).map((phrase, i) => (
-                      <li key={i} className="font-mono text-xs bg-white/50 px-2 py-1 rounded border border-current/20">
+                      <li key={i} className="font-mono text-xs rounded px-2 py-1 border border-current/20 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
                         {phrase.length > 100 ? phrase.slice(0, 100) + '…' : phrase}
                       </li>
                     ))}
                     {signal.matchedPhrases.length > 10 && (
-                      <li className="text-xs text-gray-500">+ {signal.matchedPhrases.length - 10} more</li>
+                      <li className="text-xs text-[var(--rv-ink-muted)]">+ {signal.matchedPhrases.length - 10} more</li>
                     )}
                   </ul>
                 </div>
@@ -143,10 +143,10 @@ export function SlopDetector({ text }: SlopDetectorProps) {
               
               {signal.strongerAlternatives && signal.strongerAlternatives.length > 0 && (
                 <div className="mt-3 space-y-2">
-                  <h5 className="font-medium text-gray-900 text-sm">Stronger alternatives:</h5>
+                  <h5 className="font-medium text-[var(--rv-ink)] text-sm">Stronger alternatives:</h5>
                   <ul className="space-y-1.5">
                     {signal.strongerAlternatives.map((alt, i) => (
-                      <li key={i} className="text-sm text-green-700 bg-green-50 px-2 py-1 rounded border border-green-200">
+                      <li key={i} className="text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/35 px-2 py-1 rounded border border-[var(--rv-border)] dark:border-emerald-500/20">
                         {alt}
                       </li>
                     ))}

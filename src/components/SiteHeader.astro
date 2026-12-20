@@ -27,7 +27,7 @@ const navLinks = [
 
 <header class="sticky-header h-16" role="banner">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-    <div class="flex items-center justify-between h-full gap-4">
+    <div class="relative flex items-center justify-between h-full gap-4">
       {/* Logo / Wordmark — bold solid square RV geometric brand tile (Monochrome Ink + Deep Teal) */}
       <a href="/" class="flex items-center gap-2.5" aria-label="ResumeVane - Home">
         <svg class="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true">
@@ -48,14 +48,18 @@ const navLinks = [
         <span class="text-base font-bold tracking-tight">ResumeVane</span>
       </a>
 
-      {/* Desktop navigation pills (center): Home, About, Contact only — Pricing removed */}
-      <nav class="hidden md:flex items-center gap-1" aria-label="Main navigation">
+      {/* Desktop navigation pills (center): Home, About, Contact only — Pricing removed.
+           Absolutely centered so the right-side Pricing button (and its
+           revealing arrow) never shifts them left/right on hover (zero jerk). */}
+      <nav class="hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2" aria-label="Main navigation">
         {centerLinks.map((link) => (
           <a
             href={link.href}
             class={[
-              'tab px-3 py-2 text-sm font-medium rounded-md whitespace-nowrap',
-              isActive(link.href) ? 'tab-active' : 'tab-inactive',
+              'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+              isActive(link.href)
+                ? 'font-semibold bg-slate-900/8 text-slate-950 dark:bg-white/12 dark:text-white dark:border dark:border-white/15'
+                : 'text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] hover:bg-[var(--rv-subtle)]',
             ].join(' ')}
             aria-current={isActive(link.href) ? 'page' : undefined}
           >
@@ -69,18 +73,23 @@ const navLinks = [
         {/* Desktop-only primary Pricing CTA (right pill, hover-fill + arrow reveal) */}
         <a
           href="/pricing"
-          class="hover-fill rounded-full min-h-[44px] px-7 py-3 whitespace-nowrap hidden sm:inline-flex"
+          class="hover-fill rounded-full min-h-[38px] px-4 py-1.5 text-sm whitespace-nowrap hidden sm:inline-flex"
         >
           <span class="relative z-10">Pricing</span>
-          <svg
-            class="hover-fill-arrow w-4 h-4 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l4 4m0 0l-4 4m4-4H3" />
-          </svg>
+          <span class="hover-fill-arrow inline-flex items-center justify-center leading-none">
+            <svg
+              class="block w-4 h-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.25"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M13 5l4 4m0 0l-4 4m4-4H3" />
+            </svg>
+          </span>
         </a>
 
         {/* ThemeToggle + mobile hamburger grouped on the right (< 768px) in a single flex container */}

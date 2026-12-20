@@ -50,15 +50,20 @@ export function HoverFillButton({ children, className = '', ...props }: HoverFil
       {...props}
     >
       <span className="relative z-10">{children}</span>
-      <svg
-        className="hover-fill-arrow w-4 h-4 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l4 4m0 0l-4 4m4-4H3" />
-      </svg>
+      <span className="hover-fill-arrow inline-flex items-center justify-center leading-none">
+        <svg
+          className="block w-4 h-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2.25}
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.25} d="M13 5l4 4m0 0l-4 4m4-4H3" />
+        </svg>
+      </span>
     </button>
   );
 }

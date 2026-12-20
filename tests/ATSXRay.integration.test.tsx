@@ -83,17 +83,33 @@ describe('ATSXRay Integration', () => {
     expect(mockOnTextChange).toHaveBeenCalledWith('Modified text');
   });
 
-  it('renders text paste fallback textarea', () => {
+  it('renders text paste fallback textarea inside a <details> closed by default', () => {
     render(<ATSXRay text="Original" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
+
+    const summary = screen.getByText(/PDF text look off/);
+    expect(summary.tagName.toLowerCase()).toBe('summary');
+    const details = summary.closest('details');
+    expect(details).not.toHaveAttribute('open');
+  });
+
+  it('reveals the paste fallback textarea when the <summary> is opened', () => {
+    render(<ATSXRay text="Original" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
+
+    const summary = screen.getByText(/PDF text look off/);
+    fireEvent.click(summary);
+
+    const details = summary.closest('details');
+    expect(details).toHaveAttribute('open');
 
     const pasteTextarea = screen.getByLabelText('Paste resume text directly');
     expect(pasteTextarea).toBeInTheDocument();
     expect(pasteTextarea).toHaveAttribute('placeholder', 'Paste your resume text here if PDF extraction doesn\'t work well...');
   });
 
-  it('calls onTextChange when pasting text', () => {
+  it('calls onTextChange when pasting text (after opening summary)', () => {
     render(<ATSXRay text="Original" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
 
+    fireEvent.click(screen.getByText(/PDF text look off/));
     const pasteTextarea = screen.getByLabelText('Paste resume text directly');
     fireEvent.change(pasteTextarea, { target: { value: 'Pasted resume content' } });
 
