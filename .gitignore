@@ -5,6 +5,9 @@ node_modules/
 dist/
 build/
 
+# Internal security audit report (never commit)
+security-report.md
+
 # Playwright / test artifacts
 playwright-report/
 test-results/

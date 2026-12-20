@@ -21,8 +21,34 @@ const auth = defineMiddleware(async (context: APIContext, next: MiddlewareNext) 
 
   const env = context.locals.runtime?.env;
   if (!env?.DB) {
-    console.warn('DB binding not available, skipping auth');
-    return next();
+    return new Response(JSON.stringify({ error: 'Service unavailable' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // F-06: Same-Origin check for state-changing requests
+  const method = context.request.method;
+  const isStateChanging = method === 'POST' || method === 'PUT' || method === 'DELETE';
+  if (isStateChanging) {
+    const originHeader = context.request.headers.get('Origin');
+    if (originHeader) {
+      try {
+        const originUrl = new URL(originHeader);
+        const requestUrl = context.url;
+        if (originUrl.origin !== requestUrl.origin) {
+          return new Response(JSON.stringify({ error: 'Cross-origin request blocked' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } catch {
+        return new Response(JSON.stringify({ error: 'Invalid Origin header' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
   }
 
   const authResult = await authenticatePass(context.request, { DB: env.DB });
@@ -147,11 +173,6 @@ const rateLimit = defineMiddleware(async (context: APIContext, next: MiddlewareN
 
   // Read passHash from locals (set by auth middleware)
   const passHash = context.locals.passHash;
-  
-  // Free mode endpoints skip rate limiting
-  if (!passHash) {
-    return next();
-  }
 
   const env = context.locals.runtime?.env;
   const rateLimiter = env?.RATE_LIMITER;
@@ -161,9 +182,14 @@ const rateLimit = defineMiddleware(async (context: APIContext, next: MiddlewareN
     return next();
   }
 
-  // Use pass hash as rate limit key: pass:${passHash}
+  // F-04: Use pass hash as rate limit key, fall back to IP for unauthenticated requests
+  const cfConnectingIp = context.request.headers.get('CF-Connecting-IP');
+  const xForwardedFor = context.request.headers.get('X-Forwarded-For');
+  const remoteIp = cfConnectingIp || xForwardedFor || 'unknown';
+  const rateLimitKey = passHash ? `pass:${passHash}` : `ip:${remoteIp}`;
+
   const { success } = await rateLimiter.limit({ 
-    key: `pass:${passHash}` 
+    key: rateLimitKey 
   });
   
   if (!success) {

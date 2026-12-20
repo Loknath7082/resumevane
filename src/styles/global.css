@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* Surfaces / ink / border — respond to html.dark via --rv-* tokens */
   --color-bg: var(--rv-bg);
@@ -224,10 +226,10 @@ html.dark {
   html.dark .hover-fill {
     color: #0F172A;
   }
-  .hover-fill:hover,
+  .hover-fill:not(:disabled):hover,
   .hover-fill:focus-visible {
     background-color: #0D9488; /* Deep Teal fill on hover */
-    color: #FFFFFF;
+    color: #FFFFFF; /* crisp white text + arrow (currentColor) on teal in both modes */
   }
   .hover-fill span {
     @apply relative z-10;

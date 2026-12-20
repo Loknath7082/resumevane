@@ -251,24 +251,54 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
       return;
     }
 
+    // F-09: Read arrayBuffer and verify actual file magic bytes before parsing
+    const arrayBuffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer.slice(0, 8));
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const isDocx = file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || file.name.toLowerCase().endsWith('.docx');
+
+    if (isPdf) {
+      // PDF magic bytes: %PDF- (0x25 0x50 0x44 0x46 0x2D)
+      const pdfMagic = [0x25, 0x50, 0x44, 0x46, 0x2D];
+      const isValidPdf = pdfMagic.every((b, i) => bytes[i] === b);
+      if (!isValidPdf) {
+        setError('Invalid PDF file. The file does not appear to be a valid PDF. Please upload a genuine PDF or DOCX file.');
+        return;
+      }
+    } else if (isDocx) {
+      // DOCX magic bytes: PK\x03\x04 (0x50 0x4B 0x03 0x04) — ZIP header
+      const docxMagic = [0x50, 0x4B, 0x03, 0x04];
+      const isValidDocx = docxMagic.every((b, i) => bytes[i] === b);
+      if (!isValidDocx) {
+        setError('Invalid DOCX file. The file does not appear to be a valid DOCX. Please upload a genuine PDF or DOCX file.');
+        return;
+      }
+    }
+
     setLoading(true);
     setError(null);
 
     try {
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      if (isPdf) {
         // Handle PDF - load pdfjs on demand
         await ensurePdfjsLoaded();
 
         const pdfjs = (window as unknown as { __pdfjs?: PdfjsModule }).__pdfjs;
         if (!pdfjs) throw new Error('PDF.js not loaded');
 
-        const arrayBuffer = await file.arrayBuffer();
         const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+
+        // F-09: Cap PDF page extraction at 20 pages max to prevent client-side DoS
+        const maxPages = Math.min(pdf.numPages, 20);
+        if (pdf.numPages > 20) {
+          console.warn(`[PDFExtractor] PDF has ${pdf.numPages} pages; capping extraction at 20 pages.`);
+        }
 
         let fullText = '';
         const pageData: PageData[] = [];
 
-        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
           const page = await pdf.getPage(pageNum);
           const textContent = await page.getTextContent();
 
@@ -316,10 +346,9 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         setText(fullText);
         setFileName(file.name);
         onTextExtracted(fullText, pageData, file.name);
-      } else if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || file.name.toLowerCase().endsWith('.docx')) {
+      } else if (isDocx) {
         // Handle DOCX using mammoth (browser-only) - load on demand
         const mammoth = await loadMammoth();
-        const arrayBuffer = await file.arrayBuffer();
         const result = await mammoth.extractRawText({ arrayBuffer });
 
         const fullText = result.value;

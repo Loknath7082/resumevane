@@ -155,8 +155,8 @@ describe('Razorpay Webhook', () => {
       
       expect(response.status).toBe(200);
       const data = await response.json();
-      expect(data).toHaveProperty('pass');
-      expect(data).toHaveProperty('credits', 7);
+      expect(data).toEqual({ ok: true, status: 'processed' });
+      expect(data).not.toHaveProperty('pass');
     });
 
     it('returns 200 for failed payment without issuing pass', async () => {
@@ -249,6 +249,70 @@ describe('Razorpay Webhook', () => {
       const response = await handleWebhook(request, { runtime: { env } });
       
       expect(response.status).toBe(400);
+    });
+
+    it('returns 400 for mismatched amount (not 4900)', async () => {
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_amt',
+              order_id: 'order_test_amt',
+              status: 'captured',
+              amount: 999,
+              currency: 'INR',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(400);
+      const data = await response.json();
+      expect(data.error).toContain('amount or currency');
+    });
+
+    it('returns 400 for mismatched currency (not INR)', async () => {
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_test_cur',
+              order_id: 'order_test_cur',
+              status: 'captured',
+              amount: 4900,
+              currency: 'USD',
+            },
+          },
+        },
+      };
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-razorpay-signature': 'valid_signature',
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(400);
+      const data = await response.json();
+      expect(data.error).toContain('amount or currency');
     });
   });
 });

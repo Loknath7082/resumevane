@@ -160,7 +160,7 @@ export async function parseAIResponse<T>(
   try {
     parsed = JSON.parse(content);
   } catch (e) {
-    throw new Error(`Failed to parse AI response as JSON: ${content.slice(0, 200)}`);
+    throw new Error('Failed to parse AI response as JSON');
   }
   
   return schema.parse(parsed);

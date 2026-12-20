@@ -145,14 +145,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     });
   }
   
-  if (authResult.credits! <= 0) {
-    return new Response(JSON.stringify({ error: 'No credits remaining' }), {
-      status: 402,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  
-  // Atomic credit deduction
+  // Atomic credit deduction — single UPDATE with WHERE credits > 0 and RETURNING.
+  // No stale pre-check (TOCTOU); rely on the atomic condition and reject when null.
   const tokenHash = await hashPass(token);
   const deductResult = await env.DB.prepare(`
     UPDATE passes 
@@ -162,7 +156,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   `).bind(tokenHash).first() as { credits: number } | null;
   
   if (!deductResult) {
-    return new Response(JSON.stringify({ error: 'Credit deduction failed' }), {
+    return new Response(JSON.stringify({ error: 'No credits remaining or pass invalid' }), {
       status: 402,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -221,9 +215,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
+    // F-01: Refund 1 credit if AI call fails after deduction
+    try {
+      const tokenHash = await hashPass(token);
+      await env.DB.prepare(`
+        UPDATE passes 
+        SET credits = credits + 1 
+        WHERE token_hash = ?
+      `).bind(tokenHash).run();
+    } catch (refundError) {
+      console.error('Credit refund failed:', refundError);
+    }
     console.error('AI Tailoring error:', error);
-    const message = error instanceof Error ? error.message : 'AI tailoring failed';
-    return new Response(JSON.stringify({ error: message }), {
+    return new Response(JSON.stringify({ error: 'AI tailoring failed. Please try again.' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });

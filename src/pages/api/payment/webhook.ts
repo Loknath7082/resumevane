@@ -88,6 +88,13 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
   
   // Handle payment status
   if (status === 'captured') {
+    // F-02: Strictly verify amount and currency before issuing a Magic Pass
+    if (payment.amount !== 4900 || payment.currency !== 'INR') {
+      return new Response(JSON.stringify({ error: 'Invalid payment amount or currency' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     // Generate Magic Pass
     const { pass, hash } = await generateMagicPass();
     
@@ -101,11 +108,8 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
     `);
     await insertStmt.bind(hash, expiresAt.toISOString()).run();
     
-    return new Response(JSON.stringify({ 
-      pass, 
-      credits: 7,
-      expiresAt: expiresAt.toISOString(),
-    }), {
+    // F-03: Return minimal acknowledgment — never leak the raw pass token in webhook response
+    return new Response(JSON.stringify({ ok: true, status: 'processed' }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

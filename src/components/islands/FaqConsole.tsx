@@ -13,7 +13,7 @@ const FAQS: FAQItem[] = [
     id: 'data-storage',
     question: 'Is my data stored?',
     answer:
-      'No. Your resume and job description are processed entirely in your browser. We never see them, and nothing is uploaded to a server.',
+      'Free ATS checks run 100% locally in your browser — your resume text never leaves your device. The optional paid AI Tailor transmits your resume and job description only to generate tailored bullets, and ResumeVane stores nothing on its servers.',
   },
   {
     id: 'cookies-tracking',

@@ -49,20 +49,25 @@ export function HoverFillButton({ children, className = '', ...props }: HoverFil
       onBlur={handleBlur}
       {...props}
     >
-      <span className="relative z-10">{children}</span>
-      <span className="hover-fill-arrow inline-flex items-center justify-center leading-none">
-        <svg
-          className="block w-4 h-4 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2.25}
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.25} d="M13 5l4 4m0 0l-4 4m4-4H3" />
-        </svg>
+      {/* Single centered flex row: label + arrow. `items-center` dead-centers the
+         16x16 (w-4 h-4, strokeWidth 2.25) arrow vertically with the label so it
+         never sits slightly above center. */}
+      <span className="relative z-[2] inline-flex items-center justify-center leading-none">
+        <span className="relative z-[2]">{children}</span>
+        <span className="hover-fill-arrow relative z-[2] inline-flex items-center justify-center leading-none shrink-0">
+          <svg
+            className="block w-4 h-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2.25}
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.25} d="M13 5l4 4m0 0l-4 4m4-4H3" />
+          </svg>
+        </span>
       </span>
     </button>
   );

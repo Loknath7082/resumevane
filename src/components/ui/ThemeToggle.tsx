@@ -1,18 +1,30 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 /**
  * Light/Dark theme toggle.
  * Toggles the `html.dark` class and persists the choice to localStorage.
  * The initial class is applied by the no-FOUC ThemeScript before paint;
  * this component only drives user-initiated toggles after hydration.
+ *
+ * Hydration safety: `isDark` and `mounted` both start as `false`, so the
+ * rendered HTML is identical on SSR and initial client hydration. The
+ * `html.dark` class is read only inside `useEffect()` after mount, which
+ * eliminates React #425 / #423 hydration errors.
  */
 export function ThemeToggle() {
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    return document.documentElement.classList.contains('dark');
-  });
+  const [isDark, setIsDark] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    // Read the server-applied html.dark class only after mount so SSR and
+    // initial client HTML stay identical (zero React #425/#423 hydration errors).
+    if (document.documentElement.classList.contains('dark')) {
+      setIsDark(true);
+    }
+  }, []);
 
   const toggle = useCallback(() => {
     const root = document.documentElement;
