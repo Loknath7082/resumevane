@@ -2,6 +2,7 @@
  * POST /api/ai/tailor
  * Main AI tailoring endpoint with full middleware chain:
  * Turnstile -> Rate Limit -> Auth -> Credit Deduction -> AI -> Response
+ * Supports multi-stage flow and single-call Full Application Kit generation
  */
 
 export const prerender = false;
@@ -19,6 +20,16 @@ interface TailorRequest {
   tone: ToneProfile;
   facts?: Array<{ questionId: string; fact: string }>;
   turnstileToken: string;
+  // New fields for Full Application Kit generation
+  acceptedBullets?: Array<{
+    original: string;
+    tailored: string;
+    actionVerb: string;
+    metric: string;
+    context: string;
+    outcome: string;
+  }>;
+  generateKit?: boolean;
 }
 
 interface TailorResponse {
@@ -40,6 +51,22 @@ interface TailorResponse {
     interviewQA: Array<{ question: string; answer: string }>;
   };
   credits: number;
+  // New fields for Full Application Kit (single-call response)
+  coverLetter?: {
+    greeting: string;
+    paragraphs: string[];
+    signOff: string;
+    fullText: string;
+  };
+  interviewPrep?: Array<{
+    question: string;
+    focusArea: string;
+    talkingPoints: string[];
+  }>;
+  applicationEmail?: {
+    subject: string;
+    body: string;
+  };
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -145,11 +172,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
   
   // 5. AI Tailoring
   try {
-    // Build prompt with XML delimiters
-    const prompt = buildTailorPrompt(body.resume, body.jd, body.tone, body.facts);
+    // Build prompt with XML delimiters - includes jdMetadata if available
+    // For the kit generation stage, pass acceptedBullets as context
+    const prompt = buildTailorPrompt(
+      body.resume, 
+      body.jd, 
+      body.tone, 
+      body.facts,
+      // jdMetadata could be extracted from JD if needed
+      undefined
+    );
     
     // Get JSON Schema for strict output
     const responseFormat = getProviderSchema('openai'); // Works with OpenAI-compatible APIs
+    
+    // Adjust max_tokens for kit generation (needs more tokens for 4 artifacts)
+    const maxTokens = body.generateKit ? 6000 : 3000;
     
     // Call AI provider (provider-agnostic via AI_BASE_URL, AI_API_KEY, AI_MODEL)
     const aiResponse = await callAIProvider(env, {
@@ -158,13 +196,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ],
       response_format: responseFormat as any,
       temperature: 0.1,
-      max_tokens: 3000,
+      max_tokens: maxTokens,
     });
     
     // Parse and validate response
     const aiOutput = await parseAIResponse(aiResponse, TailorOutputSchema);
     
-    // Build response
+    // Build response with all kit artifacts
     const tailoredResponse: TailorResponse = {
       tailoredBullets: aiOutput.tailoredBullets,
       toneProfile: aiOutput.toneProfile,
@@ -172,6 +210,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       humanizedVersion: aiOutput.humanizedVersion,
       applicationPack: aiOutput.applicationPack,
       credits: remainingCredits,
+      // New fields for Full Application Kit
+      coverLetter: aiOutput.coverLetter,
+      interviewPrep: aiOutput.interviewPrep,
+      applicationEmail: aiOutput.applicationEmail,
     };
     
     return new Response(JSON.stringify(tailoredResponse), {

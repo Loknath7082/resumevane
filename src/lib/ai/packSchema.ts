@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 /**
  * Application Pack Schema - 4 artifacts for chained AI tailoring
- * Used by both tailorSchema and standalone pack generation
+ * Single source of truth for the Application Pack artifacts used by both
+ * tailorSchema and standalone pack generation.
  */
 
 // LinkedIn Sync: headline (max 220) + about (max 2600)

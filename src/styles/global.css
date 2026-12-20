@@ -1,25 +1,95 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand: oklch(0.55 0.18 260);
-  --color-brand-hover: oklch(0.50 0.20 260);
-  --color-brand-light: oklch(0.95 0.05 260);
-  --color-success: oklch(0.60 0.15 145);
-  --color-success-bg: oklch(0.95 0.05 145);
-  --color-warning: oklch(0.75 0.15 85);
-  --color-warning-bg: oklch(0.97 0.05 85);
-  --color-error: oklch(0.60 0.20 25);
-  --color-error-bg: oklch(0.97 0.05 25);
+  /* Surfaces / ink / border — respond to html.dark via --rv-* tokens */
+  --color-bg: var(--rv-bg);
+  --color-card: var(--rv-card);
+  --color-card-elevated: var(--rv-card-elevated);
+  --color-subtle: var(--rv-subtle);
+  --color-ink: var(--rv-ink);
+  --color-ink-secondary: var(--rv-ink-secondary);
+  --color-ink-muted: var(--rv-ink-muted);
+  --color-border: var(--rv-border);
+
+  /* Brand — Deep Teal (Monochrome Ink + Deep Teal palette) */
+  --color-brand: var(--rv-brand);
+  --color-brand-hover: var(--rv-brand-solid);
+
+  /* Semantic state colors (kept on crisp ink-aligned values) */
+  --color-success: #059669;
+  --color-success-bg: rgba(5, 150, 105, 0.10);
+  --color-warning: #D97706;
+  --color-warning-bg: rgba(217, 119, 6, 0.10);
+  --color-error: #DC2626;
+  --color-error-bg: rgba(220, 38, 38, 0.10);
+
   --font-sans: 'Inter', ui-sans-serif, system-ui;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --spacing: 4px;
+}
+
+/* ─────────────────────────────────────────────
+   Design tokens: Monochrome Ink + Deep Teal
+   Light (default) on :root, Dark on html.dark
+   ───────────────────────────────────────────── */
+:root {
+  /* Surfaces */
+  --rv-bg: #F8F9FA;
+  --rv-card: #FFFFFF;
+  --rv-card-elevated: #FFFFFF;
+  --rv-subtle: #F1F5F9;
+  /* Ink */
+  --rv-ink: #0F172A;
+  --rv-ink-secondary: #475569;
+  --rv-ink-muted: #64748B;
+  /* Border / brand */
+  --rv-border: #E2E8F0;
+  --rv-brand: #0D9488;
+  --rv-brand-solid: #0F766E;
+  --rv-brand-tint: rgba(13, 148, 136, 0.10);
+  /* Semantic */
+  --rv-success: #059669;
+  --rv-success-bg: rgba(5, 150, 105, 0.10);
+  --rv-warning: #D97706;
+  --rv-warning-bg: rgba(217, 119, 6, 0.10);
+  --rv-danger: #DC2626;
+  --rv-danger-bg: rgba(220, 38, 38, 0.10);
+}
+
+html.dark {
+  /* Surfaces */
+  --rv-bg: #090C11;
+  --rv-card: #111622;
+  --rv-card-elevated: #182030;
+  --rv-subtle: #182030;
+  /* Ink */
+  --rv-ink: #F1F5F9;
+  --rv-ink-secondary: #94A3B8;
+  --rv-ink-muted: #64748B;
+  /* Border / brand */
+  --rv-border: rgba(255, 255, 255, 0.08);
+  --rv-brand: #14B8A6;
+  --rv-brand-solid: #0D9488;
+  --rv-brand-tint: rgba(20, 184, 166, 0.14);
+  /* Semantic */
+  --rv-success: #10B981;
+  --rv-success-bg: rgba(16, 185, 129, 0.14);
+  --rv-warning: #F59E0B;
+  --rv-warning-bg: rgba(245, 158, 11, 0.14);
+  --rv-danger: #EF4444;
+  --rv-danger-bg: rgba(239, 68, 68, 0.14);
 }
 
 @layer base {
   html {
     @apply antialiased;
+    /* Clip any off-canvas content (e.g. screen-reader-only elements) so the
+       document never grows wider than the viewport — zero horizontal overflow. */
+    overflow-x: hidden;
   }
   body {
-    @apply bg-gray-50 text-gray-900;
+    background-color: var(--rv-bg);
+    color: var(--rv-ink);
   }
 
   /* WCAG 3:1 focus ring */
@@ -28,13 +98,15 @@
     outline-offset: 2px;
   }
 
-  /* Screen reader only utility */
+  /* Screen reader only utility — visually hidden but kept in the accessibility tree.
+     Avoid negative margins (they inflate document scrollWidth and cause spurious
+     horizontal overflow); use clipping instead. */
   .sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
     padding: 0;
-    margin: -1px;
+    margin: 0;
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
@@ -51,175 +123,28 @@
   .text-body-lg {
     @apply text-[16px] leading-relaxed;
   }
+
+  /* ─── MANDATORY Tailwind v4 guardrail: cursor: pointer ─── */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  a[href] {
+    cursor: pointer;
+  }
+
+  /* Disabled state cursor */
+  button:disabled,
+  [role="button"]:disabled,
+  [role="tab"]:disabled,
+  input[type="button"]:disabled,
+  input[type="submit"]:disabled {
+    cursor: not-allowed;
+  }
 }
 
 @layer components {
-  /* Tactile primary button with sweep animation */
-  .btn-primary {
-    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-lg overflow-hidden;
-    background-color: var(--color-brand);
-    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
-  }
-  .btn-primary::before {
-    content: '';
-    @apply absolute inset-0;
-    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
-  }
-  .btn-primary:hover::before {
-    transform: translateX(0);
-  }
-  .btn-primary:active {
-    transform: scale(0.98);
-  }
-  .btn-primary:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-  .btn-primary span {
-    @apply relative z-10;
-  }
-
-  .btn-secondary {
-    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium text-gray-700 rounded-lg border border-gray-300 bg-white;
-    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
-  }
-  .btn-secondary:hover {
-    @apply bg-gray-50 border-gray-400;
-  }
-  .btn-secondary:active {
-    transform: scale(0.98);
-  }
-  .btn-secondary:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .btn-ghost {
-    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-600 rounded-lg bg-transparent;
-    transition: background-color 0.2s ease, color 0.2s ease;
-  }
-  .btn-ghost:hover {
-    @apply bg-gray-100 text-gray-900;
-  }
-  .btn-ghost:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  /* Card base */
-  .card {
-    @apply bg-white border border-gray-200 rounded-xl shadow-sm;
-  }
-  .card-hover {
-    @apply transition-shadow duration-200 hover:shadow-md;
-  }
-
-  /* Input styles */
-  .input {
-    @apply w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder-gray-400;
-    @apply focus:ring-2 focus:ring-brand focus:border-transparent focus:outline-none;
-    @apply transition-colors duration-150;
-  }
-  .input-error {
-    @apply border-red-500 focus:ring-red-500;
-  }
-  .input-sm {
-    @apply px-3 py-2 text-sm;
-  }
-
-  /* Textarea */
-  .textarea {
-    @apply w-full px-4 py-3 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder-gray-400;
-    @apply focus:ring-2 focus:ring-brand focus:border-transparent focus:outline-none;
-    @apply transition-colors duration-150;
-    @apply resize-y min-h-[120px];
-  }
-
-  /* Label */
-  .label {
-    @apply block text-sm font-medium text-gray-700 mb-1.5;
-  }
-
-  /* Section container */
-  .section {
-    @apply bg-white border border-gray-200 rounded-xl shadow-sm p-6;
-  }
-
-  /* Tab styles */
-  .tab-list {
-    @apply flex gap-1 bg-gray-100 p-1 rounded-lg;
-  }
-  .tab {
-    @apply flex-1 px-4 py-2.5 text-sm font-medium text-gray-600 rounded-md;
-    @apply transition-colors duration-150;
-  }
-  .tab-active {
-    @apply bg-white text-gray-900 shadow-sm;
-  }
-  .tab-inactive:hover {
-    @apply bg-gray-200 text-gray-900;
-  }
-
-  /* Accordion styles */
-  .accordion-trigger {
-    @apply w-full flex items-center justify-between px-4 py-3 text-left font-medium text-gray-900 bg-white border border-gray-200 rounded-lg;
-    @apply hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent;
-    @apply transition-colors duration-150;
-  }
-  .accordion-content {
-    @apply overflow-hidden transition-all duration-200 ease-out;
-  }
-
-  /* Error boundary fallback */
-  .error-fallback {
-    @apply flex flex-col items-center justify-center min-h-[300px] px-6 text-center;
-  }
-  .error-fallback-title {
-    @apply text-xl font-semibold text-gray-900 mb-2;
-  }
-  .error-fallback-message {
-    @apply text-gray-600 mb-4 max-w-md;
-  }
-  .error-fallback-button {
-    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-lg overflow-hidden;
-    background-color: var(--color-brand);
-    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
-  }
-  .error-fallback-button::before {
-    content: '';
-    @apply absolute inset-0;
-    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
-  }
-  .error-fallback-button:hover::before {
-    transform: translateX(0);
-  }
-  .error-fallback-button:active {
-    transform: scale(0.98);
-  }
-  .error-fallback-button:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-  .error-fallback-button span {
-    @apply relative z-10;
-  }
-
-  /* Hero badge */
-  .hero-badge {
-    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full;
-    @apply text-gray-700;
-  }
-
-  /* Sticky header */
-  .sticky-header {
-    @apply sticky top-0 z-40 h-16 bg-white/95 backdrop-blur-md border-b border-gray-200;
-  }
-
-  /* Pill buttons (rounded-full) */
+  /* ─── Buttons ─── */
   .btn-primary {
     @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-full overflow-hidden;
     background-color: var(--color-brand);
@@ -238,78 +163,229 @@
   .btn-primary:active {
     transform: scale(0.98);
   }
-  .btn-primary:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
   .btn-primary span {
     @apply relative z-10;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium text-gray-700 rounded-full border border-gray-300 bg-white;
-    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium rounded-full border;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+    color: var(--rv-ink-secondary);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease, color 0.2s ease;
   }
   .btn-secondary:hover {
-    @apply bg-gray-50 border-gray-400;
+    background-color: var(--rv-subtle);
+    border-color: var(--rv-ink-muted);
   }
   .btn-secondary:active {
     transform: scale(0.98);
   }
-  .btn-secondary:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-600 rounded-full bg-transparent;
+    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium rounded-full;
+    background-color: transparent;
+    color: var(--rv-ink-secondary);
     transition: background-color 0.2s ease, color 0.2s ease;
   }
   .btn-ghost:hover {
-    @apply bg-gray-100 text-gray-900;
-  }
-  .btn-ghost:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
+    background-color: var(--rv-subtle);
+    color: var(--rv-ink);
   }
 
-  /* Card base with subtle 3D elevation */
-  .card {
-    @apply bg-white border border-gray-200 rounded-xl shadow-sm;
-  }
-  .card-hover {
-    @apply transition-shadow duration-200 hover:shadow-md;
-  }
-
-  /* Add cursor-pointer to all interactive elements */
-  button:not(:disabled),
-  a[href],
-  [role="button"]:not(:disabled),
-  [role="tab"]:not(:disabled),
-  input[type="button"],
-  input[type="submit"],
-  label[for],
-  .cursor-pointer {
-    cursor: pointer;
-  }
-
-  /* Disabled state cursor */
-  button:disabled,
-  [role="button"]:disabled,
-  [role="tab"]:disabled,
-  input[type="button"]:disabled,
-  input[type="submit"]:disabled,
   .btn-primary:disabled,
   .btn-secondary:disabled,
   .btn-ghost:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
-  /* Slide down animation for paste area */
+  /* ─── Hover-fill button with revealing right-side arrow ──
+     Rest state AND hover reveal BOTH live in @layer components.
+     Never use max-w-0 / opacity-0 Tailwind utilities on the arrow span.
+     ─── */
+  .hover-fill {
+    @apply relative inline-flex items-center justify-center overflow-hidden;
+  }
+  .hover-fill .hover-fill-arrow {
+    @apply relative flex-shrink-0;
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+    margin-left: 0;
+    transition: max-width 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+  }
+  .hover-fill:hover .hover-fill-arrow,
+  .hover-fill:focus-visible .hover-fill-arrow {
+    max-width: 200px;
+    opacity: 1;
+    transform: translateX(0);
+    margin-left: 8px;
+  }
+
+  /* ─── Cards ─── */
+  .card {
+    @apply border rounded-xl;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+  }
+  .card-3d {
+    @apply border rounded-xl;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  }
+  .card-3d:hover,
+  .card-3d:focus-within {
+    border-color: var(--color-brand);
+    box-shadow: 0 4px 12px -1px var(--rv-brand-tint), 0 2px 4px -1px rgb(0 0 0 / 0.06);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card-3d {
+      transition: none;
+    }
+    .card-3d:hover,
+    .card-3d:focus-within {
+      transform: none;
+    }
+  }
+
+  /* ─── Inputs & Textarea ─── */
+  .input,
+  .textarea {
+    @apply w-full px-4 py-3 rounded-lg;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+    color: var(--rv-ink);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .input::placeholder,
+  .textarea::placeholder {
+    color: var(--rv-ink-muted);
+  }
+  .input:focus,
+  .textarea:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px var(--rv-brand-tint);
+  }
+  .textarea {
+    @apply resize-y min-h-[120px];
+  }
+  .input-sm {
+    @apply px-3 py-2 text-sm;
+  }
+  .input-error {
+    border-color: var(--color-error);
+    box-shadow: 0 0 0 3px var(--rv-danger-bg);
+  }
+
+  /* ─── Labels ─── */
+  .label {
+    @apply block text-sm font-medium mb-1.5;
+    color: var(--rv-ink-secondary);
+  }
+
+  /* ─── Section container ─── */
+  .section {
+    @apply border rounded-xl p-6;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+  }
+
+  /* ─── Tab pills ─── */
+  .tab-list {
+    @apply flex flex-wrap gap-1 p-1 rounded-lg;
+    background-color: var(--rv-subtle);
+    border-color: var(--rv-border);
+  }
+  .tab {
+    @apply px-4 py-2.5 text-sm font-medium rounded-md whitespace-nowrap;
+    color: var(--rv-ink-secondary);
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+  .tab-active {
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+    color: var(--rv-ink);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08);
+  }
+  .tab-inactive:hover {
+    background-color: var(--rv-subtle);
+    color: var(--rv-ink);
+  }
+
+  /* ─── Accordion ─── */
+  .accordion-trigger {
+    @apply w-full flex items-center justify-between px-4 py-3 text-left font-medium rounded-lg;
+    background-color: var(--rv-card);
+    border-color: var(--rv-border);
+    color: var(--rv-ink);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .accordion-trigger:hover {
+    background-color: var(--rv-subtle);
+  }
+  .accordion-content {
+    @apply overflow-hidden transition-all duration-200 ease-out;
+  }
+
+  /* ─── Badges ─── */
+  .badge-success {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
+    background-color: var(--rv-success-bg);
+    color: var(--rv-success);
+  }
+  .badge-warning {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
+    background-color: var(--rv-warning-bg);
+    color: var(--rv-warning);
+  }
+  .badge-error {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
+    background-color: var(--rv-danger-bg);
+    color: var(--rv-danger);
+  }
+  .badge-neutral {
+    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
+    background-color: var(--rv-subtle);
+    color: var(--rv-ink-muted);
+  }
+
+  /* ─── Hero badge ─── */
+  .hero-badge {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full;
+    background-color: rgba(255, 255, 255, 0.9);
+    backdrop-blur: sm;
+    border-color: var(--rv-border);
+    color: var(--rv-ink-secondary);
+  }
+  html.dark .hero-badge {
+    background-color: rgba(15, 23, 42, 0.8);
+    border-color: var(--rv-border);
+  }
+
+  /* ─── Sticky header ─── */
+  .sticky-header {
+    @apply sticky top-0 z-40 h-16 border-b;
+    background-color: rgba(248, 249, 250, 0.8);
+    backdrop-blur: md;
+    border-color: var(--rv-border);
+  }
+  html.dark .sticky-header {
+    background-color: rgba(9, 12, 17, 0.8);
+  }
+
+  /* ─── Dialog modals: prevent Tailwind preflight pinning to top-left ─── */
+  dialog {
+    margin: auto;
+  }
+
+  /* ─── Animations ─── */
   .animate-slide-down {
     animation: slideDown 0.2s ease-out;
   }
-
   @keyframes slideDown {
     from {
       opacity: 0;
@@ -321,17 +397,26 @@
     }
   }
 
-  /* Badge styles for ConsistencyCheck */
-  .badge-success {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-800;
+  /* ─── Error boundary fallback (kept for compatibility) ─── */
+  .error-fallback {
+    @apply flex flex-col items-center justify-center min-h-[300px] px-6 text-center;
   }
-  .badge-warning {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-amber-100 text-amber-800;
+  .error-fallback-title {
+    @apply text-xl font-semibold mb-2;
+    color: var(--rv-ink);
   }
-  .badge-error {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-800;
+  .error-fallback-message {
+    @apply text-gray-600 mb-4 max-w-md;
+    color: var(--rv-ink-secondary);
   }
-  .badge-neutral {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700;
+}
+
+/* Neutralize Tailwind's sr-only utility negative margin. Its margin:-1px pushes
+   screen-reader-only content off-canvas and inflates document.scrollWidth,
+   causing spurious horizontal overflow at narrow viewports. This override keeps
+   the content clipped without shifting the layout. */
+@layer utilities {
+  .sr-only {
+    margin: 0;
   }
 }

@@ -13,9 +13,10 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'node',
+    environment: 'jsdom',
     globals: true,
-    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'tests/**/*.spec.ts', 'tests/**/*.spec.tsx'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
+    exclude: ['tests/e2e/**', '**/*.spec.ts', '**/*.spec.tsx', 'node_modules/**', 'dist/**'],
     setupFiles: ['./tests/setup.ts'],
     testTimeout: 30000,
     pool: 'threads',

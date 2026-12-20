@@ -2,8 +2,15 @@
 
 import { useState, useCallback, useRef } from 'react';
 
+interface RazorpayPaymentResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
 interface RazorpayCheckoutProps {
   email?: string;
+  onSuccess?: (pass: RazorpayPaymentResponse, credits: number) => void;
 }
 
 interface RazorpayOptions {
@@ -41,7 +48,7 @@ interface CreateOrderResponse {
   currency: string;
 }
 
-export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
+export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scriptLoaded, setScriptLoaded] = useState(false);
@@ -120,7 +127,8 @@ export function RazorpayCheckout({ email }: RazorpayCheckoutProps) {
           color: '#2563eb',
         },
         handler: (response) => {
-          // Payment successful - the webhook will handle pass issuance
+          // Payment successful - notify parent, then the webhook handles pass issuance
+          onSuccess?.(response, amount);
           window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
         },
         modal: {

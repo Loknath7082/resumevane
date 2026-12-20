@@ -1,10 +1,13 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
 interface PDFExtractorProps {
-  onTextExtracted: (text: string, pageData: PageData[]) => void;
+  onTextExtracted: (text: string, pageData: PageData[], fileName?: string) => void;
+  onReset?: () => void;
+  initialText?: string;
+  initialFileName?: string | null;
 }
 
 interface PageData {
@@ -35,22 +38,31 @@ interface PdfjsModule {
   GlobalWorkerOptions: { workerSrc: string };
 }
 
-export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
-  const [text, setText] = useState('');
+interface MammothModule {
+  extractRawText: (input: { arrayBuffer: ArrayBuffer }) => Promise<{
+    value: string;
+    messages: unknown[];
+  }>;
+}
+
+export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFileName }: PDFExtractorProps) {
+  const [mode, setMode] = useState<'upload' | 'paste'>('upload');
+  const [text, setText] = useState(initialText ?? '');
+  const [fileName, setFileName] = useState<string | null>(initialFileName ?? null);
+  const [pasteText, setPasteText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showPasteArea, setShowPasteArea] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pdfjsLoaded, setPdfjsLoaded] = useState(false);
   const [pdfjsError, setPdfjsError] = useState<string | null>(null);
   const pdfjsLoadPromise = useRef<Promise<void> | null>(null);
-  const mammothLoadPromise = useRef<Promise<void> | null>(null);
+  const mammothLoadPromise = useRef<Promise<MammothModule> | null>(null);
 
   // Load pdfjs-dist on demand (when user selects/drops a PDF file)
   const ensurePdfjsLoaded = useCallback(async (): Promise<void> => {
     if (pdfjsLoaded) return;
     if (pdfjsError) throw new Error(pdfjsError);
-    
+
     if (pdfjsLoadPromise.current) {
       return pdfjsLoadPromise.current;
     }
@@ -73,17 +85,33 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
     return pdfjsLoadPromise.current;
   }, [pdfjsLoaded, pdfjsError]);
 
-  // Load mammoth on demand (when user selects/drops a DOCX file)
-  const ensureMammothLoaded = useCallback(async (): Promise<void> => {
+  // Load mammoth browser bundle on demand (when user selects/drops a DOCX file)
+  const loadMammoth = useCallback(async (): Promise<MammothModule> => {
     if (mammothLoadPromise.current) {
       return mammothLoadPromise.current;
     }
 
     mammothLoadPromise.current = (async () => {
       try {
-        await import('mammoth');
-      } catch {
-        throw new Error('Failed to load DOCX parser. Please try again.');
+        // Use Mammoth's browser bundle directly. The UMD/CJS export shape differs
+        // between Vite dev (pre-bundled) and production builds, so accept both.
+        // @ts-expect-error - mammoth.browser.js does not ship TypeScript declarations
+        const loaded: unknown = await import('mammoth/mammoth.browser.js');
+        const mod = loaded as Partial<MammothModule> & { default?: Partial<MammothModule> };
+        const mammoth = typeof mod.extractRawText === 'function' ? mod : mod.default;
+
+        if (!mammoth || typeof mammoth.extractRawText !== 'function') {
+          throw new Error('DOCX parser loaded but extractRawText is unavailable.');
+        }
+
+        return { extractRawText: mammoth.extractRawText };
+      } catch (err) {
+        if (import.meta.env.DEV) {
+          console.error('[PDFExtractor] Failed to load DOCX parser:', err);
+        }
+        // Allow the user to retry after a transient loading failure.
+        mammothLoadPromise.current = null;
+        throw new Error('Failed to load DOCX parser. Please try again.', { cause: err });
       }
     })();
 
@@ -110,7 +138,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
         // Handle PDF - load pdfjs on demand
         await ensurePdfjsLoaded();
-        
+
         const pdfjs = (window as unknown as { __pdfjs?: PdfjsModule }).__pdfjs;
         if (!pdfjs) throw new Error('PDF.js not loaded');
 
@@ -126,7 +154,7 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
 
           // Filter for TextItem only (has 'str' property)
           const textItems = textContent.items
-            .filter((item: unknown): item is TextItem => 
+            .filter((item: unknown): item is TextItem =>
               typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
             );
 
@@ -141,189 +169,247 @@ export function PDFExtractor({ onTextExtracted }: PDFExtractorProps) {
           });
         }
 
+        if (!fullText.trim()) {
+          setError('No readable text found in this PDF. Try pasting your resume text instead.');
+          return;
+        }
+
         setText(fullText);
-        onTextExtracted(fullText, pageData);
+        setFileName(file.name);
+        onTextExtracted(fullText, pageData, file.name);
       } else if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || file.name.toLowerCase().endsWith('.docx')) {
         // Handle DOCX using mammoth (browser-only) - load on demand
-        await ensureMammothLoaded();
-        
-        const mammoth = await import('mammoth');
+        const mammoth = await loadMammoth();
         const arrayBuffer = await file.arrayBuffer();
         const result = await mammoth.extractRawText({ arrayBuffer });
-        
+
         const fullText = result.value;
         const messages = result.messages; // Any warnings (e.g., unsupported features)
-        
+
         if (messages.length > 0) {
           console.warn('DOCX extraction warnings:', messages);
         }
-        
+
+        if (!fullText.trim()) {
+          setError('No readable text found in this DOCX. Try pasting your resume text instead.');
+          return;
+        }
+
         // Create a single page data entry for DOCX
         const pageData: PageData[] = [{
           pageNumber: 1,
           text: fullText,
           items: [],
         }];
-        
+
         setText(fullText);
-        setShowPasteArea(false);
-        onTextExtracted(fullText, pageData);
+        setFileName(file.name);
+        onTextExtracted(fullText, pageData, file.name);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to extract text from file';
       setError(message);
       setText('');
+      setFileName(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     } finally {
       setLoading(false);
     }
-  }, [ensurePdfjsLoaded, ensureMammothLoaded]);
+  }, [ensurePdfjsLoaded, loadMammoth, onTextExtracted]);
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) handleFile(file);
   };
 
-  const handlePaste = (e: FormEvent<HTMLTextAreaElement>) => {
+  const handlePasteSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const pastedText = e.currentTarget.value;
-    if (pastedText.trim()) {
-      setText(pastedText);
-      setShowPasteArea(false);
-      onTextExtracted(pastedText, []);
-    }
+    if (!pasteText.trim()) return;
+    setError(null);
+    setText(pasteText);
+    setFileName(null);
+    onTextExtracted(pasteText, []);
   };
 
-  const clearFile = () => {
+  const resetResume = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
     setText('');
+    setFileName(null);
+    setPasteText('');
     setError(null);
+    setMode('upload');
+    onReset?.();
   };
+
+  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   if (pdfjsError) {
     return (
-      <div className="space-y-4">
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+      <div className="flex flex-1 flex-col">
+        <div className="rounded-lg border border-[var(--rv-danger)] bg-[var(--rv-danger-bg)] p-4 text-[var(--rv-danger)]" role="alert">
           {pdfjsError}
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <label htmlFor="pdf-upload" className="label">
-          Upload Resume (PDF or DOCX, max 5MB)
-        </label>
+  // Loaded confirmation state
+  if (text) {
+    return (
+      <div className="flex flex-1 flex-col">
         <div
-          className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-brand hover:bg-brand/5 transition-colors cursor-pointer"
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.currentTarget.classList.add('border-brand', 'bg-brand/5');
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            e.currentTarget.classList.remove('border-brand', 'bg-brand/5');
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            e.currentTarget.classList.remove('border-brand', 'bg-brand/5');
-            const file = e.dataTransfer.files[0];
-            if (file) handleFile(file);
-          }}
-          onClick={() => fileInputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              fileInputRef.current?.click();
-            }
-          }}
+          className="flex flex-1 flex-col items-center justify-center rounded-xl border border-[var(--rv-success)] bg-[var(--rv-success-bg)] px-4 py-6 text-center"
+          role="status"
+          aria-live="polite"
         >
-          <input
-            ref={fileInputRef}
-            id="pdf-upload"
-            type="file"
-            accept=".pdf,.docx"
-            onChange={handleFileSelect}
-            className="sr-only"
-            aria-describedby="pdf-upload-hint"
-            disabled={loading}
-          />
-          <div className="space-y-2">
-            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--rv-success-bg)] text-[var(--rv-success)]" aria-hidden="true">
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
             </svg>
-            <p className="text-gray-600">
-              Drag & drop a PDF or DOCX file here, or click to browse
-            </p>
-            <p className="text-sm text-gray-500">Maximum 5MB</p>
-          </div>
+          </span>
+          <p className="mt-3 font-medium text-[var(--rv-ink)]">Resume loaded</p>
+          <p className="mt-1 max-w-full break-words text-sm text-[var(--rv-ink-secondary)]">
+            {fileName ? `${fileName} · ` : ''}
+            {wordCount} {wordCount === 1 ? 'word' : 'words'}
+          </p>
+          <button
+            type="button"
+            onClick={resetResume}
+            className="mt-3 text-sm text-[var(--rv-brand)] hover:underline cursor-pointer"
+          >
+            Change file
+          </button>
         </div>
-        <p id="pdf-upload-hint" className="mt-1 text-sm text-gray-500">
-          Text is extracted client-side — your resume never leaves your browser.
-        </p>
       </div>
+    );
+  }
 
+  return (
+    <div className="flex flex-1 flex-col gap-3">
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+        <div className="rounded-lg border border-[var(--rv-danger)] bg-[var(--rv-danger-bg)] px-3 py-2 text-sm text-[var(--rv-danger)]" role="alert">
           {error}
         </div>
       )}
 
-      {text && (
-        <div className="space-y-2">
-          <label htmlFor="extracted-text" className="label">
-            Extracted Text (copyable)
-          </label>
-          <textarea
-            id="extracted-text"
-            value={text}
-            readOnly
-            rows={10}
-            className="textarea font-mono text-sm bg-gray-50"
-            aria-label="Extracted resume text"
-          />
-        </div>
-      )}
-
-      {!text && (
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => setShowPasteArea(true)}
-            className="btn-secondary text-sm w-full"
-            aria-expanded={showPasteArea}
-            aria-controls="paste-text-area"
+      {mode === 'upload' ? (
+        <div className="flex flex-1 flex-col">
+          <div
+            className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--rv-border)] px-6 py-8 text-center transition-colors hover:border-[var(--rv-brand)] hover:bg-[var(--rv-brand-tint)]"
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.currentTarget.classList.add('border-brand', 'bg-brand/5');
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.currentTarget.classList.remove('border-brand', 'bg-brand/5');
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.currentTarget.classList.remove('border-brand', 'bg-brand/5');
+              if (loading) return;
+              const file = e.dataTransfer.files[0];
+              if (file) handleFile(file);
+            }}
+            onClick={() => {
+              if (!loading) fileInputRef.current?.click();
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label="Upload resume PDF or DOCX"
+            aria-disabled={loading}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !loading) {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
           >
-            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            Or paste resume text instead
-          </button>
-        </div>
-      )}
+            <input
+              ref={fileInputRef}
+              id="pdf-upload"
+              type="file"
+              accept=".pdf,.docx"
+              onChange={handleFileSelect}
+              className="sr-only"
+              aria-label="Choose a resume file"
+              disabled={loading}
+            />
+            {loading ? (
+              <>
+                <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true" />
+                <p className="mt-2 text-sm text-gray-600">Reading your resume…</p>
+              </>
+            ) : (
+              <>
+                <svg className="h-7 w-7 text-[var(--rv-ink-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                <p className="mt-2 text-sm text-[var(--rv-ink)]">
+                  <span className="font-medium text-[var(--rv-ink)]">Click to upload</span> or drag &amp; drop
+                </p>
+                <p className="mt-1 text-xs text-[var(--rv-ink-muted)]">PDF or DOCX · Max 5MB</p>
+              </>
+            )}
+          </div>
 
-      {showPasteArea && (
-        <div id="paste-text-area" className="space-y-2 animate-slide-down">
-          <label htmlFor="paste-text" className="label">
-            Paste Resume Text Directly
-          </label>
-          <textarea
-            id="paste-text"
-            onSubmit={handlePaste}
-            rows={6}
-            className="textarea"
-            placeholder="Paste your resume text here if file extraction doesn't work well..."
-            aria-label="Paste resume text directly"
-            autoFocus
-          />
-          <p className="text-sm text-gray-500">
-            Press Ctrl+Enter (Cmd+Enter on Mac) to submit pasted text.
-          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <span className="badge-neutral px-3 py-1.5 text-xs">PDF</span>
+            <span className="badge-neutral px-3 py-1.5 text-xs">DOCX</span>
+          </div>
+
+          <div className="mt-3 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('paste');
+              }}
+              className="text-sm text-[var(--rv-brand)] hover:underline cursor-pointer"
+            >
+              Paste resume text instead
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col">
+          <form onSubmit={handlePasteSubmit} className="flex flex-1 flex-col">
+            <label htmlFor="paste-text" className="label">
+              Paste resume text
+            </label>
+            <textarea
+              id="paste-text"
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              rows={8}
+              className="textarea flex-1"
+              placeholder="Paste your resume text here..."
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!pasteText.trim()}
+              className="btn-secondary mt-3 w-full disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>Use Resume Text</span>
+            </button>
+          </form>
+          <div className="mt-3 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('upload');
+              }}
+              className="text-sm text-[var(--rv-brand)] hover:underline cursor-pointer"
+            >
+              Upload PDF/DOCX instead
+            </button>
+          </div>
         </div>
       )}
     </div>

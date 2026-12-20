@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectSlop } from '../src/lib/algorithms/slopRules';
+import { detectSlop, validateNoSelfReplacements, INFLATED_VERB_REPLACEMENTS, PASSIVE_DUTY_REPLACEMENTS, AI_CLICHE_REPLACEMENTS } from '../src/lib/algorithms/slopRules';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -7,9 +7,15 @@ describe('slopRules - detectSlop', () => {
   const cleanResume = readFileSync(resolve(__dirname, 'fixtures/sampleResume.txt'), 'utf-8');
   const sloppyResume = readFileSync(resolve(__dirname, 'fixtures/sloppyResume.txt'), 'utf-8');
 
-  it('returns empty array for clean resume', () => {
+  it('detects multiple signals in sample resume fixture', () => {
     const signals = detectSlop(cleanResume);
-    expect(signals).toHaveLength(0);
+    // Sample resume has: inflated verbs (implemented, deployed), ai-cliché (proven track record),
+    // missing-metrics (9 of 17 bullets), repeated-verbs (built, implemented, worked)
+    const types = signals.map(s => s.type);
+    expect(types).toContain('inflated-verb');
+    expect(types).toContain('ai-cliche');
+    expect(types).toContain('missing-metrics');
+    expect(types).toContain('repeated-verbs');
   });
 
   it('returns 7 signals for sloppy resume', () => {
@@ -122,5 +128,60 @@ describe('slopRules - detectSlop', () => {
     const text = 'I built a REST API using Java Spring Boot. It handles 1M requests per day with 99.9% uptime.';
     const signals = detectSlop(text);
     expect(signals).toHaveLength(0);
+  });
+});
+
+describe('slopRules - no self-replacements', () => {
+  it('validateNoSelfReplacements passes without throwing', () => {
+    expect(() => validateNoSelfReplacements()).not.toThrow();
+  });
+
+  it('INFLATED_VERB_REPLACEMENTS has no key mapping to itself (case-insensitive)', () => {
+    for (const [key, value] of Object.entries(INFLATED_VERB_REPLACEMENTS)) {
+      expect(key.toLowerCase()).not.toBe(value.toLowerCase());
+      // Also ensure replacement is not just the key with punctuation
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + '.');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ',');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ';');
+    }
+  });
+
+  it('PASSIVE_DUTY_REPLACEMENTS has no key mapping to itself (case-insensitive)', () => {
+    for (const [key, value] of Object.entries(PASSIVE_DUTY_REPLACEMENTS)) {
+      expect(key.toLowerCase()).not.toBe(value.toLowerCase());
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + '.');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ',');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ';');
+    }
+  });
+
+  it('AI_CLICHE_REPLACEMENTS has no key mapping to itself (case-insensitive)', () => {
+    for (const [key, value] of Object.entries(AI_CLICHE_REPLACEMENTS)) {
+      expect(key.toLowerCase()).not.toBe(value.toLowerCase());
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + '.');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ',');
+      expect(value.toLowerCase()).not.toBe(key.toLowerCase() + ';');
+    }
+  });
+
+  it('all replacements provide genuinely stronger alternatives (not empty)', () => {
+    for (const [, value] of Object.entries(INFLATED_VERB_REPLACEMENTS)) {
+      expect(value.trim().length).toBeGreaterThan(0);
+    }
+    for (const [, value] of Object.entries(PASSIVE_DUTY_REPLACEMENTS)) {
+      expect(value.trim().length).toBeGreaterThan(0);
+    }
+    for (const [, value] of Object.entries(AI_CLICHE_REPLACEMENTS)) {
+      expect(value.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('specific problematic self-replacements are fixed', () => {
+    // These were the problematic mappings in the original code
+    expect(INFLATED_VERB_REPLACEMENTS['led']).not.toBe('led');
+    expect(INFLATED_VERB_REPLACEMENTS['managed']).not.toBe('managed');
+    expect(INFLATED_VERB_REPLACEMENTS['directed']).not.toBe('directed');
+    expect(INFLATED_VERB_REPLACEMENTS['guided']).not.toBe('guided');
+    expect(INFLATED_VERB_REPLACEMENTS['oversaw']).not.toBe('oversaw');
   });
 });

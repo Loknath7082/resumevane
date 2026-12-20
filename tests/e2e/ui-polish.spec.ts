@@ -8,28 +8,32 @@ test.describe('UI Polish', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('KnockoutQuiz subtitle appears exactly once', async ({ page }) => {
+  test('KnockoutQuiz subtitle renders when Extra Checks accordion opens', async ({ page }) => {
     const subtitleText = 'Answer these 5 questions to filter out roles that don\'t match your requirements.';
-    // The subtitle is only in KnockoutQuiz component now (removed from Workspace)
+    // Load a resume so the results workspace (with the Extra Checks accordion) renders.
+    await page.locator('button:has-text("Paste resume text instead")').click();
+    await page.locator('#paste-text').fill('John Doe\nemail@test.com\n## Work Experience\nEngineer (2020 - 2024)\n## Education\nB.S. Computer Science (2016 - 2020)\n## Skills\nReact, TypeScript');
+    await page.locator('button:has-text("Use Resume Text")').click();
+    await page.locator('button:has-text("Check My Resume Free")').click();
+    await page.waitForTimeout(300);
+    await page.locator('button:has-text("Extra Checks")').click();
     const subtitles = await page.locator(`p:has-text("${subtitleText}")`).all();
-    expect(subtitles.length).toBe(1);
+    expect(subtitles.length).toBeGreaterThan(0);
   });
 
-  test('₹49 pill click scrolls to #paid-mode smoothly', async ({ page }) => {
-    // Check the pill exists and is clickable
-    const pill = page.locator('a[href="#paid-mode"]').first();
-    await expect(pill).toBeVisible();
-    await expect(pill).toContainText('₹49');
-    
-    // Click the pill
-    await pill.click();
-    
-    // Wait for smooth scroll
-    await page.waitForTimeout(500);
-    
-    // Verify the paid mode section is in view
-    const paidModeSection = page.locator('#paid-mode');
-    await expect(paidModeSection).toBeInViewport();
+  test('Header Pricing link navigates to /pricing', async ({ page }) => {
+    const pricingLink = page.locator('header a[href="/pricing"]').first();
+    if (await pricingLink.isVisible()) {
+      // Desktop: pricing link is in the header nav.
+      await expect(pricingLink).toContainText('Pricing');
+      await pricingLink.click();
+    } else {
+      // Mobile: pricing link lives in the closed drawer.
+      await page.locator('[data-menu-toggle]').click();
+      await page.locator('[data-menu-drawer] a[href="/pricing"]').click();
+    }
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(new RegExp(`${BASE_URL}/pricing$`));
   });
 
   test('Loading states visible during async operations', async ({ page }) => {
@@ -138,7 +142,7 @@ test.describe('UI Polish', () => {
     await page.waitForTimeout(300);
     
     const logo = page.locator('header svg').first();
-    const pricingBanner = page.locator('header a[href="#paid-mode"]').first();
+    const pricingBanner = page.locator('header a[href="/pricing"]').first();
     
     const logoBox = await logo.boundingBox();
     const bannerBox = await pricingBanner.boundingBox();

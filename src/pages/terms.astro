@@ -1,6 +1,7 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -12,40 +13,41 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/terms" title={siteConfig.compliance.terms} description={siteConfig.compliance.terms} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+  <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
     <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="terms-heading" class="mb-12">
-        <h2 id="terms-heading" class="text-2xl font-semibold text-gray-900 mb-4">Terms of Service</h2>
-        <p class="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+        <h2 id="terms-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Terms of Service</h2>
+        <p class="text-sm text-[var(--rv-ink-muted)] mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
 
         <div class="prose prose-gray max-w-none space-y-8">
           <section aria-labelledby="acceptance-heading">
-            <h3 id="acceptance-heading" class="text-xl font-semibold text-gray-900">Acceptance of Terms</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="acceptance-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Acceptance of Terms</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               By using {siteConfig.name}, you agree to these Terms. If you don't agree, don't use the service.
             </p>
           </section>
 
           <section aria-labelledby="service-heading">
-            <h3 id="service-heading" class="text-xl font-semibold text-gray-900">Service Description</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="service-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Service Description</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               {siteConfig.name} provides client-side resume analysis tools: PDF text extraction, ATS formatting checks, keyword matching, buzzword & cliché detection, cross-profile consistency verification, smart prompt generation, and ATS-safe PDF/DOCX export. Paid Magic Pass credits unlock AI tailoring, evidence interviewing, and application pack generation.
             </p>
           </section>
 
           <section aria-labelledby="free-use-heading">
-            <h3 id="free-use-heading" class="text-xl font-semibold text-gray-900">Free Use</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="free-use-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Free Use</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               All core features are free forever. No account, no trial, no time limits. You may use the free features for personal, non-commercial job applications.
             </p>
           </section>
 
           <section aria-labelledby="paid-credits-heading">
-            <h3 id="paid-credits-heading" class="text-xl font-semibold text-gray-900">Magic Pass Credits</h3>
-            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+            <h3 id="paid-credits-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Magic Pass Credits</h3>
+            <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>₹{siteConfig.priceInr} for {siteConfig.creditsPerPack} credits</li>
               <li>Credits never expire</li>
               <li>Stored locally in your browser (IndexedDB)</li>
@@ -55,8 +57,8 @@ import '@/styles/global.css';
           </section>
 
           <section aria-labelledby="user-responsibilities-heading">
-            <h3 id="user-responsibilities-heading" class="text-xl font-semibold text-gray-900">Your Responsibilities</h3>
-            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+            <h3 id="user-responsibilities-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Your Responsibilities</h3>
+            <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>Provide accurate information in your resume</li>
               <li>Don't use the service for fraudulent applications</li>
               <li>Don't reverse-engineer, scrape, or overload the service</li>
@@ -65,29 +67,29 @@ import '@/styles/global.css';
           </section>
 
           <section aria-labelledby="disclaimer-heading">
-            <h3 id="disclaimer-heading" class="text-xl font-semibold text-gray-900">Disclaimers</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="disclaimer-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Disclaimers</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               The service is provided "as is" without warranties. We don't guarantee job interviews, ATS pass rates, or specific outcomes. Analysis results are algorithmic estimates — use your judgment.
             </p>
           </section>
 
           <section aria-labelledby="liability-heading">
-            <h3 id="liability-heading" class="text-xl font-semibold text-gray-900">Limitation of Liability</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="liability-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Limitation of Liability</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               To the maximum extent permitted by law, {siteConfig.name} is not liable for any indirect, incidental, or consequential damages arising from your use of the service.
             </p>
           </section>
 
           <section aria-labelledby="changes-heading">
-            <h3 id="changes-heading" class="text-xl font-semibold text-gray-900">Changes to Terms</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="changes-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Changes to Terms</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               We may update these terms. Continued use after changes constitutes acceptance. Check this page periodically.
             </p>
           </section>
 
           <section aria-labelledby="contact-terms-heading">
-            <h3 id="contact-terms-heading" class="text-xl font-semibold text-gray-900">Contact</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="contact-terms-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Contact</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               Questions? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline cursor-pointer">{siteConfig.supportEmail}</a>
             </p>
           </section>

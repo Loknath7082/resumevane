@@ -18,7 +18,31 @@ import { extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
 import { detectSlop } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
+import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
+import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
+import { normalizeResumeDates, getDateNormalizationPreview, type DateChange } from '../lib/analysis/dateNormalizer';
+import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftStorage';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+
+interface SectionCheckItemProps {
+  label: string;
+  detected: boolean;
+  detail: string;
+}
+
+function SectionCheckItem({ label, detected, detail }: SectionCheckItemProps) {
+  return (
+    <div className={`flex items-start gap-2 p-3 rounded-lg ${detected ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+      <svg className={`w-5 h-5 flex-shrink-0 mt-0.5 ${detected ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={detected ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
+      </svg>
+      <div className="flex-1 min-w-0">
+        <span className="font-medium">{label}</span>
+        <p className="text-xs mt-0.5 opacity-80 truncate">{detail}</p>
+      </div>
+    </div>
+  );
+}
 
 interface MatchedKeyword {
   keyword: string;
@@ -38,6 +62,7 @@ interface JobFitItem {
 export function Workspace() {
   // Core resume state
   const [resumeText, setResumeText] = useState('');
+  const [resumeFileName, setResumeFileName] = useState<string | null>(null);
   const [pageData, setPageData] = useState<PageData[]>([]);
 
   // JD state
@@ -55,7 +80,7 @@ export function Workspace() {
 
   // Smart prompt state
   const [generatedPrompt, setGeneratedPrompt] = useState('');
-  const [experienceLevel, setExperienceLevel] = useState<'fresher' | 'junior' | 'senior'>('junior');
+  const [experienceLevel] = useState<'fresher' | 'junior' | 'senior'>('junior');
   const [promptCopied, setPromptCopied] = useState(false);
 
   // Export state
@@ -63,6 +88,7 @@ export function Workspace() {
   const [aiOutput, setAiOutput] = useState('');
 
   // UI state
+  const [showResults, setShowResults] = useState(false);
   const [activeTab, setActiveTab] = useState<ResultTab>('readability');
   const [showJobFit, setShowJobFit] = useState(false);
   const [showConsistency, setShowConsistency] = useState(false);
@@ -71,17 +97,39 @@ export function Workspace() {
   const [isJobFitProcessing, setIsJobFitProcessing] = useState(false);
   const [isPaidMode, setIsPaidMode] = useState(false);
 
+  // Feature 1: Browser Autosave (localStorage) + One-Click Clear Data
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [showDraftBar, setShowDraftBar] = useState(false);
+
+  // Feature 2: Auto-Detect Role & Company from JD
+  const [jdMetadata, setJdMetadata] = useState<JDMetadata>({ role: null, company: null, jobId: null });
+  const [editedMetadata, setEditedMetadata] = useState<JDMetadata>({ role: null, company: null, jobId: null });
+  const [isEditingMetadata, setIsEditingMetadata] = useState(false);
+
+  // Feature 3: Uniform Date Normalization
+  const [dateChanges, setDateChanges] = useState<DateChange[]>([]);
+  const [showDateNotice, setShowDateNotice] = useState(false);
+
   // Refs for scrolling to highlights
   const atsXRayRef = useRef<ATSXRayRef>(null);
   const lastHighlightedKeyword = useRef<string | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Handle PDF text extraction - DO NOT auto-switch tabs or scroll away
-  const handleTextExtracted = useCallback((text: string, pages: PageData[]) => {
+  const handleTextExtracted = useCallback((text: string, pages: PageData[], fileName?: string) => {
     setResumeText(text);
     setPageData(pages);
-    // Stay on input screen - show "Resume loaded" badge in context bar
+    setResumeFileName(fileName ?? null);
+    // Stay on input screen - show green "Resume loaded" confirmation in Step 1
     // User optionally pastes JD in Step 2 and clicks "Check My Resume Free"
+  }, []);
+
+  // Reset resume when user clicks "Change file" in Step 1
+  const handleResumeReset = useCallback(() => {
+    setResumeText('');
+    setResumeFileName(null);
+    setPageData([]);
+    setShowResults(false);
   }, []);
 
   // Handle resume text changes (from ATSXRay or paste)
@@ -174,6 +222,132 @@ export function Workspace() {
     };
   }, [resumeText, aiOutput, matchedKeywords, missingKeywords]);
 
+  // Resume completeness validation (top-level hook — must not be called inside renderTabContent)
+  const resumeValidation = useMemo(() => validateResume(resumeText), [resumeText]);
+
+  // ATS Score computation (deterministic, runs client-side)
+  const effectiveJdTextForScore = useMemo(() => jdText.trim() || jdInputForKeywords.trim(), [jdText, jdInputForKeywords]);
+  const atsScore = useMemo(() => {
+    if (!resumeText.trim()) return null;
+    
+    const jobKeywords: Record<string, any> = {
+      role: '',
+      required_skills: [],
+      preferred_skills: [],
+      keywords: [],
+    };
+    
+    // If JD is provided, extract keywords for scoring
+    if (effectiveJdTextForScore) {
+      // We'll use the already matched keywords from the keyword matching process
+      // For now, pass minimal job keywords - the score will renormalize without JD
+    }
+    
+    return computeATSScore(
+      // Parse resume text into structured object for scoring
+      parseResumeForScoring(resumeText),
+      jobKeywords,
+      matchedKeywords.length > 0 ? Math.round((matchedKeywords.length / (matchedKeywords.length + missingKeywords.length)) * 1000) / 10 : 0,
+      missingKeywords,
+      [] // injectable keywords - would come from master resume
+    );
+  }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords]);
+
+  // Helper to parse resume text into structured object for scoring
+  function parseResumeForScoring(text: string): Record<string, any> {
+    // Simple parsing - in practice this would use the resumeParser
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    const personalInfo: Record<string, string> = {};
+    const sections: {
+      workExperience: any[];
+      education: any[];
+      personalProjects: any[];
+      additional: { technicalSkills: string[] };
+      [key: string]: any;
+    } = {
+      workExperience: [],
+      education: [],
+      personalProjects: [],
+      additional: { technicalSkills: [] },
+    };
+    
+    let currentSection = '';
+    for (const line of lines) {
+      const lower = line.toLowerCase();
+      // Detect sections
+      if (['experience', 'work history', 'employment', 'work experience', 'career'].some(k => lower.includes(k))) {
+        currentSection = 'workExperience';
+        continue;
+      }
+      if (['education', 'academic', 'degree', 'qualification'].some(k => lower.includes(k))) {
+        currentSection = 'education';
+        continue;
+      }
+      if (['project'].some(k => lower.includes(k))) {
+        currentSection = 'personalProjects';
+        continue;
+      }
+      if (['skill', 'technolog', 'competenc', 'tech stack'].some(k => lower.includes(k))) {
+        currentSection = 'skills';
+        continue;
+      }
+      if (['summary', 'objective', 'profile', 'about'].some(k => lower.includes(k))) {
+        currentSection = 'summary';
+        continue;
+      }
+      
+      // Extract contact info from first few lines
+      if (lines.indexOf(line) < 5) {
+        if (/\S+@\S+\.\S+/.test(line)) personalInfo['email'] = line.match(/\S+@\S+\.\S+/)?.[0] || '';
+        if (/(\+?91[\s-]?)?[6-9]\d{9}/.test(line)) personalInfo['phone'] = line.match(/(\+?91[\s-]?)?[6-9]\d{9}/)?.[0] || '';
+        if (/linkedin\.com\/in\/[\w-]+/i.test(line)) personalInfo['linkedin'] = line.match(/linkedin\.com\/in\/[\w-]+/i)?.[0] || '';
+        if (/github\.com\/[\w-]+/i.test(line)) personalInfo['github'] = line.match(/github\.com\/[\w-]+/i)?.[0] || '';
+        if (!personalInfo['name'] && line.length > 2 && line.length < 50 && !/@/.test(line) && !/\d/.test(line)) {
+          personalInfo['name'] = line;
+        }
+      }
+      
+      // Parse entries with dates
+      if (currentSection === 'workExperience' && /\b(19|20)\d{2}\b/.test(line)) {
+        const parts = line.split(/\s*\|\s*|\s+-\s+/);
+        sections.workExperience.push({
+          title: parts[0],
+          company: parts[1],
+          years: parts.slice(-2).join(' - '),
+          description: [],
+        });
+      } else if (currentSection === 'education' && /\b(19|20)\d{2}\b/.test(line)) {
+        const parts = line.split(/\s*\|\s*|\s+-\s+/);
+        sections.education.push({
+          school: parts[0],
+          degree: parts[1],
+          years: parts.slice(-1)[0],
+          description: [],
+        });
+      } else if (currentSection === 'personalProjects' && /\b(19|20)\d{2}\b/.test(line)) {
+        sections.personalProjects.push({
+          name: line.split(/\s*\|\s*|\s+-\s+/)[0],
+          years: line.match(/\b(19|20)\d{2}\b/)?.[0] || '',
+          description: [],
+        });
+      } else if (currentSection === 'skills') {
+        // Split by common delimiters
+        const skills = line.split(/[,;|•]/).map(s => s.trim()).filter(Boolean);
+        sections.additional.technicalSkills.push(...skills);
+      }
+    }
+    
+    return {
+      personalInfo,
+      summary: lines.find(l => l.toLowerCase().includes('summary')) || '',
+      workExperience: sections.workExperience,
+      education: sections.education,
+      personalProjects: sections.personalProjects,
+      additional: sections.additional,
+      sectionMeta: [],
+    };
+  }
+
   // Run effects
   useEffect(() => {
     processKeywords();
@@ -182,6 +356,59 @@ export function Workspace() {
   useEffect(() => {
     runSlopDetection();
   }, [runSlopDetection]);
+
+  // Feature 1: Load draft on mount (browser-only)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const draft = getDraft();
+    if (draft && !resumeText && !jdText) {
+      setResumeText(draft.resumeText);
+      setResumeFileName(draft.resumeFileName);
+      setJdText(draft.jdText);
+      setDraftRestored(true);
+      setShowDraftBar(true);
+    }
+  }, []);
+
+  // Feature 1: Auto-save draft when resume or JD changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!resumeText.trim() && !jdText.trim()) return;
+    // Don't save if we just restored (avoid immediate re-save)
+    if (draftRestored) return;
+    
+    const data = {
+      resumeText,
+      resumeFileName,
+      jdText,
+    };
+    saveDraft(data);
+  }, [resumeText, jdText, resumeFileName, draftRestored]);
+
+  // Feature 2: Extract JD metadata when JD changes
+  useEffect(() => {
+    const effectiveJd = jdText.trim() || jdInputForKeywords.trim();
+    if (effectiveJd) {
+      const metadata = extractJDMetadata(effectiveJd);
+      setJdMetadata(metadata);
+      setEditedMetadata(metadata);
+    } else {
+      setJdMetadata({ role: null, company: null, jobId: null });
+      setEditedMetadata({ role: null, company: null, jobId: null });
+    }
+  }, [jdText, jdInputForKeywords]);
+
+  // Feature 3: Detect date inconsistencies when resume changes
+  useEffect(() => {
+    if (resumeText.trim()) {
+      const changes = getDateNormalizationPreview(resumeText);
+      setDateChanges(changes);
+      setShowDateNotice(changes.length > 0);
+    } else {
+      setDateChanges([]);
+      setShowDateNotice(false);
+    }
+  }, [resumeText]);
 
   // Job Fit Analysis - runs when JD and resume are available
   useEffect(() => {
@@ -362,55 +589,461 @@ export function Workspace() {
     }
   }, [jdText, jdInputForKeywords, activeTab]);
 
+  // Feature 1: Clear draft and reset state
+  const handleClearDraft = useCallback(() => {
+    clearDraft();
+    setShowDraftBar(false);
+    setDraftRestored(false);
+    // Note: We don't clear resumeText/jdText here - user can still edit
+    // The bar just goes away
+  }, []);
+
+  // Feature 1: Dismiss draft bar (keep the data)
+  const handleDismissDraftBar = useCallback(() => {
+    setShowDraftBar(false);
+  }, []);
+
+  // Feature 2: Start editing JD metadata
+  const handleEditMetadata = useCallback(() => {
+    setIsEditingMetadata(true);
+  }, []);
+
+  // Feature 2: Save edited JD metadata
+  const handleSaveMetadata = useCallback(() => {
+    setJdMetadata(editedMetadata);
+    setIsEditingMetadata(false);
+  }, [editedMetadata]);
+
+  // Feature 2: Cancel editing JD metadata
+  const handleCancelMetadataEdit = useCallback(() => {
+    setEditedMetadata(jdMetadata);
+    setIsEditingMetadata(false);
+  }, [jdMetadata]);
+
+  // Feature 3: Apply date normalization
+  const handleApplyDateNormalization = useCallback(() => {
+    const result = normalizeResumeDates(resumeText);
+    setResumeText(result.normalizedText);
+    setDateChanges([]);
+    setShowDateNotice(false);
+    // The ATSXRay will re-render with new text via handleResumeTextChange
+  }, [resumeText]);
+
   const renderTabContent = () => {
     const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
-    const resumeValidation = useMemo(() => validateResume(resumeText), [resumeText]);
 
     switch (activeTab) {
       case 'readability':
         return (
           <div className="space-y-6">
-            {/* Resume Completeness Checklist */}
-            <div className="card p-4" aria-live="polite" aria-label="Resume completeness check">
+            {/* ATS Section Check — Prominent banner if not a valid resume */}
+            {!resumeValidation.isValidResume && resumeText.trim() && (
+              <div className="p-4 bg-[var(--rv-warning-bg)] border-2 border-[var(--rv-warning)] rounded-xl" role="alert" aria-live="assertive">
+                <div className="flex items-start gap-3">
+                  <svg className="w-6 h-6 flex-shrink-0 mt-0.5 text-[var(--rv-warning)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  <div>
+                    <p className="font-semibold text-lg text-[var(--rv-ink)]">This file doesn't look like a resume</p>
+                    <p className="mt-1 text-sm text-[var(--rv-ink-secondary)]">{resumeValidation.warningMessage}</p>
+                    <p className="mt-2 text-sm text-[var(--rv-ink-secondary)]">Upload a proper resume with at least 2 of these 4 core sections for accurate ATS analysis: Contact Info, Work Experience, Education, Skills.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ATS Section Check Card */}
+            <div className="card p-4" aria-live="polite" aria-label="ATS section check">
               <h3 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
                 <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                Resume Completeness Checklist
+                ATS Section Check
               </h3>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className={`flex items-center gap-2 p-3 rounded-lg ${resumeValidation.hasContactInfo ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
-                  <svg className={`w-5 h-5 flex-shrink-0 ${resumeValidation.hasContactInfo ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={resumeValidation.hasContactInfo ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
-                  </svg>
-                  <span>Contact Info (email/phone)</span>
-                </div>
-                <div className={`flex items-center gap-2 p-3 rounded-lg ${resumeValidation.hasExperience ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
-                  <svg className={`w-5 h-5 flex-shrink-0 ${resumeValidation.hasExperience ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={resumeValidation.hasExperience ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
-                  </svg>
-                  <span>Experience / Work / Projects</span>
-                </div>
-                <div className={`flex items-center gap-2 p-3 rounded-lg ${resumeValidation.hasEducation ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
-                  <svg className={`w-5 h-5 flex-shrink-0 ${resumeValidation.hasEducation ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={resumeValidation.hasEducation ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
-                  </svg>
-                  <span>Education</span>
-                </div>
-                <div className={`flex items-center gap-2 p-3 rounded-lg ${resumeValidation.hasSkills ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
-                  <svg className={`w-5 h-5 flex-shrink-0 ${resumeValidation.hasSkills ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={resumeValidation.hasSkills ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
-                  </svg>
-                  <span>Skills</span>
-                </div>
+              <p className="text-sm text-gray-600 mb-4">Core sections detected by ATS parser (OpenResume algorithm)</p>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                <SectionCheckItem
+                  label="Contact Info"
+                  detected={resumeValidation.hasContactInfo}
+                  detail={resumeValidation.parsedData?.profile.email ? `Email: ${resumeValidation.parsedData?.profile.email}` : resumeValidation.parsedData?.profile.phone ? `Phone: ${resumeValidation.parsedData?.profile.phone}` : 'Not found'}
+                />
+                <SectionCheckItem
+                  label="Work Experience"
+                  detected={resumeValidation.hasExperience}
+                  detail={(resumeValidation.parsedData?.workExperience?.length ?? 0) > 0 ? `${resumeValidation.parsedData?.workExperience?.length ?? 0} role${(resumeValidation.parsedData?.workExperience?.length ?? 0) > 1 ? 's' : ''} found` : 'Not found'}
+                />
+                <SectionCheckItem
+                  label="Education"
+                  detected={resumeValidation.hasEducation}
+                  detail={(resumeValidation.parsedData?.education?.length ?? 0) > 0 ? `${resumeValidation.parsedData?.education?.length ?? 0} degree${(resumeValidation.parsedData?.education?.length ?? 0) > 1 ? 's' : ''} found` : 'Not found'}
+                />
+                <SectionCheckItem
+                  label="Skills"
+                  detected={resumeValidation.hasSkills}
+                  detail={(resumeValidation.parsedData?.skills.featuredSkills?.length ?? 0) > 0 ? `${resumeValidation.parsedData?.skills.featuredSkills?.length ?? 0} featured skill${(resumeValidation.parsedData?.skills.featuredSkills?.length ?? 0) > 1 ? 's' : ''}` : (resumeValidation.parsedData?.skills.descriptions?.length ?? 0) > 0 ? `${resumeValidation.parsedData?.skills.descriptions?.length ?? 0} skill group${(resumeValidation.parsedData?.skills.descriptions?.length ?? 0) > 1 ? 's' : ''}` : 'Not found'}
+                />
+                <SectionCheckItem
+                  label="Projects"
+                  detected={resumeValidation.hasProjects}
+                  detail={(resumeValidation.parsedData?.projects?.length ?? 0) > 0 ? `${resumeValidation.parsedData?.projects?.length ?? 0} project${(resumeValidation.parsedData?.projects?.length ?? 0) > 1 ? 's' : ''} found` : 'Not found (optional)'}
+                />
               </div>
-              {!resumeValidation.isValidResume && resumeText.trim() && (
-                <div className="mt-4 p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg" role="alert">
-                  <p className="font-medium">⚠ {resumeValidation.warningMessage}</p>
-                  <p className="text-sm mt-1">Upload a proper resume with at least 2 of these sections for accurate ATS analysis.</p>
+              {resumeValidation.isValidResume && resumeText.trim() && (
+                <div className="mt-4 p-3 bg-green-50 border border-green-200 text-green-800 rounded-lg" role="status">
+                  <p className="font-medium flex items-center gap-2">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    Resume structure looks good! {resumeValidation.foundSections.length} of 5 sections detected.
+                  </p>
                 </div>
               )}
             </div>
+
+            {/* Feature 3: Date Normalization Notice */}
+            {showDateNotice && dateChanges.length > 0 && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg" role="region" aria-label="Date format inconsistencies detected">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div>
+                      <p className="font-medium text-blue-900">Inconsistent date formats detected</p>
+                      <p className="text-sm text-blue-800 mt-1">
+                        Your resume uses {dateChanges.length} date format{dateChanges.length !== 1 ? 's' : ''} 
+                        (e.g., {dateChanges.slice(0, 3).map(c => c.before).join(', ')}{dateChanges.length > 3 ? '...' : ''}).
+                        Standardizing to <strong>MMM YYYY</strong> (e.g., <code className="bg-white px-1 rounded">Jan 2023 - Present</code>) 
+                        helps ATS parse your experience correctly.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleApplyDateNormalization}
+                      className="btn-primary text-sm whitespace-nowrap"
+                      aria-label="Standardize all dates to MMM YYYY format"
+                    >
+                      Standardize all dates
+                    </button>
+                    <details className="relative">
+                      <summary className="btn-secondary text-sm whitespace-nowrap cursor-pointer list-none" aria-label="Preview changes">
+                        Preview changes
+                      </summary>
+                      <div className="absolute right-0 top-full mt-2 z-10 w-96 bg-white border border-gray-200 rounded-lg shadow-lg p-3 max-h-60 overflow-auto">
+                        <p className="text-xs font-medium text-gray-700 mb-2">Before → After</p>
+                        <div className="space-y-1 text-xs font-mono">
+                          {dateChanges.slice(0, 20).map((change, idx) => (
+                            <div key={idx} className="flex items-center gap-2 p-1.5 bg-gray-50 rounded">
+                              <span className="text-red-600 truncate flex-1">{change.before}</span>
+                              <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                              </svg>
+                              <span className="text-green-600 truncate flex-1">{change.after}</span>
+                            </div>
+                          ))}
+                          {dateChanges.length > 20 && (
+                            <p className="text-xs text-gray-500 text-center py-1">+ {dateChanges.length - 20} more changes</p>
+                          )}
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Deterministic ATS Score Breakdown (0-100) */}
+            {atsScore && resumeText.trim() && (
+              <div className="space-y-4" aria-live="polite" aria-label="ATS Score Breakdown">
+                {/* Overall Score Card */}
+                <div className={`card p-4 border-2 ${getScoreColor(atsScore.overall_score) === 'green' ? 'border-green-300' : getScoreColor(atsScore.overall_score) === 'amber' ? 'border-amber-300' : 'border-red-300'}`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-medium text-gray-900">ATS Readability Score</h3>
+                      <p className="text-sm text-gray-600 mt-1">How well an ATS can parse and rank your resume</p>
+                    </div>
+                    <div className="text-right">
+                      <div className={`text-4xl font-bold ${getScoreColor(atsScore.overall_score) === 'green' ? 'text-green-600' : getScoreColor(atsScore.overall_score) === 'amber' ? 'text-amber-600' : 'text-red-600'}`}>
+                        {atsScore.overall_score}
+                      </div>
+                      <div className="text-sm text-gray-500">out of 100</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sub-score Breakdown Grid */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {Object.entries(atsScore.sub_scores).map(([key, value]) => {
+                    const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                    const color = getScoreColor(value);
+                    return (
+                      <div key={key} className={`p-3 rounded-lg border ${color === 'green' ? 'bg-green-50 border-green-200' : color === 'amber' ? 'bg-amber-50 border-amber-200' : color === 'red' ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
+                        <p className="text-xs font-medium text-gray-600 mb-1">{label}</p>
+                        <div className="flex items-baseline gap-1">
+                          <span className={`text-2xl font-bold ${color === 'green' ? 'text-green-600' : color === 'amber' ? 'text-amber-600' : color === 'red' ? 'text-red-600' : 'text-gray-400'}`}>
+                            {value !== null ? value : '—'}
+                          </span>
+                          <span className="text-sm text-gray-400">/100</span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-gray-200 overflow-hidden">
+                          <div 
+                            className={`h-full rounded-full transition-all ${color === 'green' ? 'bg-green-500' : color === 'amber' ? 'bg-amber-500' : color === 'red' ? 'bg-red-500' : 'bg-gray-300'}`}
+                            style={{ width: value !== null ? `${value}%` : '0%' }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Detailed Breakdown Cards */}
+                {atsScore.breakdown && (
+                  <>
+                    {/* Contact & Essentials */}
+                    <details className="card p-4 group">
+                      <summary className="flex items-center justify-between cursor-pointer list-none">
+                        <div className="flex items-center gap-2">
+                          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                          </svg>
+                          <span className="font-medium text-gray-900">Contact & Essentials</span>
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.contact_essentials.score) === 'green' ? 'bg-green-100 text-green-700' : getScoreColor(atsScore.breakdown.contact_essentials.score) === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                            {atsScore.breakdown.contact_essentials.score}/100
+                          </span>
+                        </div>
+                        <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </summary>
+                      <div className="mt-3 space-y-2 text-sm">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                          {[
+                            { key: 'hasEmail', label: 'Email' },
+                            { key: 'hasPhone', label: 'Phone' },
+                            { key: 'hasLocation', label: 'Location' },
+                            { key: 'hasLinkedIn', label: 'LinkedIn' },
+                            { key: 'hasGitHub', label: 'GitHub' },
+                            { key: 'hasPortfolio', label: 'Portfolio' },
+                          ].map(({ key, label }) => (
+                            <div key={key} className={`flex items-center gap-1.5 p-2 rounded ${atsScore.breakdown!.contact_essentials[key as keyof typeof atsScore.breakdown.contact_essentials] ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                              <svg className={`w-4 h-4 ${atsScore.breakdown!.contact_essentials[key as keyof typeof atsScore.breakdown.contact_essentials] ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={atsScore.breakdown!.contact_essentials[key as keyof typeof atsScore.breakdown.contact_essentials] ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
+                              </svg>
+                              <span className="font-medium">{label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </details>
+
+                    {/* Section Structure */}
+                    <details className="card p-4 group">
+                      <summary className="flex items-center justify-between cursor-pointer list-none">
+                        <div className="flex items-center gap-2">
+                          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2v10" />
+                          </svg>
+                          <span className="font-medium text-gray-900">Section Structure</span>
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.section_structure.score) === 'green' ? 'bg-green-100 text-green-700' : getScoreColor(atsScore.breakdown.section_structure.score) === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                            {atsScore.breakdown.section_structure.score}/100
+                          </span>
+                        </div>
+                        <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </summary>
+                      <div className="mt-3 space-y-2 text-sm">
+                        <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+                          {[
+                            { key: 'hasSummary', label: 'Summary' },
+                            { key: 'hasExperience', label: 'Experience' },
+                            { key: 'hasEducation', label: 'Education' },
+                            { key: 'hasSkills', label: 'Skills' },
+                            { key: 'hasProjects', label: 'Projects' },
+                          ].map(({ key, label }) => (
+                            <div key={key} className={`flex items-center gap-1.5 p-2 rounded ${atsScore.breakdown!.section_structure[key as keyof typeof atsScore.breakdown.section_structure] ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                              <svg className={`w-4 h-4 ${atsScore.breakdown!.section_structure[key as keyof typeof atsScore.breakdown.section_structure] ? 'text-green-600' : 'text-red-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={atsScore.breakdown!.section_structure[key as keyof typeof atsScore.breakdown.section_structure] ? "M5 13l4 4L19 7" : "M6 18L18 6M6 6l12 12"} />
+                              </svg>
+                              <span className="font-medium">{label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </details>
+
+                    {/* Parseability & Readability */}
+                    <details className="card p-4 group">
+                      <summary className="flex items-center justify-between cursor-pointer list-none">
+                        <div className="flex items-center gap-2">
+                          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                          </svg>
+                          <span className="font-medium text-gray-900">Parseability & Readability</span>
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.parseability_readability.score) === 'green' ? 'bg-green-100 text-green-700' : getScoreColor(atsScore.breakdown.parseability_readability.score) === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                            {atsScore.breakdown.parseability_readability.score}/100
+                          </span>
+                        </div>
+                        <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </summary>
+                      <div className="mt-3 space-y-2 text-sm">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Word Count</p>
+                            <p className="font-medium">{atsScore.breakdown.parseability_readability.wordCount}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Bullet Points</p>
+                            <p className="font-medium">{atsScore.breakdown.parseability_readability.bulletCount}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Bullets w/ Metrics</p>
+                            <p className="font-medium">{atsScore.breakdown.parseability_readability.bulletsWithMetrics}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Avg Bullet Length</p>
+                            <p className="font-medium">{Math.round(atsScore.breakdown.parseability_readability.avgBulletLength)} words</p>
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-600">
+                          {atsScore.breakdown.parseability_readability.hasGarbledText 
+                            ? '⚠ Possible text extraction issues detected' 
+                            : '✓ Text extracts cleanly from PDF'}
+                        </p>
+                      </div>
+                    </details>
+
+                    {/* Impact & Language Quality */}
+                    <details className="card p-4 group">
+                      <summary className="flex items-center justify-between cursor-pointer list-none">
+                        <div className="flex items-center gap-2">
+                          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                          </svg>
+                          <span className="font-medium text-gray-900">Impact & Language Quality</span>
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.impact_language_quality.score) === 'green' ? 'bg-green-100 text-green-700' : getScoreColor(atsScore.breakdown.impact_language_quality.score) === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                            {atsScore.breakdown.impact_language_quality.score}/100
+                          </span>
+                        </div>
+                        <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </summary>
+                      <div className="mt-3 space-y-2 text-sm">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Quantified Bullets</p>
+                            <p className="font-medium">{atsScore.breakdown.impact_language_quality.quantifiedBullets} / {atsScore.breakdown.impact_language_quality.totalBullets}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Strong Action Verbs</p>
+                            <p className="font-medium">{atsScore.breakdown.impact_language_quality.strongActionVerbs}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Clichés Found</p>
+                            <p className="font-medium text-red-600">{atsScore.breakdown.impact_language_quality.clicheCount}</p>
+                          </div>
+                          <div className="p-2 bg-gray-50 rounded">
+                            <p className="text-xs text-gray-500">Passive Phrases</p>
+                            <p className="font-medium text-red-600">{atsScore.breakdown.impact_language_quality.passivePhraseCount}</p>
+                          </div>
+                        </div>
+                        {atsScore.breakdown.impact_language_quality.repeatedVerbCount > 0 && (
+                          <p className="text-xs text-amber-600">
+                            ⚠ {atsScore.breakdown.impact_language_quality.repeatedVerbCount} repeated opening verb(s) — vary your action verbs
+                          </p>
+                        )}
+                      </div>
+                    </details>
+
+                    {/* Date Chronology Issues */}
+                    {(atsScore.breakdown.date_issues?.invertedRanges.length || 
+                      atsScore.breakdown.date_issues?.implausibleFutureDates.length || 
+                      atsScore.breakdown.date_issues?.missingDates.length) && (
+                      <details className="card p-4 border-red-200 bg-red-50 group">
+                        <summary className="flex items-center justify-between cursor-pointer list-none">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                            <span className="font-medium text-red-900">Date Issues Detected</span>
+                          </div>
+                          <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </summary>
+                        <div className="mt-3 space-y-3 text-sm">
+                          {atsScore.breakdown.date_issues!.invertedRanges.length > 0 && (
+                            <div className="p-3 bg-red-50 border border-red-200 rounded">
+                              <p className="font-medium text-red-800 mb-2">Inverted Date Ranges (start after end):</p>
+                              <ul className="space-y-1">
+                                {atsScore.breakdown.date_issues!.invertedRanges.slice(0, 5).map((issue, i) => (
+                                  <li key={i} className="text-red-700 font-mono text-xs bg-white/50 p-1.5 rounded">
+                                    {issue.contextLine}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {atsScore.breakdown.date_issues!.implausibleFutureDates.length > 0 && (
+                            <div className="p-3 bg-amber-50 border border-amber-200 rounded">
+                              <p className="font-medium text-amber-800 mb-2">Implausible Future Dates:</p>
+                              <ul className="space-y-1">
+                                {atsScore.breakdown.date_issues!.implausibleFutureDates.slice(0, 5).map((issue, i) => (
+                                  <li key={i} className="text-amber-700 font-mono text-xs bg-white/50 p-1.5 rounded">
+                                    {issue.contextLine}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {atsScore.breakdown.date_issues!.missingDates.length > 0 && (
+                            <div className="p-3 bg-gray-50 border border-gray-200 rounded">
+                              <p className="font-medium text-gray-800 mb-2">Missing Dates:</p>
+                              <ul className="space-y-1">
+                                {atsScore.breakdown.date_issues!.missingDates.slice(0, 5).map((issue, i) => (
+                                  <li key={i} className="text-gray-700 font-mono text-xs bg-white/50 p-1.5 rounded">
+                                    {issue.contextLine}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    )}
+
+                    {/* Recommendations */}
+                    {atsScore.recommendations.length > 0 && (
+                      <details className="card p-4 group">
+                        <summary className="flex items-center justify-between cursor-pointer list-none">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.734-.988-2.386l-.548-.547z" />
+                            </svg>
+                            <span className="font-medium text-gray-900">Recommendations</span>
+                          </div>
+                          <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </summary>
+                        <div className="mt-3 space-y-2">
+                          {atsScore.recommendations.map((rec, i) => (
+                            <p key={i} className="text-sm text-gray-700 bg-gray-50 p-3 rounded border border-gray-200">
+                              {rec}
+                            </p>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
             <ATSXRay
               ref={atsXRayRef}
@@ -431,6 +1064,74 @@ export function Workspace() {
               isProcessing={isKeywordProcessing}
               onHighlightKeyword={handleHighlightKeyword}
             />
+
+            {/* Feature 2: JD Metadata Badge */}
+            {effectiveJdText && (jdMetadata.role || jdMetadata.company || jdMetadata.jobId) && (
+              <div className="p-3 bg-brand/5 border border-brand/20 rounded-lg" role="region" aria-label="Detected job target">
+                {isEditingMetadata ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="metadata-role" className="label text-sm">Role</label>
+                      <input
+                        id="metadata-role"
+                        type="text"
+                        value={editedMetadata.role || ''}
+                        onChange={(e) => setEditedMetadata(prev => ({ ...prev, role: e.target.value || null }))}
+                        className="input text-sm"
+                        placeholder="e.g., Software Engineer"
+                        aria-label="Edit detected role"
+                      />
+                      <label htmlFor="metadata-company" className="label text-sm">Company</label>
+                      <input
+                        id="metadata-company"
+                        type="text"
+                        value={editedMetadata.company || ''}
+                        onChange={(e) => setEditedMetadata(prev => ({ ...prev, company: e.target.value || null }))}
+                        className="input text-sm"
+                        placeholder="e.g., Razorpay"
+                        aria-label="Edit detected company"
+                      />
+                      <label htmlFor="metadata-jobId" className="label text-sm">Job ID</label>
+                      <input
+                        id="metadata-jobId"
+                        type="text"
+                        value={editedMetadata.jobId || ''}
+                        onChange={(e) => setEditedMetadata(prev => ({ ...prev, jobId: e.target.value || null }))}
+                        className="input text-sm"
+                        placeholder="e.g., REQ-12345"
+                        aria-label="Edit detected job ID"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={handleSaveMetadata} className="btn-primary text-sm">
+                        Save
+                      </button>
+                      <button onClick={handleCancelMetadataEdit} className="btn-secondary text-sm">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-5 h-5 text-brand flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                      <span className="font-medium text-gray-900">
+                        {getJDMetadataDisplay(jdMetadata)}
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleEditMetadata}
+                      className="btn-secondary text-sm whitespace-nowrap"
+                      aria-label="Edit detected role and company"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {!effectiveJdText && !jdText.trim() && (
               <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg" role="region" aria-label="Add Job Description for keyword matching">
@@ -753,9 +1454,11 @@ export function Workspace() {
                 </p>
 
                 <div className="space-y-4">
-                  <RazorpayCheckout onSuccess={(pass, credits) => {
-                    setIsPaidMode(true);
-                  }} />
+                  <RazorpayCheckout
+                    onSuccess={(pass, credits) => {
+                      setIsPaidMode(true);
+                    }}
+                  />
                 </div>
 
                 {/* AITailorUI renders when paid mode is unlocked */}
@@ -792,120 +1495,75 @@ export function Workspace() {
 
   const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
-  if (!resumeText) {
+  // Show the input screen until the user explicitly clicks "Check My Resume Free"
+  if (!showResults || !resumeText.trim()) {
     return (
       <ErrorBoundary>
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen">
           {/* Hero Section */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24" aria-labelledby="hero-heading">
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20" aria-labelledby="hero-heading">
             <div className="max-w-3xl mx-auto text-center">
-              <h1 id="hero-heading" className="text-4xl sm:text-5xl font-bold text-gray-900 tracking-tight leading-tight">
-                Check your resume for ATS — and see what to fix
+              <span className="hero-badge mb-6">BROWSER-LOCAL · ZERO DATA UPLOAD · ATS READY</span>
+              <h1 id="hero-heading" className="text-3xl sm:text-5xl font-bold tracking-tight leading-tight">
+                Check your resume for ATS <span className="text-[var(--rv-brand-solid)]">— and see what to fix</span>
               </h1>
-              <p className="mt-4 text-body-lg text-gray-600 max-w-2xl mx-auto">
-                Upload your resume to find missing keywords and formatting issues in seconds — free, private, and no sign-up. Want AI to rewrite it for a job? Get 7 tailored resumes for ₹49.
+              <p className="mt-5 text-body-lg text-[var(--rv-ink-secondary)] max-w-2xl mx-auto leading-relaxed">
+                Upload your resume to find missing keywords and formatting issues in seconds — free, private, and no sign-up.
               </p>
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                <span className="hero-badge">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  100% private (stays on your device)
-                </span>
-                <span className="hero-badge">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
-                  No sign-up needed
-                </span>
-                <span className="hero-badge">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                  </svg>
-                  Free ATS check (PDF &amp; DOCX)
-                </span>
-              </div>
             </div>
           </section>
 
           {/* Input Workspace */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16" aria-labelledby="workspace-heading">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Upload Resume */}
-              <div className="section card-hover">
-                <h2 id="workspace-heading" className="text-lg font-semibold text-gray-900 mb-4">Step 1: Upload Resume</h2>
-                <PDFExtractor onTextExtracted={handleTextExtracted} />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Step 1: Upload Resume */}
+              <div className="card-3d p-6 flex flex-col lg:self-stretch">
+                <h2 id="workspace-heading" className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 1: Upload Resume</h2>
+                <PDFExtractor
+                  onTextExtracted={handleTextExtracted}
+                  onReset={handleResumeReset}
+                  initialText={resumeText}
+                  initialFileName={resumeFileName}
+                />
               </div>
 
-              {/* Job Description + Actions */}
-              <div className="section card-hover">
-                <h2 className="text-lg font-semibold text-gray-900 mb-4">Step 2: Paste Job Description &amp; Check</h2>
+              {/* Step 2: Job Description (Optional) */}
+              <div className="card-3d p-6 flex flex-col lg:self-stretch">
+                <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Paste Job Description (Optional)</h2>
 
-                <div className="space-y-4">
-                  <div>
-                    <label htmlFor="jd-input" className="label">Paste Job Description</label>
-                    <textarea
-                      id="jd-input"
-                      value={jdText}
-                      onChange={(e) => setJdText(e.target.value)}
-                      rows={6}
-                      className="textarea"
-                      placeholder="Paste the job description here to analyze keyword matches, readability, and more..."
-                      aria-describedby="jd-hint"
-                    />
-                    <p id="jd-hint" className="text-xs text-gray-500 mt-1">
-                      Keywords will be extracted and matched against your resume automatically.
-                    </p>
-                  </div>
-
-                  <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
-                    <h4 className="font-medium text-gray-900">Experience Level</h4>
-                    <div className="space-y-2" role="radiogroup" aria-label="Select experience level">
-                      {(['fresher', 'junior', 'senior'] as const).map(level => (
-                        <label key={level} className="flex items-center space-x-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
-                          <input
-                            type="radio"
-                            name="experienceLevel"
-                            value={level}
-                            checked={experienceLevel === level}
-                            onChange={() => setExperienceLevel(level)}
-                            className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
-                          />
-                          <div>
-                            <span className="font-medium text-gray-900">
-                              {level === 'fresher' ? 'Fresher (0 years)' : level === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
-                            </span>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              {level === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
-                                level === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
-                                'Focus on leadership, architecture, business impact, and mentorship'}
-                            </p>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      if (resumeText.trim() && jdText.trim()) {
-                        document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
-                      }
-                    }}
-                    disabled={!resumeText.trim() || !jdText.trim()}
-                    className="btn-primary w-full"
-                  >
-                    <span>Check My Resume Free</span>
-                  </button>
-
-                  {!resumeText.trim() && (
-                    <p className="text-xs text-gray-500 text-center">Upload your resume first to enable the check.</p>
-                  )}
-                  {resumeText.trim() && !jdText.trim() && (
-                    <p className="text-xs text-gray-500 text-center">Paste a job description to run the full analysis (optional — ATS Readability works without it).</p>
-                  )}
+                <div className="flex flex-1 flex-col">
+                  <label htmlFor="jd-input" className="label">Job Description</label>
+                  <textarea
+                    id="jd-input"
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    rows={6}
+                    className="textarea flex-1"
+                    placeholder="Paste the job description here to match keywords, readability, and more..."
+                    aria-describedby="jd-hint"
+                  />
+                  <p id="jd-hint" className="mt-1.5 text-xs text-[var(--rv-ink-muted)]">
+                    Optional — adds keyword matching and job-fit insights alongside your ATS check.
+                  </p>
                 </div>
               </div>
+            </div>
+
+            {/* Primary CTA */}
+            <div className="mt-8 flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowResults(true)}
+                disabled={!resumeText.trim()}
+                className="btn-primary w-full max-w-xs px-8 py-3.5 text-base disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>Check My Resume Free</span>
+              </button>
+              <p className="text-center text-xs text-[var(--rv-ink-muted)]">
+                {!resumeText.trim()
+                  ? 'Upload or paste your resume to enable the check.'
+                  : 'Free · No sign-up · Runs entirely in your browser.'}
+              </p>
             </div>
           </section>
         </div>
@@ -916,10 +1574,40 @@ export function Workspace() {
   // Full workspace with results tabs
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen">
         <main id="main-content">
           {/* Context Bar (shows when resume is loaded) */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4" aria-label="Resume status">
+            {/* Feature 1: Draft Restore Bar */}
+            {showDraftBar && (
+              <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg" role="status" aria-live="polite">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="font-medium text-amber-900">Your previous draft was restored from this device</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleDismissDraftBar}
+                      className="btn-secondary text-sm"
+                      aria-label="Dismiss this notice"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      onClick={handleClearDraft}
+                      className="btn-outline text-sm text-amber-700 border-amber-300 hover:bg-amber-50"
+                      aria-label="Clear all saved draft data from this device"
+                    >
+                      Clear saved data
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-white border border-gray-200 rounded-xl">
               <div className="flex items-center gap-4">
                 <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
@@ -934,8 +1622,10 @@ export function Workspace() {
               </div>
               <button
                 onClick={() => {
-                  document.getElementById('results-tabs')?.scrollIntoView({ behavior: 'smooth' });
-                  document.getElementById('jd-input')?.focus();
+                  setShowResults(false);
+                  setTimeout(() => {
+                    document.getElementById('workspace-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 0);
                 }}
                 className="btn-secondary text-sm whitespace-nowrap"
               >
@@ -952,13 +1642,13 @@ export function Workspace() {
             <h2 id="results-heading" className="sr-only">Analysis Results</h2>
 
             {/* Tab Navigation */}
-            <nav className="tab-list mb-6" role="tablist" aria-label="Analysis results">
+            <nav className="tab-list mb-6 flex-wrap justify-center gap-1.5 sm:gap-1" role="tablist" aria-label="Analysis results">
               <button
                 role="tab"
                 aria-selected={activeTab === 'readability'}
                 aria-controls="panel-readability"
                 id="tab-readability"
-                className={`tab ${activeTab === 'readability' ? 'tab-active' : 'tab-inactive'}`}
+                className={`tab ${activeTab === 'readability' ? 'tab-active' : 'tab-inactive'} flex-none whitespace-nowrap px-3 sm:px-4 lg:flex-1`}
                 onClick={() => setActiveTab('readability')}
               >
                 ATS Readability
@@ -968,7 +1658,7 @@ export function Workspace() {
                 aria-selected={activeTab === 'keywords'}
                 aria-controls="panel-keywords"
                 id="tab-keywords"
-                className={`tab ${activeTab === 'keywords' ? 'tab-active' : 'tab-inactive'}`}
+                className={`tab ${activeTab === 'keywords' ? 'tab-active' : 'tab-inactive'} flex-none whitespace-nowrap px-3 sm:px-4 lg:flex-1`}
                 onClick={() => setActiveTab('keywords')}
               >
                 Keywords &amp; Match
@@ -978,7 +1668,7 @@ export function Workspace() {
                 aria-selected={activeTab === 'phrases'}
                 aria-controls="panel-phrases"
                 id="tab-phrases"
-                className={`tab ${activeTab === 'phrases' ? 'tab-active' : 'tab-inactive'}`}
+                className={`tab ${activeTab === 'phrases' ? 'tab-active' : 'tab-inactive'} flex-none whitespace-nowrap px-3 sm:px-4 lg:flex-1`}
                 onClick={() => setActiveTab('phrases')}
               >
                 Weak &amp; Robotic Phrases
@@ -988,7 +1678,7 @@ export function Workspace() {
                 aria-selected={activeTab === 'extra'}
                 aria-controls="panel-extra"
                 id="tab-extra"
-                className={`tab ${activeTab === 'extra' ? 'tab-active' : 'tab-inactive'}`}
+                className={`tab ${activeTab === 'extra' ? 'tab-active' : 'tab-inactive'} flex-none whitespace-nowrap px-3 sm:px-4 lg:flex-1`}
                 onClick={() => setActiveTab('extra')}
               >
                 Extra Checks
@@ -998,7 +1688,7 @@ export function Workspace() {
                 aria-selected={activeTab === 'ai-tailor'}
                 aria-controls="panel-ai-tailor"
                 id="tab-ai-tailor"
-                className={`tab ${activeTab === 'ai-tailor' ? 'tab-active' : 'tab-inactive'}`}
+                className={`tab ${activeTab === 'ai-tailor' ? 'tab-active' : 'tab-inactive'} flex-none whitespace-nowrap px-3 sm:px-4 lg:flex-1`}
                 onClick={() => setActiveTab('ai-tailor')}
               >
                 Export &amp; AI Tailor (₹49)

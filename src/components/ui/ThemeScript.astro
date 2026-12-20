@@ -1,0 +1,19 @@
+---
+// No-FOUC theme script: applies the saved theme (or system preference)
+// before the body paints, so there is no flash of the wrong theme.
+// The inline script is hash-covered by scripts/inject-csp-hashes.ts at build.
+---
+<script is:inline>
+  (function () {
+    var root = document.documentElement;
+    var saved = localStorage && localStorage.getItem('theme');
+    var dark =
+      saved === 'dark' ||
+      (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (dark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  })();
+</script>

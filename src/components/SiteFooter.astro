@@ -1,67 +1,128 @@
 ---
 import { siteConfig } from '@/config/site';
+
+const brandLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/pricing', label: 'Pricing' },
+];
+
+const resourceLinks = [
+  { href: '/about', label: 'About' },
+  { href: '/contact', label: 'Contact' },
+];
+
+const legalLinks = [
+  { href: '/privacy', label: 'Privacy Policy' },
+  { href: '/terms', label: 'Terms of Service' },
+  { href: '/refund', label: 'Refund Policy' },
+];
 ---
 
-<!-- Shared Site Footer -->
-<footer class="bg-gray-900 text-gray-300 mt-auto" role="contentinfo">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-      <!-- Brand Column -->
-      <div>
-        <div class="flex items-center gap-2 mb-3">
-          <svg class="w-6 h-6 text-brand-light" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+<footer class="border-t border-[var(--rv-border)] mt-auto" role="contentinfo">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-8 lg:gap-10">
+      {/* Column 1: Brand */}
+      <div class="space-y-4">
+        <div class="flex items-center gap-2">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+            />
           </svg>
-          <span class="text-lg font-bold text-white">{siteConfig.name}</span>
+          <span class="text-base font-bold tracking-tight">ResumeVane</span>
         </div>
-        <p class="text-sm text-gray-400 leading-relaxed">
-          Check if your resume passes ATS filters. Built for Indian tech professionals.
+        <p class="text-sm text-[var(--rv-ink-secondary)] leading-relaxed">
+          ATS-ready resume checks that never leave your browser.
         </p>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-full border border-[var(--rv-border)] bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)]">
+          100% BROWSER-LOCAL
+        </span>
       </div>
 
-      <!-- Legal & Compliance Links -->
-      <nav aria-label="Legal and compliance pages">
-        <h3 class="text-sm font-semibold text-white uppercase tracking-wider mb-3">Legal &amp; Compliance</h3>
+      {/* Column 2: Product */}
+      <nav aria-label="Product links">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--rv-ink-muted)] mb-4">Product</h3>
         <ul class="space-y-2" role="list">
-          <li><a href="/about" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.about}</a></li>
-          <li><a href="/contact" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.contact}</a></li>
-          <li><a href="/pricing" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.pricing}</a></li>
-          <li><a href="/privacy" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.privacy}</a></li>
-          <li><a href="/terms" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.terms}</a></li>
-          <li><a href="/refund" class="text-sm hover:text-white transition-colors cursor-pointer">{siteConfig.compliance.refund}</a></li>
+          {brandLinks.map((link) => (
+            <li>
+              <a
+                href={link.href}
+                class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
 
-      <!-- Privacy & Support -->
-      <div>
-        <h3 class="text-sm font-semibold text-white uppercase tracking-wider mb-3">Privacy &amp; Support</h3>
+      {/* Column 3: Resources */}
+      <nav aria-label="Resources">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--rv-ink-muted)] mb-4">Resources</h3>
         <ul class="space-y-2" role="list">
+          {resourceLinks.map((link) => (
+            <li>
+              <a
+                href={link.href}
+                class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {/* Column 4: Legal + Support */}
+      <div class="space-y-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--rv-ink-muted)] mb-4">Legal</h3>
+        <ul class="space-y-2" role="list">
+          {legalLinks.map((link) => (
+            <li>
+              <a
+                href={link.href}
+                class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
           <li>
-            <a href="mailto:{siteConfig.supportEmail}" class="text-sm hover:text-white transition-colors flex items-center gap-2 cursor-pointer">
-              <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <a
+              href={`mailto:${siteConfig.supportEmail}`}
+              class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer flex items-center gap-1.5"
+            >
+              <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
               {siteConfig.supportEmail}
             </a>
           </li>
-          <li>
-            <p class="text-sm text-gray-500">
-              Your resume never leaves your browser. Zero server storage. Privacy first.
-            </p>
-          </li>
         </ul>
+        <p class="mt-3 text-[12px] text-[var(--rv-ink-muted)] leading-relaxed">
+          Your resume never leaves your browser. Zero server storage. Privacy first.
+        </p>
       </div>
     </div>
 
-    <!-- Bottom Bar -->
-    <div class="mt-8 pt-6 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <p class="text-sm text-gray-500">
+    {/* Bottom bar */}
+    <div class="mt-10 pt-8 border-t border-[var(--rv-border)] flex flex-col sm:flex-row items-center justify-between gap-3">
+      <p class="text-sm text-[var(--rv-ink-muted)]">
         © {new Date().getFullYear()} {siteConfig.name}. All rights reserved.
       </p>
-      <nav class="flex gap-4" aria-label="Footer navigation">
-        <a href="/privacy" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Privacy</a>
-        <a href="/terms" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Terms</a>
-        <a href="/refund" class="text-sm text-gray-500 hover:text-white transition-colors cursor-pointer">Refund Policy</a>
+      <nav class="flex items-center gap-5" aria-label="Footer navigation">
+        <a href="/privacy" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer">
+          Privacy
+        </a>
+        <a href="/terms" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer">
+          Terms
+        </a>
+        <a href="/refund" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer">
+          Refund Policy
+        </a>
       </nav>
     </div>
   </div>

@@ -35,7 +35,7 @@ function extractInlineScripts(html: string): string[] {
   let match;
 
   while ((match = scriptRegex.exec(html)) !== null) {
-    const content = match[1].trim();
+    const content = (match[1] ?? '').trim();
     // Skip JSON-LD scripts (type="application/ld+json") as they're not executable
     const scriptTag = match[0];
     if (!scriptTag.includes('application/ld+json') && content.length > 0) {
@@ -60,6 +60,9 @@ function updateHeaders(headersContent: string, hashes: string[]): string {
   }
 
   let cspLine = lines[cspLineIndex];
+  if (!cspLine) {
+    throw new Error('Content-Security-Policy line is empty');
+  }
 
   // Extract the current script-src directive
   const scriptSrcMatch = cspLine.match(/script-src\s+([^;]+)/);
@@ -67,7 +70,7 @@ function updateHeaders(headersContent: string, hashes: string[]): string {
     throw new Error('script-src directive not found in CSP');
   }
 
-  const currentScriptSrc = scriptSrcMatch[1].trim();
+  const currentScriptSrc = (scriptSrcMatch[1] ?? '').trim();
   // Remove any existing sha256- hashes to avoid duplicates
   const cleanedScriptSrc = currentScriptSrc
     .split(' ')

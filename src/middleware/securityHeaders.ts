@@ -6,9 +6,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Apply to all dynamic responses (API routes, SSR pages)
   // CSP aligned with public/_headers for Astro island hydration, Tailwind, pdfjs-dist, Razorpay, Turnstile
+  // Allow inline scripts only in local `astro dev` so Vite/Astro dev scripts and React islands hydrate.
+  const scriptSrc = import.meta.env.DEV
+    ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com"
+    : "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com";
+
   response.headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://challenges.cloudflare.com https://api.razorpay.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://challenges.cloudflare.com https://api.razorpay.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
   );
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('X-Content-Type-Options', 'nosniff');

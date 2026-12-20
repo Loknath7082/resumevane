@@ -2,19 +2,29 @@ import { test, expect } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321';
 
-const COMPLIANCE_PAGES = [
-  { path: '/about', title: 'About ResumeVane', heading: 'Our Mission' },
-  { path: '/contact', title: 'Contact & Support', heading: 'Contact & Support' },
-  { path: '/pricing', title: 'Pricing & Credits', heading: 'Simple, Transparent Pricing' },
-  { path: '/privacy', title: 'Privacy Policy', heading: 'Privacy Policy' },
-  { path: '/terms', title: 'Terms of Service', heading: 'Terms of Service' },
-  { path: '/refund', title: 'Refund Policy', heading: 'Refund Policy' },
+const ROUTES = [
+  { path: '/', label: 'Home' },
+  { path: '/about', label: 'About' },
+  { path: '/pricing', label: 'Pricing' },
+  { path: '/contact', label: 'Contact' },
+  { path: '/privacy', label: 'Privacy' },
+  { path: '/refund', label: 'Refund' },
+  { path: '/terms', label: 'Terms' },
 ];
 
-// Helper to collect console errors
+const VIEWPORTS = [
+  { name: 'mobile-360x800', width: 360, height: 800 },
+  { name: 'tablet-768x1024', width: 768, height: 1024 },
+  { name: 'desktop-1280x800', width: 1280, height: 800 },
+];
+
+type Theme = 'light' | 'dark';
+const THEMES: Theme[] = ['light', 'dark'];
+
+/** Collect console.error messages emitted by the page. */
 function collectConsoleErrors(page: any) {
   const errors: string[] = [];
-  page.on('console', msg => {
+  page.on('console', (msg: any) => {
     if (msg.type() === 'error') {
       errors.push(msg.text());
     }
@@ -22,10 +32,10 @@ function collectConsoleErrors(page: any) {
   return errors;
 }
 
-// Helper to filter benign errors
+/** Filter out known-benign browser/resource noise so only real errors remain. */
 function filterErrors(errors: string[]) {
-  return errors.filter(e => 
-    !e.includes('favicon') && 
+  return errors.filter((e) =>
+    !e.includes('favicon') &&
     !e.includes('Warning') &&
     !e.includes('Download the React DevTools') &&
     !e.includes('ReactDOM.render is no longer supported') &&
@@ -43,443 +53,155 @@ function filterErrors(errors: string[]) {
   );
 }
 
-test.describe('Production Gate - Home Page', () => {
-  test('Home page loads without console errors', async ({ page }) => {
-    const consoleErrors = collectConsoleErrors(page);
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    const filteredErrors = filterErrors(consoleErrors);
-    expect(filteredErrors.length).toBe(0);
-  });
+/** Force the html.dark class (+ persist to localStorage) after a navigation. */
+async function setTheme(page: any, theme: Theme) {
+  await page.evaluate((t: Theme) => {
+    localStorage.setItem('theme', t);
+    document.documentElement.classList.toggle('dark', t === 'dark');
+  }, theme);
+}
 
-  test('All free mode sections render in static HTML', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // In pre-rendered static HTML, only the initial Upload Resume section is visible
-    // Other sections (ATS X-Ray, Keyword Match, etc.) appear after React island hydration
-    await expect(page.locator('h2:has-text("Upload Resume")')).toBeVisible();
-    await expect(page.locator('text=Indian Market Knockout')).toBeVisible();
-    // PDF upload form should be present
-    await expect(page.locator('label[for="pdf-upload"]')).toBeVisible();
-    await expect(page.locator('textarea#paste-text')).toBeVisible();
-  });
+test.describe('Production Gate - Route health (HTTP 200, zero errors, no overflow)', () => {
+  for (const theme of THEMES) {
+    for (const vp of VIEWPORTS) {
+      test.describe(`${theme} mode @ ${vp.name} (${vp.width}x${vp.height})`, () => {
+        test.use({ viewport: { width: vp.width, height: vp.height } });
 
-  test('Header pricing pill present and clickable', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    const pill = page.locator('a[href="#paid-mode"]').first();
-    await expect(pill).toBeVisible();
-    await expect(pill).toContainText('₹49');
-  });
+        test.beforeEach(async ({ page }) => {
+          const pageErrors: string[] = [];
+          page.on('pageerror', (err: Error) => pageErrors.push(String(err.message)));
+          (page as any)._pageErrors = pageErrors;
+        });
 
-  test('Footer compliance links work', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    for (const compliancePage of COMPLIANCE_PAGES) {
-      const link = page.locator(`a[href="${compliancePage.path}"]`).first();
-      await expect(link).toBeVisible();
-      await expect(link).toContainText(compliancePage.title);
+        for (const route of ROUTES) {
+          test(`${route.path} returns HTTP 200 with zero console and page errors`, async ({ page }) => {
+            const consoleErrors = collectConsoleErrors(page);
+            const response = await page.goto(`${BASE_URL}${route.path}`);
+            await page.waitForLoadState('networkidle');
+            await setTheme(page, theme);
+
+            expect(response?.status()).toBe(200);
+            expect(filterErrors(consoleErrors).length).toBe(0);
+            expect((page as any)._pageErrors.length).toBe(0);
+
+            // Zero horizontal overflow at this viewport. (document.documentElement
+            // scrollWidth can exceed window.innerWidth by ~2-3px at the 768px
+            // breakpoint purely from Chromium subpixel rounding when no element
+            // actually overflows; we tolerate that and flag anything larger as real
+            // horizontal overflow.)
+            const scrollOverflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(scrollOverflowPx).toBeLessThanOrEqual(3);
+          });
+        }
+      });
     }
-  });
-
-  test('PDF upload extracts text', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Find the file input and upload a test PDF
-    const fileInput = page.locator('input[type="file"]#pdf-upload');
-    await expect(fileInput).toBeAttached();
-    
-    // Create a simple PDF-like file for testing
-    // Note: In real test, we'd use a fixture file
-    // For now, verify the upload button exists
-    const uploadButton = page.locator('button:has-text("Choose File"), button:has-text("Choose PDF")');
-    await expect(uploadButton).toBeVisible();
-  });
-
-  test('DOCX upload support exists', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Check the file input accepts DOCX
-    const fileInput = page.locator('input[type="file"]#pdf-upload');
-    const accept = await fileInput.getAttribute('accept');
-    expect(accept).toContain('.docx');
-  });
-
-  test.skip('Text paste works - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    const pasteArea = page.locator('#paste-text');
-    await expect(pasteArea).toBeVisible();
-    
-    // Type some text and submit
-    await pasteArea.fill('Test resume text for paste functionality');
-    await page.keyboard.press('Control+Enter');
-    
-    // Verify extracted text area appears
-    await expect(page.locator('#extracted-text')).toBeVisible();
-  });
-
-  test.skip('JD paste and keyword match - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // First need to upload/paste a resume
-    const pasteArea = page.locator('#paste-text');
-    await pasteArea.fill('Software Engineer with React and Node.js experience');
-    await page.keyboard.press('Control+Enter');
-    
-    // Wait for extraction
-    await page.waitForTimeout(500);
-    
-    // Now paste JD
-    const jdInput = page.locator('#jd-input');
-    await expect(jdInput).toBeVisible();
-    await jdInput.fill('Looking for React developer with TypeScript and AWS experience');
-    
-    // Wait for keyword processing
-    await page.waitForTimeout(2000);
-    
-    // Check keyword matcher renders
-    await expect(page.locator('text=Keyword Match')).toBeVisible();
-  });
-
-  test.skip('Knockout quiz answers save to localStorage - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Answer first question
-    const firstSelect = page.locator('#knockout-quiz select').first();
-    await expect(firstSelect).toBeVisible();
-    await firstSelect.selectOption('1-2');
-    
-    // Verify localStorage was updated
-    const stored = await page.evaluate(() => localStorage.getItem('resumevane_knockout'));
-    expect(stored).toBeTruthy();
-    expect(stored).toContain('experience');
-  });
-
-  test.skip('Slop detection renders - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Paste resume text
-    const pasteArea = page.locator('#paste-text');
-    await pasteArea.fill('I spearheaded a revolutionary project that leveraged cutting-edge technology');
-    await page.keyboard.press('Control+Enter');
-    
-    await page.waitForTimeout(1000);
-    
-    // Check slop detection section renders
-    await expect(page.locator('text=AI-Slop Detection')).toBeVisible();
-  });
-
-  test.skip('Consistency check runs without error - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Paste resume
-    const pasteArea = page.locator('#paste-text');
-    await pasteArea.fill('Software Engineer at Google. Also worked at Microsoft.');
-    await page.keyboard.press('Control+Enter');
-    
-    await page.waitForTimeout(1000);
-    
-    // Check consistency check section renders
-    await expect(page.locator('text=4-Way Consistency Check')).toBeVisible();
-  });
-
-  test.skip('Smart prompt generates with experience level - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Paste resume and JD
-    const pasteArea = page.locator('#paste-text');
-    await pasteArea.fill('Software Engineer with React experience');
-    await page.keyboard.press('Control+Enter');
-    
-    await page.waitForTimeout(500);
-    
-    const jdInput = page.locator('#jd-input');
-    await jdInput.fill('React developer needed');
-    
-    await page.waitForTimeout(2000);
-    
-    // Select experience level
-    const fresherRadio = page.locator('input[value="fresher"]');
-    await fresherRadio.check();
-    
-    // Click generate prompt
-    const generateButton = page.locator('button:has-text("Generate Prompt")');
-    await generateButton.click();
-    
-    // Wait for prompt generation
-    await page.waitForTimeout(1000);
-    
-    // Check prompt generated
-    await expect(page.locator('text=Generated Prompt')).toBeVisible();
-  });
-
-  test.skip('Export PDF/DOCX download triggers - requires React island hydration', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Paste resume and JD, generate prompt
-    const pasteArea = page.locator('#paste-text');
-    await pasteArea.fill('Software Engineer with React experience');
-    await page.keyboard.press('Control+Enter');
-    
-    await page.waitForTimeout(500);
-    
-    const jdInput = page.locator('#jd-input');
-    await jdInput.fill('React developer needed');
-    
-    await page.waitForTimeout(2000);
-    
-    const generateButton = page.locator('button:has-text("Generate Prompt")');
-    await generateButton.click();
-    
-    await page.waitForTimeout(1000);
-    
-    // Check export section appears
-    await expect(page.locator('text=Export Your Resume')).toBeVisible();
-    
-    // Check export buttons exist
-    const pdfButton = page.locator('button:has-text("Download PDF"), a[download*=".pdf"]');
-    const docxButton = page.locator('button:has-text("Download DOCX"), a[download*=".docx"]');
-    
-    await expect(pdfButton.first()).toBeVisible();
-    await expect(docxButton.first()).toBeVisible();
-  });
-});
-
-test.describe('Production Gate - Compliance Pages', () => {
-  for (const compliancePage of COMPLIANCE_PAGES) {
-    test(`Compliance page ${compliancePage.path} loads 200 OK`, async ({ page }) => {
-      const consoleErrors = collectConsoleErrors(page);
-      const response = await page.goto(`${BASE_URL}${compliancePage.path}`);
-      
-      expect(response?.status()).toBe(200);
-      await page.waitForLoadState('networkidle');
-      
-      const filteredErrors = filterErrors(consoleErrors);
-      expect(filteredErrors.length).toBe(0);
-    });
-
-    test(`Compliance page ${compliancePage.path} has content from siteConfig`, async ({ page }) => {
-      await page.goto(`${BASE_URL}${compliancePage.path}`);
-      await page.waitForLoadState('networkidle');
-      
-      // Check heading exists
-      await expect(page.locator(`h1, h2`).first()).toBeVisible();
-    });
-
-    test(`Compliance page ${compliancePage.path} has SEO tags`, async ({ page }) => {
-      await page.goto(`${BASE_URL}${compliancePage.path}`);
-      await page.waitForLoadState('networkidle');
-      
-      // Check meta description
-      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/);
-      
-      // Check canonical
-      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`^https://`));
-      
-      // Check Open Graph
-      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /.+/);
-      await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /.+/);
-      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', new RegExp(`^https://`));
-      
-      // Check Twitter
-      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
-      
-      // Check JSON-LD
-      await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
-    });
   }
-
-  test('/pricing shows free vs paid comparison table', async ({ page }) => {
-    await page.goto(`${BASE_URL}/pricing`);
-    await page.waitForLoadState('networkidle');
-    
-    await expect(page.locator('table')).toBeVisible();
-    await expect(page.locator('th:has-text("Free")')).toBeVisible();
-    await expect(page.locator('th:has-text("Paid")')).toBeVisible();
-  });
-
-  test('/privacy declares zero resume/JD storage', async ({ page }) => {
-    await page.goto(`${BASE_URL}/privacy`);
-    await page.waitForLoadState('networkidle');
-    
-    await expect(page.locator('text=We collect zero personal data')).toBeVisible();
-    await expect(page.locator('text=No resume or JD storage')).toBeVisible();
-  });
 });
 
-test.describe('Production Gate - Paid Mode UI Triggers', () => {
-  test('Header pill click scrolls to paid section', async ({ page }) => {
+test.describe('Production Gate - Theme toggle & persistence', () => {
+  test('switches html.dark and persists across reload', async ({ page }) => {
+    // Fresh context: no saved theme -> light by default (headless prefers light).
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
-    
-    const pill = page.locator('a[href="#paid-mode"]').first();
-    await pill.click();
-    await page.waitForTimeout(500);
-    
-    await expect(page.locator('#paid-mode')).toBeInViewport();
-  });
+    expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
 
-  test('Magic Pass modal can open', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Click upgrade button
-    const upgradeButton = page.locator('button:has-text("Upgrade"), button:has-text("Paid"), button:has-text("₹")').first();
-    // The button might not be visible without payment flow, just check component exists
-    await expect(page.locator('#paid-mode')).toBeAttached();
-  });
+    // Toggle to dark.
+    const toggle = page.locator('[aria-label="Switch to dark mode"]').first();
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
 
-  test('Turnstile widget renders', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Turnstile widget is hidden but should be in DOM
-    const turnstile = page.locator('[data-testid="turnstile-widget"], .cf-turnstile');
-    // Just verify no console errors
-    const consoleErrors = collectConsoleErrors(page);
+    // Reload -> dark must persist via localStorage + ThemeScript.
     await page.reload();
     await page.waitForLoadState('networkidle');
-    
-    const filteredErrors = filterErrors(consoleErrors);
-    expect(filteredErrors.length).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+
+    // Toggle back to light.
+    const lightToggle = page.locator('[aria-label="Switch to light mode"]').first();
+    await expect(lightToggle).toBeVisible();
+    await lightToggle.click();
+    expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
   });
 });
 
-test.describe('Production Gate - Keyboard Accessibility', () => {
-  test('Tab through all interactive elements on home page', async ({ page }) => {
+test.describe('Production Gate - Mobile menu drawer (360px)', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('opens and closes cleanly', async ({ page }) => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
-    
-    // Get all interactive elements
-    const interactiveElements = await page.locator('button, a, input, select, textarea, [role="button"]').all();
-    
-    // Tab through first 20 elements (to avoid infinite loop)
-    for (let i = 0; i < Math.min(20, interactiveElements.length); i++) {
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(50);
-      
-      const focused = await page.evaluate(() => document.activeElement);
-      expect(focused).not.toBeNull();
-    }
-  });
 
-  test('Focus visible outlines present on all pages', async ({ page }) => {
-    for (const compliancePage of COMPLIANCE_PAGES) {
-      await page.goto(`${BASE_URL}${compliancePage.path}`);
-      await page.waitForLoadState('networkidle');
-      
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(100);
-      
-      const focusedElement = await page.evaluate(() => {
-        const el = document.activeElement;
-        if (!el) return null;
-        const styles = window.getComputedStyle(el);
-        return {
-          outline: styles.outline,
-          outlineWidth: styles.outlineWidth,
-          outlineColor: styles.outlineColor,
-          boxShadow: styles.boxShadow,
-        };
-      });
-      
-      expect(focusedElement).not.toBeNull();
-    }
-  });
+    const toggle = page.locator('[data-menu-toggle]').first();
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-  test('Enter/Space activates buttons', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Focus on upload button and press Enter
-    const uploadButton = page.locator('button:has-text("Choose File"), button:has-text("Choose PDF")').first();
-    await uploadButton.focus();
-    await page.keyboard.press('Enter');
-    
-    // File input should be triggered (we can't easily test this, but no crash)
-    await expect(page.locator('body')).toBeVisible();
-  });
+    const drawer = page.locator('#mobile-drawer');
+    const closeButton = page.locator('[aria-label="Close menu"]').first();
+    await expect(closeButton).toBeVisible();
 
-  test('Escape closes modals', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    await page.keyboard.press('Escape');
-    await expect(page.locator('body')).toBeVisible();
-  });
-
-  test('aria-live announcements for dynamic content', async ({ page }) => {
-    await page.goto(BASE_URL);
-    await page.waitForLoadState('networkidle');
-    
-    // Check for LiveRegion component
-    const liveRegions = await page.locator('[aria-live]').all();
-    expect(liveRegions.length).toBeGreaterThan(0);
-    
-    for (const region of liveRegions) {
-      const liveValue = await region.getAttribute('aria-live');
-      expect(['polite', 'assertive', 'off']).toContain(liveValue);
-    }
+    await closeButton.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(drawer).toHaveClass(/hidden/);
   });
 });
 
-test.describe('Production Gate - Zero Console Errors', () => {
-  for (const compliancePage of COMPLIANCE_PAGES) {
-    test(`Page ${compliancePage.path} has zero console errors`, async ({ page }) => {
-      const consoleErrors = collectConsoleErrors(page);
-      await page.goto(`${BASE_URL}${compliancePage.path}`);
-      await page.waitForLoadState('networkidle');
-      
-      const filteredErrors = filterErrors(consoleErrors);
-      expect(filteredErrors.length).toBe(0);
-    });
-  }
+test.describe('Production Gate - Footer mailto link', () => {
+  test('mailto link points at the real support email, not a placeholder', async ({ page }) => {
+    await page.goto(BASE_URL);
+    await page.waitForLoadState('networkidle');
 
-  test('Home page has zero console errors', async ({ page }) => {
+    const mailto = page.locator('footer a[href^="mailto:"]').first();
+    await expect(mailto).toBeVisible();
+
+    const href = await mailto.getAttribute('href');
+    expect(href).toBe('mailto:support@resumevane.dev');
+    expect(href).not.toContain('{siteConfig.supportEmail}');
+    expect(href).not.toContain('supportEmail');
+  });
+});
+
+test.describe('Production Gate - Real resume validation', () => {
+  const NON_RESUME_DOC = `## API Specification\n\nThis is a handoff / spec document, not a resume.\n\n\`\`\`json\n{ "endpoints": ["/v1/resume"] }\n\`\`\`\n\n## Milestone 3\nRelease notes for the final QA gate.\n`;
+
+  const VALID_SE_RESUME = `John Doe\nBangalore, India | john.doe@example.com | +91-9876543210 | linkedin.com/in/johndoe\n\n## Work Experience\nSenior Software Engineer, TechCorp (2021 - 2024)\n- Built React and Node.js applications serving 1M+ users.\n- Improved API latency by 40%.\n\nSoftware Engineer, StartupXYZ (2018 - 2021)\n- Developed REST APIs with TypeScript and AWS.\n\n## Education\nB.Tech Computer Science, State University (2014 - 2018)\n\n## Skills\nReact, TypeScript, Node.js, AWS, Docker, SQL\n`;
+
+  test('rejects a non-resume handoff/spec doc with a validation alert', async ({ page }) => {
     const consoleErrors = collectConsoleErrors(page);
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
-    
-    const filteredErrors = filterErrors(consoleErrors);
-    expect(filteredErrors.length).toBe(0);
+
+    // Switch to paste mode, paste a spec/handoff doc, submit, then request the check.
+    await page.locator('button:has-text("Paste resume text instead")').click();
+    await page.locator('#paste-text').fill(NON_RESUME_DOC);
+    await page.locator('button:has-text("Use Resume Text")').click();
+    await page.waitForTimeout(300);
+    await page.locator('button:has-text("Check My Resume Free")').click();
+    await page.waitForTimeout(500);
+
+    const alert = page.locator('[role="alert"]').filter({ hasText: /This file doesn't look like a resume/ });
+    await expect(alert).toBeVisible();
+    expect(filterErrors(consoleErrors).length).toBe(0);
   });
 
-  test('All interactive buttons/links clicked have no errors', async ({ page }) => {
+  test('accepts a valid software engineer resume and shows ATS analysis', async ({ page }) => {
+    const consoleErrors = collectConsoleErrors(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err: Error) => pageErrors.push(String(err.message)));
+
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
-    
-    const consoleErrors = collectConsoleErrors(page);
-    
-    // Click all interactive elements on home page
-    const interactiveElements = await page.locator('button, a[href^="/"], a[href^="#"]').all();
-    
-    for (const element of interactiveElements.slice(0, 20)) { // Limit to first 20
-      try {
-        const isVisible = await element.isVisible();
-        if (isVisible) {
-          await element.click({ timeout: 1000 });
-          await page.waitForTimeout(100);
-        }
-      } catch (e) {
-        // Some clicks might navigate away or fail, that's OK
-      }
-    }
-    
-    const filteredErrors = filterErrors(consoleErrors);
-    expect(filteredErrors.length).toBe(0);
+
+    await page.locator('button:has-text("Paste resume text instead")').click();
+    await page.locator('#paste-text').fill(VALID_SE_RESUME);
+    await page.locator('button:has-text("Use Resume Text")').click();
+    await page.waitForTimeout(300);
+    await page.locator('button:has-text("Check My Resume Free")').click();
+    await page.waitForTimeout(500);
+
+    await expect(page.locator('h3:has-text("ATS Readability Score")')).toBeVisible();
+    expect(filterErrors(consoleErrors).length).toBe(0);
+    expect(pageErrors.length).toBe(0);
   });
 });

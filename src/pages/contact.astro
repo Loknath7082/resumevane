@@ -1,6 +1,7 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -12,34 +13,35 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/contact" title={siteConfig.compliance.contact} description={siteConfig.compliance.contact} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+  <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
     <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="contact-heading" class="mb-12">
-        <h2 id="contact-heading" class="text-2xl font-semibold text-gray-900 mb-4">Contact &amp; Support</h2>
+        <h2 id="contact-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Contact &amp; Support</h2>
         <div class="prose prose-gray max-w-none">
-          <p class="text-gray-700 leading-relaxed">
+          <p class="text-[var(--rv-ink-secondary)] leading-relaxed">
             We'd love to hear from you. Whether you have a question about a feature, need help with your resume, or want to report a bug — reach out and we'll get back to you within 24 hours.
           </p>
         </div>
 
-        <div class="mt-8 p-6 bg-white border border-gray-200 rounded-lg">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">Email Us</h3>
-          <p class="text-gray-700 mb-4">
+        <div class="mt-8 p-6 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-lg">
+          <h3 class="text-lg font-medium text-[var(--rv-ink)] mb-4">Email Us</h3>
+          <p class="text-[var(--rv-ink-secondary)] mb-4">
             <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline font-medium cursor-pointer">
               {siteConfig.supportEmail}
             </a>
           </p>
-          <p class="text-sm text-gray-500">
+          <p class="text-sm text-[var(--rv-ink-muted)]">
             For fastest response, include your browser, the feature you're using, and steps to reproduce any issue.
           </p>
         </div>
 
-        <div class="mt-6 p-6 bg-white border border-gray-200 rounded-lg">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">Common Questions</h3>
-          <dl class="space-y-4 text-gray-700">
+        <div class="mt-6 p-6 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-lg">
+          <h3 class="text-lg font-medium text-[var(--rv-ink)] mb-4">Common Questions</h3>
+          <dl class="space-y-4 text-[var(--rv-ink-secondary)]">
             <div>
               <dt class="font-medium">Is my data stored?</dt>
               <dd class="mt-1 text-sm">No. Your resume and job description are processed entirely in your browser. We never see them.</dd>

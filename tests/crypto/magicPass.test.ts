@@ -87,7 +87,9 @@ describe('Magic Pass Crypto', () => {
 
       await generateMagicPass();
 
-      expect(mockDigest).toHaveBeenCalledWith('SHA-256', expect.any(Uint8Array));
+      const [algo, data] = mockDigest.mock.calls[0] as [unknown, unknown];
+      expect(algo).toBe('SHA-256');
+      expect(Object.prototype.toString.call(data)).toBe('[object Uint8Array]');
     });
   });
 
@@ -155,8 +157,10 @@ describe('Magic Pass Crypto', () => {
       
       const calls = crypto.timingSafeEqual.mock.calls;
       expect(calls.length).toBeGreaterThan(0);
-      expect(calls[0][0]).toBeInstanceOf(Uint8Array);
-      expect(calls[0][1]).toBeInstanceOf(Uint8Array);
+      // Uint8Array instances may come from a different realm (TextEncoder), so
+      // compare via @@toStringTag instead of instanceof.
+      expect(Object.prototype.toString.call(calls[0][0])).toBe('[object Uint8Array]');
+      expect(Object.prototype.toString.call(calls[0][1])).toBe('[object Uint8Array]');
     });
   });
 });

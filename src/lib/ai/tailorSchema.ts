@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { ApplicationPackSchema } from './packSchema.js';
+
+// Re-export shared application pack schemas/types for backwards compatibility
+export { ApplicationPackSchema, LinkedInSyncSchema, ColdDMSchema, InterviewQASchema } from './packSchema.js';
+export type { ApplicationPack, LinkedInSync, ColdDM, InterviewQA } from './packSchema.js';
 
 /**
  * TailorOutputSchema - Zod schema for AI tailoring output
@@ -22,28 +27,25 @@ export const InterviewFactSchema = z.object({
   extractedFact: z.string(),
 });
 
-// Application pack artifacts
-export const LinkedInSyncSchema = z.object({
-  headline: z.string().max(220),
-  about: z.string().max(2600),
+// Cover Letter schema
+export const CoverLetterSchema = z.object({
+  greeting: z.string(),
+  paragraphs: z.array(z.string()).min(1).max(4),
+  signOff: z.string(),
+  fullText: z.string(),
 });
 
-export const ColdDMSchema = z.object({
-  subject: z.string().max(100),
-  body: z.string().max(500),
-  cta: z.string().max(50),
-});
-
-export const InterviewQASchema = z.object({
+// Interview Prep item schema (resume-grounded)
+export const InterviewPrepItemSchema = z.object({
   question: z.string(),
-  answer: z.string(),
+  focusArea: z.string(),
+  talkingPoints: z.array(z.string()).min(2).max(6),
 });
 
-export const ApplicationPackSchema = z.object({
-  tailoredResumeMarkdown: z.string(),
-  linkedInSync: LinkedInSyncSchema,
-  coldDM: ColdDMSchema,
-  interviewQA: z.array(InterviewQASchema).length(5),
+// HR Application Email schema
+export const ApplicationEmailSchema = z.object({
+  subject: z.string(),
+  body: z.string(),
 });
 
 // Main TailorOutput schema
@@ -54,15 +56,18 @@ export const TailorOutputSchema = z.object({
   humanizedVersion: z.string(),
   applicationPack: ApplicationPackSchema.optional(),
   credits: z.number().int().nonnegative(),
+  // New optional fields for Full Job Application Kit (backward compatible)
+  coverLetter: CoverLetterSchema.optional(),
+  interviewPrep: z.array(InterviewPrepItemSchema).min(5).max(6).optional(),
+  applicationEmail: ApplicationEmailSchema.optional(),
 });
 
 export type TailorOutput = z.infer<typeof TailorOutputSchema>;
 export type TailoredBullet = z.infer<typeof TailoredBulletSchema>;
 export type InterviewFact = z.infer<typeof InterviewFactSchema>;
-export type ApplicationPack = z.infer<typeof ApplicationPackSchema>;
-export type LinkedInSync = z.infer<typeof LinkedInSyncSchema>;
-export type ColdDM = z.infer<typeof ColdDMSchema>;
-export type InterviewQA = z.infer<typeof InterviewQASchema>;
+export type CoverLetter = z.infer<typeof CoverLetterSchema>;
+export type InterviewPrepItem = z.infer<typeof InterviewPrepItemSchema>;
+export type ApplicationEmail = z.infer<typeof ApplicationEmailSchema>;
 
 /**
  * JSON Schema for TailorOutput (pre-generated for strict mode)
@@ -148,6 +153,52 @@ export const TAILOR_OUTPUT_JSON_SCHEMA = {
       additionalProperties: false,
     },
     credits: { type: 'integer', minimum: 0 },
+    // New optional fields for Full Job Application Kit (backward compatible)
+    coverLetter: {
+      type: 'object',
+      properties: {
+        greeting: { type: 'string' },
+        paragraphs: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 4,
+        },
+        signOff: { type: 'string' },
+        fullText: { type: 'string' },
+      },
+      required: ['greeting', 'paragraphs', 'signOff', 'fullText'],
+      additionalProperties: false,
+    },
+    interviewPrep: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          question: { type: 'string' },
+          focusArea: { type: 'string' },
+          talkingPoints: {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 2,
+            maxItems: 6,
+          },
+        },
+        required: ['question', 'focusArea', 'talkingPoints'],
+        additionalProperties: false,
+      },
+      minItems: 5,
+      maxItems: 6,
+    },
+    applicationEmail: {
+      type: 'object',
+      properties: {
+        subject: { type: 'string' },
+        body: { type: 'string' },
+      },
+      required: ['subject', 'body'],
+      additionalProperties: false,
+    },
   },
   required: ['tailoredBullets', 'toneProfile', 'humanizedVersion', 'credits'],
   additionalProperties: false,

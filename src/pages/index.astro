@@ -2,9 +2,9 @@
 import { siteConfig } from '@/config/site';
 import FocusRing from '@/components/ui/FocusRing.astro';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import { Workspace } from '@/components/Workspace';
-import { MagicPassModal } from '@/components/islands/MagicPassModal';
 import { TurnstileWidget } from '@/components/islands/TurnstileWidget';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -16,17 +16,15 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
     <FocusRing />
     <LiveRegion />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+  <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
     <main id="main-content" class="flex-1">
       <Workspace client:load />
-
-      <!-- Paid Mode Islands (client:load for hydration) -->
-      <MagicPassModal client:load />
       <TurnstileWidget client:load />
     </main>
 

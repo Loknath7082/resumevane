@@ -132,13 +132,12 @@ test.describe('SEO & Sharing Meta Tags', () => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
 
-    // In pre-rendered static HTML, only the initial Upload Resume section is visible
-    // Other sections (ATS X-Ray, Keyword Match, etc.) appear after React island hydration
+    // In pre-rendered static HTML, the initial Upload Resume section is visible
+    // Other sections appear after React island hydration
     await expect(page.locator('h2:has-text("Upload Resume")')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('text=Indian Market Knockout')).toBeVisible();
-    // PDF upload form should be present
-    await expect(page.locator('label[for="pdf-upload"]')).toBeVisible();
-    await expect(page.locator('textarea#paste-text')).toBeVisible();
+    // PDF upload form should be present (input is sr-only, triggered by the drop zone)
+    await expect(page.locator('input#pdf-upload')).toBeAttached();
+    await expect(page.locator('[aria-label="Upload resume PDF or DOCX"]')).toBeVisible();
   });
 
   test('Footer compliance links work', async ({ page }) => {
@@ -156,14 +155,14 @@ test.describe('SEO & Sharing Meta Tags', () => {
     ];
 
     for (const link of complianceLinks) {
-      // Use a more flexible selector that finds the link anywhere in the page
-      const linkElement = page.locator(`a[href="${link.href}"]`).first();
+      // Scope to the footer so we don't pick up a hidden desktop-nav duplicate on mobile.
+      const linkElement = page.locator(`footer a[href="${link.href}"]`).first();
       await expect(linkElement).toBeVisible({ timeout: 10000 });
       await linkElement.click();
       await page.waitForLoadState('networkidle');
       await expect(page).toHaveURL(new RegExp(`${link.href}$`));
       await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10000 });
-      // Go back to home for next test
+      // Go back to home for next link
       await page.goto(BASE_URL);
       await page.waitForLoadState('networkidle');
     }

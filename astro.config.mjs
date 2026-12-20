@@ -16,6 +16,9 @@ export default defineConfig({
   integrations: [react(), sitemap()],
   vite: {
     plugins: [tailwind()],
+    optimizeDeps: {
+      include: ['mammoth/mammoth.browser.js'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

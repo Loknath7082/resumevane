@@ -12,5 +12,5 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src/**/*", "cloudflare.config.ts", "scripts/**/*", "astro.config.mjs", "src/types/**/*.d.ts"]
+  "include": ["src/**/*", "scripts/**/*", "astro.config.mjs", "src/types/**/*.d.ts"]
 }

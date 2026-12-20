@@ -1,29 +1,155 @@
 ---
 import { siteConfig } from '@/config/site';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+
+const pathname = Astro.url.pathname;
+
+const isActive = (href: string) => {
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(href + '/');
+};
+
+const navLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/about', label: 'About' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/contact', label: 'Contact' },
+];
 ---
 
-<!-- Shared Site Header -->
-<header class="sticky-header" role="banner">
+<header class="sticky-header h-16" role="banner">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-    <div class="flex items-center justify-between h-full">
-      <!-- Logo / Home Link -->
-      <a href="/" class="flex items-center gap-3 cursor-pointer" aria-label="ResumeVane - Home">
-        <svg class="w-8 h-8 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    <div class="flex items-center justify-between h-full gap-4">
+      {/* Logo / Wordmark */}
+      <a href="/" class="flex items-center gap-2.5" aria-label="ResumeVane - Home">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+          />
         </svg>
-        <span class="text-xl font-bold text-gray-900">{siteConfig.name}</span>
+        <span class="text-base font-bold tracking-tight">ResumeVane</span>
       </a>
 
-      <!-- Navigation + CTA (Grouped on Right) -->
-      <div class="flex items-center gap-4">
-        <nav class="hidden md:flex items-center gap-6" aria-label="Main navigation">
-          <a href="/pricing" class="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer">Pricing</a>
-          <a href="/about" class="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer">About</a>
-        </nav>
-        <a href="/#checkout" class="btn-primary cursor-pointer">
-          <span>7 AI Resumes for ₹49</span>
+      {/* Desktop navigation pills */}
+      <nav class="hidden md:flex items-center gap-1" aria-label="Main navigation">
+        {navLinks.map((link) => (
+          <a
+            href={link.href}
+            class={[
+              'tab px-3 py-2 text-sm font-medium rounded-md whitespace-nowrap',
+              isActive(link.href) ? 'tab-active' : 'tab-inactive',
+            ].join(' ')}
+            aria-current={isActive(link.href) ? 'page' : undefined}
+          >
+            {link.label}
+          </a>
+        ))}
+      </nav>
+
+      {/* Right: theme toggle + primary action */}
+      <div class="flex items-center gap-2">
+        <ThemeToggle client:load />
+        <a href="/pricing" class="btn-primary hidden sm:inline-flex px-5 py-2.5 text-sm whitespace-nowrap">
+          <span>Pricing</span>
         </a>
+      </div>
+
+      {/* Mobile hamburger (>= 44px touch target) */}
+      <button
+        type="button"
+        class="md:hidden inline-flex items-center justify-center p-2.5 rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors"
+        aria-expanded="false"
+        aria-controls="mobile-drawer"
+        aria-label="Open main menu"
+        data-menu-toggle
+      >
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16m-7 6h7" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  {/* Mobile drawer — starts closed, opens via toggle; zero overflow at 360px */}
+  <div id="mobile-drawer" class="hidden md:hidden fixed inset-0 z-50" data-menu-drawer>
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" data-menu-close aria-hidden="true"></div>
+    <div class="absolute right-0 top-0 h-full w-full bg-[var(--rv-card)] border-l border-[var(--rv-border)] p-4 overflow-y-auto" data-menu-panel>
+      <div class="flex items-center justify-between mb-6">
+        <button
+          type="button"
+          class="p-2.5 rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors"
+          data-menu-close
+          aria-label="Close menu"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <nav class="space-y-0.5" aria-label="Mobile navigation">
+        {navLinks.map((link) => {
+          const active = isActive(link.href);
+          return (
+            <a
+              href={link.href}
+              class={[
+                'block px-4 py-3 text-sm font-medium rounded-lg whitespace-nowrap transition-colors',
+                active
+                  ? 'bg-[var(--rv-brand-tint)] text-[var(--rv-brand-solid)]'
+                  : 'text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] hover:text-[var(--rv-ink)]',
+              ].join(' ')}
+              aria-current={active ? 'page' : undefined}
+              data-menu-close
+            >
+              {link.label}
+            </a>
+          );
+        })}
+      </nav>
+      <div class="mt-6 pt-4 border-t border-[var(--rv-border)]">
+        <ThemeToggle client:load />
       </div>
     </div>
   </div>
 </header>
+
+<script is:inline>
+  (function () {
+    var toggle = document.querySelector('[data-menu-toggle]');
+    var drawer = document.querySelector('[data-menu-drawer]');
+    var closers = document.querySelectorAll('[data-menu-close]');
+    var html = document.documentElement;
+
+    if (!toggle || !drawer) return;
+
+    function open() {
+      drawer.classList.remove('hidden');
+      toggle.setAttribute('aria-expanded', 'true');
+      html.classList.add('overflow-hidden');
+    }
+    function close() {
+      drawer.classList.add('hidden');
+      toggle.setAttribute('aria-expanded', 'false');
+      html.classList.remove('overflow-hidden');
+    }
+
+    toggle.addEventListener('click', function () {
+      toggle.getAttribute('aria-expanded') === 'true' ? close() : open();
+    });
+
+    closers.forEach(function (el) {
+      el.addEventListener('click', close);
+    });
+
+    drawer.addEventListener('click', function (e) {
+      if (e.target === drawer) close();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !drawer.classList.contains('hidden')) close();
+    });
+  })();
+</script>

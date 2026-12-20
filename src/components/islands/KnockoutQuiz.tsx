@@ -60,7 +60,7 @@ export function KnockoutQuiz() {
 
   return (
     <section id="knockout-quiz" className="space-y-4" aria-live="polite">
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-[var(--rv-ink-secondary)]">
         Answer these 5 questions to filter out roles that don't match your requirements.
       </p>
 
@@ -75,13 +75,13 @@ export function KnockoutQuiz() {
               key={question.id}
               className="card p-4 space-y-3"
             >
-              <legend className="text-sm font-medium text-gray-900 flex items-center gap-2">
+              <legend className="text-sm font-medium text-[var(--rv-ink)] flex items-center gap-2">
                 {question.label}
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ${isRequired ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}
+                  className={`inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ${isRequired ? 'bg-green-100 text-green-800' : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)]'}`}
                   aria-label={isRequired ? 'Required' : 'Optional'}
                 >
-                  {isRequired ? 'Apply' : 'Optional'}
+                  {isRequired ? 'Apply' : 'Skip'}
                 </span>
               </legend>
 
@@ -112,7 +112,7 @@ export function KnockoutQuiz() {
                     {question.options.map((option) => (
                       <label
                         key={option}
-                        className="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50 transition-colors"
+                        className="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-[var(--rv-subtle)] transition-colors"
                       >
                         <input
                           type="radio"
@@ -122,9 +122,9 @@ export function KnockoutQuiz() {
                           checked={value === option}
                           onChange={() => handleChange(question.id, option)}
                           onBlur={() => handleBlur(question.id)}
-                          className="w-4 h-4 text-brand border-gray-300 focus:ring-2 focus:ring-brand focus:ring-offset-2"
+                          className="w-4 h-4 text-brand border-[var(--rv-border)] focus:ring-2 focus:ring-brand focus:ring-offset-2"
                         />
-                        <span className="text-sm text-gray-900">{option}</span>
+                        <span className="text-sm text-[var(--rv-ink)]">{option}</span>
                       </label>
                     ))}
                   </div>
@@ -141,7 +141,7 @@ export function KnockoutQuiz() {
         })}
       </div>
 
-      <div className="text-xs text-gray-500">
+      <div className="text-xs text-[var(--rv-ink-muted)]">
         Answers are saved locally in your browser and never sent to our servers.
       </div>
     </section>

@@ -1,6 +1,7 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -12,22 +13,23 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/privacy" title={siteConfig.compliance.privacy} description={siteConfig.compliance.privacy} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+  <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
     <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="privacy-heading" class="mb-12">
-        <h2 id="privacy-heading" class="text-2xl font-semibold text-gray-900 mb-4">Privacy Policy</h2>
-        <p class="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+        <h2 id="privacy-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Privacy Policy</h2>
+        <p class="text-sm text-[var(--rv-ink-muted)] mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
 
         <div class="prose prose-gray max-w-none space-y-8">
           <section aria-labelledby="data-collection-heading">
-            <h3 id="data-collection-heading" class="text-xl font-semibold text-gray-900">Data We Collect</h3>
-            <p class="text-gray-700 leading-relaxed">
+            <h3 id="data-collection-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Data We Collect</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed">
               <strong>We collect zero personal data.</strong> Your resume text, job descriptions, and any analysis results are processed entirely in your browser (client-side). Nothing is sent to our servers, stored in databases, or logged.
             </p>
-            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+            <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>No resume or JD storage — ever</li>
               <li>No account creation required</li>
               <li>No email collection for free features</li>
@@ -37,29 +39,29 @@ import '@/styles/global.css';
           </section>
 
           <section aria-labelledby="magic-pass-heading">
-            <h3 id="magic-pass-heading" class="text-xl font-semibold text-gray-900">Magic Pass Credits</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="magic-pass-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Magic Pass Credits</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               When you purchase a Magic Pass, the 7 credits are stored locally in your browser using IndexedDB. The purchase token is hashed with SHA-256 before being stored — we cannot reverse it to identify you. Credits never expire and are tied to your browser, not your identity.
             </p>
           </section>
 
           <section aria-labelledby="third-party-heading">
-            <h3 id="third-party-heading" class="text-xl font-semibold text-gray-900">Third-Party Services</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="third-party-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Third-Party Services</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               We use Razorpay for payment processing. When you purchase a Magic Pass, Razorpay collects payment details per their privacy policy. We receive only a confirmation webhook with the credit amount — no personal identifiers.
             </p>
           </section>
 
           <section aria-labelledby="data-retention-heading">
-            <h3 id="data-retention-heading" class="text-xl font-semibold text-gray-900">Data Retention</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="data-retention-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Data Retention</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               <strong>We retain nothing.</strong> No server logs contain your resume content. No backups of your data exist. Magic Pass credits persist in your browser until you clear browser data.
             </p>
           </section>
 
           <section aria-labelledby="your-rights-heading">
-            <h3 id="your-rights-heading" class="text-xl font-semibold text-gray-900">Your Rights</h3>
-            <ul class="list-disc list-inside space-y-2 text-gray-700 mt-4">
+            <h3 id="your-rights-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Your Rights</h3>
+            <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>Delete all local data anytime by clearing browser storage for {siteConfig.domain}</li>
               <li>No account to delete — because we never created one</li>
               <li>Request Razorpay data deletion per their policy if you made a purchase</li>
@@ -67,8 +69,8 @@ import '@/styles/global.css';
           </section>
 
           <section aria-labelledby="contact-privacy-heading">
-            <h3 id="contact-privacy-heading" class="text-xl font-semibold text-gray-900">Contact</h3>
-            <p class="text-gray-700 leading-relaxed mt-4">
+            <h3 id="contact-privacy-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Contact</h3>
+            <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
               Questions about this policy? Email <a href={`mailto:${siteConfig.supportEmail}`} className="text-brand hover:underline cursor-pointer">{siteConfig.supportEmail}</a>
             </p>
           </section>

@@ -71,7 +71,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
   return (
     <section className="space-y-3" aria-live="polite" aria-label="Weak & Robotic Phrase Detection Results">
       <p className="text-sm text-gray-600">
-        These patterns can make your resume sound generic or AI-generated. Click a card to see matched phrases and stronger alternatives.
+        These patterns can make your resume sound generic or AI-generated. Click a card to see matched phrases, the exact line from your resume, and stronger alternatives.
       </p>
       <ul className="space-y-2" role="list">
         {signals.map((signal, index) => (
@@ -102,7 +102,30 @@ export function SlopDetector({ text }: SlopDetectorProps) {
               aria-label={`${SIGNAL_LABELS[signal.type]} explanation`}
             >
               <p className="mb-3">{SIGNAL_EXPLANATIONS[signal.type]}</p>
-              {signal.matchedPhrases && signal.matchedPhrases.length > 0 && (
+              
+              {/* Show exact matching line from resume with flagged phrase highlighted */}
+              {signal.contextLines && signal.contextLines.length > 0 && (
+                <div className="space-y-2">
+                  <h5 className="font-medium text-gray-900 text-sm">Found in your resume:</h5>
+                  <ul className="space-y-1.5">
+                    {signal.contextLines.slice(0, 10).map((contextLine, i) => (
+                      <li key={i} className="font-mono text-xs bg-white/50 px-2 py-1.5 rounded border border-current/20 relative">
+                        {contextLine}
+                        {signal.matchedPhrases && signal.matchedPhrases[i] && (
+                          <span className="absolute -top-1.5 right-2 text-[10px] px-1.5 py-0.5 bg-current/20 text-current rounded">
+                            Flagged: "{signal.matchedPhrases[i]}"
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                    {signal.contextLines.length > 10 && (
+                      <li className="text-xs text-gray-500">+ {signal.contextLines.length - 10} more</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              
+              {signal.matchedPhrases && signal.matchedPhrases.length > 0 && !signal.contextLines && (
                 <div className="space-y-2">
                   <h5 className="font-medium text-gray-900 text-sm">Found in your resume:</h5>
                   <ul className="space-y-1.5">
@@ -117,6 +140,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                   </ul>
                 </div>
               )}
+              
               {signal.strongerAlternatives && signal.strongerAlternatives.length > 0 && (
                 <div className="mt-3 space-y-2">
                   <h5 className="font-medium text-gray-900 text-sm">Stronger alternatives:</h5>

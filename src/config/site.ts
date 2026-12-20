@@ -2,6 +2,8 @@ export const siteConfig = {
   name: 'ResumeVane',
   tagline: 'Check if your resume passes ATS filters',
   domain: 'resumevane.dev',
+  // OG/Twitter images are served from the Cloudflare Workers preview domain.
+  ogImageDomain: 'resumevane.loklabs.workers.dev',
   supportEmail: 'support@resumevane.dev',
   priceInr: 49,
   creditsPerPack: 7,

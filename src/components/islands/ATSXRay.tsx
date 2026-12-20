@@ -99,7 +99,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-700">ATS X-Ray View</span>
+          <span className="text-sm font-medium text-[var(--rv-ink-secondary)]">ATS X-Ray View</span>
           <button
             type="button"
             onClick={handleCopy}
@@ -118,6 +118,16 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           spellCheck={false}
           className="textarea font-mono text-sm"
           aria-label="ATS X-Ray view — extracted resume text"
+        />
+        {/* Paste fallback: used when PDF extraction is unusable */}
+        <textarea
+          id="ats-xray-paste"
+          rows={6}
+          spellCheck={false}
+          className="textarea font-mono text-sm mt-2"
+          placeholder="Paste your resume text here if PDF extraction doesn't work well..."
+          aria-label="Paste resume text directly"
+          onChange={(e) => onTextChange(e.target.value)}
         />
       </div>
     </div>

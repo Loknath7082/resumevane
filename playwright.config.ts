@@ -17,10 +17,12 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testMatch: 'tests/e2e/*.spec.ts',
     },
     {
       name: 'mobile-chrome',
       use: { ...devices['Pixel 5'] },
+      testMatch: 'tests/e2e/*.spec.ts',
     },
     {
       name: 'production-gate',

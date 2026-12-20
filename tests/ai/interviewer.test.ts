@@ -55,11 +55,10 @@ describe('AI Interviewer', () => {
       expect(result.success).toBe(false);
     });
 
-    it('requires exactly 3 questions', () => {
+    it('requires 2-3 questions (min 2, max 3)', () => {
       const tooFew = {
         questions: [
           { id: 'q1', question: 'Question 1', field: 'metric', context: 'Context 1' },
-          { id: 'q2', question: 'Question 2', field: 'scope', context: 'Context 2' },
         ],
       };
       
@@ -72,8 +71,28 @@ describe('AI Interviewer', () => {
         ],
       };
       
+      // Schema allows min 2, max 3
       expect(InterviewQuestionsSchema.safeParse(tooFew).success).toBe(false);
       expect(InterviewQuestionsSchema.safeParse(tooMany).success).toBe(false);
+      
+      // Valid: exactly 2 questions
+      const validTwo = {
+        questions: [
+          { id: 'q1', question: 'Question 1', field: 'metric', context: 'Context 1' },
+          { id: 'q2', question: 'Question 2', field: 'scope', context: 'Context 2' },
+        ],
+      };
+      expect(InterviewQuestionsSchema.safeParse(validTwo).success).toBe(true);
+      
+      // Valid: exactly 3 questions
+      const validThree = {
+        questions: [
+          { id: 'q1', question: 'Question 1', field: 'metric', context: 'Context 1' },
+          { id: 'q2', question: 'Question 2', field: 'scope', context: 'Context 2' },
+          { id: 'q3', question: 'Question 3', field: 'tech_stack', context: 'Context 3' },
+        ],
+      };
+      expect(InterviewQuestionsSchema.safeParse(validThree).success).toBe(true);
     });
   });
 
@@ -97,7 +116,7 @@ describe('AI Interviewer', () => {
   describe('InterviewFactsSchema', () => {
     it('has confidence scores', () => {
       const validFacts = {
-        facts: [
+        extractedFacts: [
           { questionId: 'q1', fact: 'Fact 1', confidence: 0.9 },
           { questionId: 'q2', fact: 'Fact 2', confidence: 0.8 },
         ],
@@ -105,8 +124,8 @@ describe('AI Interviewer', () => {
       
       const result = InterviewFactsSchema.safeParse(validFacts);
       expect(result.success).toBe(true);
-      expect(result.data.facts[0]).toHaveProperty('confidence');
-      expect(typeof result.data.facts[0].confidence).toBe('number');
+      expect(result.data.extractedFacts[0]).toHaveProperty('confidence');
+      expect(typeof result.data.extractedFacts[0].confidence).toBe('number');
     });
   });
 });

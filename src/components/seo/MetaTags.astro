@@ -18,9 +18,10 @@ const {
 } = Astro.props;
 
 const canonicalURL = new URL(path, `https://${siteConfig.domain}`).toString();
-const fullOGImage = ogImage 
-  ? new URL(ogImage, `https://${siteConfig.domain}`).toString() 
-  : new URL('/og-default.png', `https://${siteConfig.domain}`).toString();
+const ogImageDomain = siteConfig.ogImageDomain || siteConfig.domain;
+const fullOGImage = ogImage
+  ? new URL(ogImage, `https://${ogImageDomain}`).toString()
+  : new URL('/og-image.png', `https://${ogImageDomain}`).toString();
 const pageTitle = title ? `${title} | ${siteConfig.name}` : `${siteConfig.name} — ${siteConfig.tagline}`;
 const pageDescription = description || siteConfig.tagline;
 ---

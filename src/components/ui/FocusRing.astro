@@ -4,15 +4,12 @@
 
 <style is:global>
   *:focus-visible {
-    outline: 2px solid var(--color-brand, oklch(0.55 0.18 260));
+    outline: 2px solid var(--rv-brand-solid);
     outline-offset: 2px;
   }
 
-  /* Ensure sufficient contrast for focus ring on all backgrounds */
-  @media (prefers-color-scheme: dark) {
-    *:focus-visible {
-      outline-color: var(--color-brand-light, oklch(0.65 0.18 260));
-    }
+  html.dark *:focus-visible {
+    outline-color: var(--rv-brand);
   }
 </style>
 

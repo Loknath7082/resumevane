@@ -8,10 +8,20 @@ import { PackDownloader } from './PackDownloader';
 import { TurnstileWidget, useTurnstileLazy } from './TurnstileWidget';
 import { MagicPassModal } from './MagicPassModal';
 import { LiveRegion } from '../ui/LiveRegion';
-import { getMagicPass, clearMagicPass } from '../../lib/storage/idb.js';
-import type { InterviewQuestion, InterviewAnswer, ExtractedFact, ApplicationPack, TailoredBullet } from '../../lib/ai/index.js';
+import { getMagicPass } from '../../lib/storage/idb.js';
+import { downloadCoverLetterPdf } from '../../lib/export/coverLetterPdf.js';
+import type { 
+  InterviewQuestion, 
+  InterviewAnswer, 
+  ExtractedFact, 
+  ApplicationPack, 
+  TailoredBullet,
+  CoverLetter,
+  InterviewPrepItem,
+  ApplicationEmail
+} from '../../lib/ai/index.js';
 
-type Step = 'tone' | 'interview' | 'diff' | 'pack';
+type Step = 'tone' | 'interview' | 'diff' | 'kit';
 
 interface AITailorUIProps {
   isPaidMode: boolean;
@@ -28,7 +38,58 @@ interface TailorAPIResponse {
   applicationPack?: ApplicationPack;
   credits?: number;
   error?: string;
+  // New fields for Full Application Kit (single-call response)
+  coverLetter?: CoverLetter;
+  interviewPrep?: InterviewPrepItem[];
+  applicationEmail?: ApplicationEmail;
+  humanizedVersion?: string;
+  toneProfile?: 'fresher' | 'junior' | 'senior';
 }
+
+interface KitTab {
+  id: 'resume' | 'coverLetter' | 'interviewPrep' | 'hrEmail';
+  label: string;
+  icon: React.ReactNode;
+}
+
+const KIT_TABS: KitTab[] = [
+  {
+    id: 'resume',
+    label: 'Tailored Resume',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'coverLetter',
+    label: 'Cover Letter',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'interviewPrep',
+    label: 'Interview Prep',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'hrEmail',
+    label: 'HR Email',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+      </svg>
+    ),
+  },
+];
 
 export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdText = '' }: AITailorUIProps) {
   const [step, setStep] = useState<Step>('tone');
@@ -46,6 +107,13 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [showPassModal, setShowPassModal] = useState(false);
   const [receivedPass, setReceivedPass] = useState<{ pass: string; hash: string; credits: number } | null>(null);
+  
+  // New state for Full Application Kit
+  const [coverLetter, setCoverLetter] = useState<CoverLetter | null>(null);
+  const [interviewPrep, setInterviewPrep] = useState<InterviewPrepItem[] | null>(null);
+  const [applicationEmail, setApplicationEmail] = useState<ApplicationEmail | null>(null);
+  const [humanizedVersion, setHumanizedVersion] = useState<string>('');
+  const [activeKitTab, setActiveKitTab] = useState<'resume' | 'coverLetter' | 'interviewPrep' | 'hrEmail'>('resume');
 
   // Lazy-load Turnstile only when paid mode is active
   const { isVisible: turnstileVisible, show: showTurnstile } = useTurnstileLazy();
@@ -76,14 +144,6 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     setReceivedPass({ pass, hash, credits: newCredits });
     setShowPassModal(true);
     setCredits(newCredits);
-  }, []);
-
-  // Fetch pass status
-  const fetchPassStatus = useCallback(async () => {
-    const passData = await getMagicPass();
-    if (passData) {
-      setCredits(passData.credits);
-    }
   }, []);
 
   // Get Turnstile token
@@ -124,8 +184,8 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     try {
       // First call: get interview questions (no facts)
       const result = await callTailorAPI({
-        resume: '', // Will be filled by parent Workspace
-        jd: '',     // Will be filled by parent Workspace
+        resume: resumeText,
+        jd: jdText,
         tone: selectedTone,
         turnstileToken: turnstileToken || '',
       });
@@ -138,7 +198,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     } finally {
       setLoading(false);
     }
-  }, [callTailorAPI, turnstileToken]);
+  }, [callTailorAPI, turnstileToken, resumeText, jdText]);
 
   // Step 2: Interview Answers
   const handleInterviewAnswers = useCallback(async (answers: InterviewAnswer[]) => {
@@ -149,14 +209,9 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       const passData = await getMagicPass();
       if (!passData) throw new Error('No Magic Pass found');
 
-      // Get resume and JD from Workspace (would be passed via props or context)
-      // For now, we'll need these from the parent
-      const resume = ''; // TODO: get from parent
-      const jd = '';     // TODO: get from parent
-
       const result = await callTailorAPI({
-        resume,
-        jd,
+        resume: resumeText,
+        jd: jdText,
         tone,
         facts: answers.map(a => ({ questionId: a.questionId, fact: a.answer })),
         turnstileToken: turnstileToken || '',
@@ -176,7 +231,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     } finally {
       setLoading(false);
     }
-  }, [callTailorAPI, tone, turnstileToken]);
+  }, [callTailorAPI, tone, turnstileToken, resumeText, jdText]);
 
   // Step 3: Diff Accept/Reject
   const handleAccept = useCallback((index: number) => {
@@ -192,35 +247,64 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     setError(null);
 
     try {
-      // Build final pack with accepted bullets
+      // Build final pack with accepted bullets - single call generates ALL 4 artifacts
       const acceptedBullets = tailoredBullets.filter((_, i) => acceptedIndices.includes(i));
       
       const passData = await getMagicPass();
       if (!passData) throw new Error('No Magic Pass found');
 
-      const resume = ''; // TODO: get from parent
-      const jd = '';     // TODO: get from parent
-
       const result = await callTailorAPI({
-        resume,
-        jd,
+        resume: resumeText,
+        jd: jdText,
         tone,
         facts: extractedFacts,
-        acceptedBullets, // Would need API support
+        acceptedBullets,
         turnstileToken: turnstileToken || '',
+        generateKit: true, // Signal to generate full kit
       });
 
-      if (result.applicationPack) {
-        setApplicationPack(result.applicationPack);
-        setCredits(result.credits ?? 0);
-        setStep('pack');
-      }
+      // Store all kit artifacts
+      if (result.coverLetter) setCoverLetter(result.coverLetter);
+      if (result.interviewPrep) setInterviewPrep(result.interviewPrep);
+      if (result.applicationEmail) setApplicationEmail(result.applicationEmail);
+      if (result.humanizedVersion) setHumanizedVersion(result.humanizedVersion);
+      if (result.tailoredBullets) setTailoredBullets(result.tailoredBullets);
+      if (result.applicationPack) setApplicationPack(result.applicationPack);
+      if (result.credits !== undefined) setCredits(result.credits);
+      
+      setStep('kit');
+      setActiveKitTab('resume');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate pack');
+      setError(err instanceof Error ? err.message : 'Failed to generate application kit');
     } finally {
       setLoading(false);
     }
-  }, [callTailorAPI, tailoredBullets, acceptedIndices, extractedFacts, tone, turnstileToken]);
+  }, [callTailorAPI, tailoredBullets, acceptedIndices, extractedFacts, tone, turnstileToken, resumeText, jdText]);
+
+  // Copy to clipboard helper
+  const copyToClipboard = useCallback(async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      // Could show toast here
+      console.log(`${label} copied to clipboard`);
+    } catch (err) {
+      console.error(`Failed to copy ${label}:`, err);
+    }
+  }, []);
+
+  // Handle cover letter PDF download
+  const handleDownloadCoverLetter = useCallback(async () => {
+    if (!coverLetter) return;
+    try {
+      await downloadCoverLetterPdf(
+        coverLetter,
+        { name: resumeText.split('\n')[0] || 'Candidate', contact: '' },
+        `Cover_Letter_${Date.now()}.pdf`
+      );
+    } catch (err) {
+      console.error('Failed to download cover letter PDF:', err);
+    }
+  }, [coverLetter, resumeText]);
 
   // Render current step
   const renderStep = () => {
@@ -276,25 +360,292 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                   disabled={loading}
                   className="px-6 py-3 bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 transition-colors"
                 >
-                  {loading ? 'Generating pack...' : 'Generate Application Pack'}
+                  {loading ? 'Generating Application Kit...' : 'Generate Full Application Kit'}
                 </button>
               </div>
             )}
           </div>
         );
-      case 'pack':
+      case 'kit':
         return (
           <div>
-            <LiveRegion message="Step 4: Download your application pack" />
-            {applicationPack && (
-              <PackDownloader pack={applicationPack} role="Tailored Resume" />
-            )}
-            {!applicationPack && (
-              <div className="text-center py-8" role="status">
-                <div className="inline-block animate-spin h-8 w-8 border-4 border-brand border-t-transparent rounded-full" />
-                <p className="mt-2 text-gray-600">Preparing your application pack...</p>
+            <LiveRegion message="Step 4: Your complete application kit is ready" />
+            
+            {/* Kit Tabs */}
+            <div className="mb-6" role="tablist" aria-label="Application Kit sections">
+              <div className="flex flex-wrap gap-2 border-b border-gray-200" role="tablist">
+                {KIT_TABS.map((tab) => {
+                  const hasContent = 
+                    (tab.id === 'resume' && tailoredBullets.length > 0) ||
+                    (tab.id === 'coverLetter' && coverLetter) ||
+                    (tab.id === 'interviewPrep' && interviewPrep && interviewPrep.length > 0) ||
+                    (tab.id === 'hrEmail' && applicationEmail);
+                  
+                  if (!hasContent && tab.id !== 'resume') return null; // Hide empty tabs except resume
+                  
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveKitTab(tab.id)}
+                      role="tab"
+                      aria-selected={activeKitTab === tab.id}
+                      aria-controls={`kit-panel-${tab.id}`}
+                      id={`kit-tab-${tab.id}`}
+                      className={`
+                        flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
+                        cursor-pointer
+                        ${activeKitTab === tab.id 
+                          ? 'bg-brand text-white border-b-2 border-brand' 
+                          : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'}
+                        ${!hasContent ? 'opacity-50 cursor-not-allowed' : ''}
+                      `}
+                      disabled={!hasContent}
+                    >
+                      {tab.icon}
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
+
+            {/* Tab Panels */}
+            <div className="space-y-4">
+              {/* Tab 1: Tailored Resume */}
+              <div 
+                role="tabpanel" 
+                id="kit-panel-resume" 
+                aria-labelledby="kit-tab-resume"
+                hidden={activeKitTab !== 'resume'}
+                className={activeKitTab === 'resume' ? 'block' : 'hidden'}
+              >
+                {applicationPack && (
+                  <PackDownloader pack={applicationPack} role="Tailored Resume" />
+                )}
+                {!applicationPack && tailoredBullets.length > 0 && (
+                  <div className="bg-white border border-gray-200 rounded-xl p-6">
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Tailored Resume Bullets</h3>
+                    <div className="space-y-3 max-h-96 overflow-y-auto">
+                      {tailoredBullets.map((bullet, index) => (
+                        <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-100">
+                          <p className="text-gray-900">{bullet.tailored}</p>
+                          <div className="flex gap-2 mt-2">
+                            <button
+                              onClick={() => copyToClipboard(bullet.tailored, 'Bullet')}
+                              className="text-xs text-brand hover:underline cursor-pointer"
+                            >
+                              Copy
+                            </button>
+                            <span className="text-xs text-gray-500">
+                              {bullet.actionVerb} • {bullet.metric} • {bullet.context} • {bullet.outcome}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {humanizedVersion && (
+                      <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                        <h4 className="font-medium text-blue-900 mb-2">Humanized Full Resume</h4>
+                        <p className="text-blue-800 whitespace-pre-wrap text-sm">{humanizedVersion}</p>
+                        <button
+                          onClick={() => copyToClipboard(humanizedVersion, 'Humanized resume')}
+                          className="mt-2 text-xs text-blue-700 hover:underline cursor-pointer"
+                        >
+                          Copy Full Resume
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Tab 2: Cover Letter */}
+              <div 
+                role="tabpanel" 
+                id="kit-panel-coverLetter" 
+                aria-labelledby="kit-tab-coverLetter"
+                hidden={activeKitTab !== 'coverLetter'}
+                className={activeKitTab === 'coverLetter' ? 'block' : 'hidden'}
+              >
+                {coverLetter ? (
+                  <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-semibold text-gray-900">Cover Letter</h3>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={handleDownloadCoverLetter}
+                          className="px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:bg-brand-hover transition-colors cursor-pointer"
+                        >
+                          Download PDF
+                        </button>
+                        <button
+                          onClick={() => copyToClipboard(coverLetter.fullText, 'Cover letter')}
+                          className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                        >
+                          Copy Full Text
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prose prose-sm max-w-none bg-gray-50 p-4 rounded-lg border border-gray-100 whitespace-pre-wrap">
+                      {coverLetter.fullText}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-gray-200">
+                      <div>
+                        <h4 className="font-medium text-gray-900 mb-2">Greeting</h4>
+                        <p className="text-gray-700 text-sm">{coverLetter.greeting}</p>
+                        <button
+                          onClick={() => copyToClipboard(coverLetter.greeting, 'Greeting')}
+                          className="mt-1 text-xs text-brand hover:underline cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div>
+                        <h4 className="font-medium text-gray-900 mb-2">Sign-off</h4>
+                        <p className="text-gray-700 text-sm">{coverLetter.signOff}</p>
+                        <button
+                          onClick={() => copyToClipboard(coverLetter.signOff, 'Sign-off')}
+                          className="mt-1 text-xs text-brand hover:underline cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-500">
+                    <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    <p>Cover letter not available in this response</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Tab 3: Interview Prep */}
+              <div 
+                role="tabpanel" 
+                id="kit-panel-interviewPrep" 
+                aria-labelledby="kit-tab-interviewPrep"
+                hidden={activeKitTab !== 'interviewPrep'}
+                className={activeKitTab === 'interviewPrep' ? 'block' : 'hidden'}
+              >
+                {interviewPrep && interviewPrep.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-semibold text-gray-900">Interview Preparation</h3>
+                      <button
+                        onClick={() => copyToClipboard(
+                          interviewPrep.map((item, i) => `Q${i+1}: ${item.question}\nFocus: ${item.focusArea}\nTalking Points:\n${item.talkingPoints.map(tp => `• ${tp}`).join('\n')}`).join('\n\n'),
+                          'All interview questions'
+                        )}
+                        className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                      >
+                        Copy All Questions
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {interviewPrep.map((item, index) => (
+                        <div key={index} className="bg-white border border-gray-200 rounded-xl p-5">
+                          <div className="flex items-start gap-3">
+                            <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 text-brand flex items-center justify-center text-sm font-medium">
+                              {index + 1}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <h4 className="font-medium text-gray-900 mb-1">{item.question}</h4>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mb-2">
+                                {item.focusArea}
+                              </span>
+                              <div className="space-y-1">
+                                {item.talkingPoints.map((point, pi) => (
+                                  <div key={pi} className="flex items-start gap-2 text-sm text-gray-700">
+                                    <span className="flex-shrink-0 text-brand">•</span>
+                                    <span>{point}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-500">
+                    <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    <p>Interview preparation not available in this response</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Tab 4: HR Email */}
+              <div 
+                role="tabpanel" 
+                id="kit-panel-hrEmail" 
+                aria-labelledby="kit-tab-hrEmail"
+                hidden={activeKitTab !== 'hrEmail'}
+                className={activeKitTab === 'hrEmail' ? 'block' : 'hidden'}
+              >
+                {applicationEmail ? (
+                  <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-semibold text-gray-900">HR Application Email</h3>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => copyToClipboard(`${applicationEmail.subject}\n\n${applicationEmail.body}`, 'HR email')}
+                          className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                        >
+                          Copy Full Email
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">Subject</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={applicationEmail.subject}
+                            readOnly
+                            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 font-medium"
+                          />
+                          <button
+                            onClick={() => copyToClipboard(applicationEmail.subject, 'Email subject')}
+                            className="px-3 py-2 text-sm text-brand hover:underline cursor-pointer"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">Body</label>
+                        <textarea
+                          value={applicationEmail.body}
+                          readOnly
+                          rows={12}
+                          className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 font-mono text-sm resize-none"
+                        />
+                        <button
+                          onClick={() => copyToClipboard(applicationEmail.body, 'Email body')}
+                          className="mt-1 text-xs text-brand hover:underline cursor-pointer"
+                        >
+                          Copy Body
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-500">
+                    <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    <p>HR application email not available in this response</p>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         );
       default:
@@ -308,6 +659,34 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
 
   return (
     <div className="space-y-6" role="region" aria-label="AI Tailor paid mode">
+      {/* Feature Description - Updated for Full Application Kit */}
+      <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+          Full Job Application Kit — 1 Credit = 4 Artifacts
+        </h3>
+        <p className="text-gray-600 text-sm mb-4">
+          Each ₹49 AI credit generates a complete application kit in a single request:
+        </p>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-700">
+          {[
+            'Tailored Resume — evidence-based rewrites with side-by-side diffs',
+            'Cover Letter — professional, resume-grounded, ready to send',
+            'Interview Prep — 5-6 questions with resume-grounded talking points',
+            'HR Email — concise cold-email ready for Gmail',
+          ].map((item, index) => (
+            <li key={index} className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+
       {/* Progress Indicator */}
       <nav className="bg-white border border-gray-200 rounded-xl p-4" aria-label="Tailoring progress">
         <ol className="flex items-center justify-center space-x-4" role="list">
@@ -315,9 +694,9 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
             { key: 'tone', label: 'Tone', num: 1 },
             { key: 'interview', label: 'Interview', num: 2 },
             { key: 'diff', label: 'Review', num: 3 },
-            { key: 'pack', label: 'Pack', num: 4 },
+            { key: 'kit', label: 'Kit', num: 4 },
           ].map((s, index) => {
-            const isComplete = (index < ['tone', 'interview', 'diff', 'pack'].indexOf(step)) || step === 'pack';
+            const isComplete = (index < ['tone', 'interview', 'diff', 'kit'].indexOf(step)) || step === 'kit';
             const isCurrent = s.key === step;
             return (
               <li key={s.key} className="flex flex-col items-center relative">

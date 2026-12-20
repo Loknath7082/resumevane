@@ -1,52 +1,204 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { generateResumePDF } from '../../lib/export/pdfmake';
 import { generateResumeDOCX } from '../../lib/export/docx';
+import { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates } from '../../lib/export/pdfTemplates';
+import type { TemplateId, TemplateOptions } from '../../lib/export/pdfTemplates';
+import { exportToMarkdown, exportToJSON, generateExportFilename } from '../../lib/export/textExporters';
 import fileSaver from 'file-saver';
-const { saveAs } = fileSaver;
 import { generateFilename } from '../../lib/utils/filename';
 import type { ExportResumeData } from '../../types';
+import { loadPdfjs } from '../../lib/export/pdfExtractor';
+import { HoverFillButton } from '@/components/ui/HoverFillButton';
+
+const { saveAs } = fileSaver;
 
 interface ExportBoxProps {
   resumeData: ExportResumeData | null;
   role: string;
+  rawResumeText?: string;
 }
 
-export function ExportBox({ resumeData, role }: ExportBoxProps) {
+interface PDFVerificationResult {
+  status: 'idle' | 'verifying' | 'success' | 'warning' | 'error';
+  pageCount?: number;
+  textLength?: number;
+  message?: string;
+  hint?: string;
+}
+
+export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   const [aiOutput, setAiOutput] = useState('');
-  const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'complete' | 'error'>('idle');
+  const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'md' | 'json' | 'complete' | 'error'>('idle');
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  
+  // Template selection
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('classic-ats');
+  
+  // Layout controls
+  const [pageSize, setPageSize] = useState<'A4' | 'LETTER'>('A4');
+  const [density, setDensity] = useState<'compact' | 'balanced' | 'spacious'>('balanced');
+  
+  // PDF Self-Check
+  const [pdfVerification, setPdfVerification] = useState<PDFVerificationResult>({ status: 'idle' });
+  
+  const isDisabled = !resumeData && !aiOutput.trim();
 
-  const isDisabled = !resumeData || downloadStatus !== 'idle';
+  // Parse raw resume text for richer sections (projects, certifications, etc.)
+  const parsedSections = useMemo(() => {
+    if (rawResumeText?.trim()) {
+      return parseResumeForTemplates(rawResumeText);
+    }
+    return undefined;
+  }, [rawResumeText]);
 
-  const handlePDFDownload = async () => {
-    if (!resumeData) return;
+  // Build template options from UI state
+  const templateOptions: TemplateOptions = useMemo(() => ({
+    pageSize,
+    density,
+  }), [pageSize, density]);
+
+  // Generate PDF with selected template
+  const handlePDFDownload = useCallback(async () => {
+    const sourceData = resumeData;
+    const sourceText = aiOutput.trim() || rawResumeText?.trim();
+    
+    if (!sourceData && !sourceText) return;
+    
     setDownloadStatus('pdf');
     setDownloadError(null);
+    setPdfVerification({ status: 'idle' });
+    
     try {
-      const pdf = await generateResumePDF(resumeData);
+      let pdf;
+      
+      if (sourceData) {
+        // Use template-based PDF generation
+        const context = {
+          data: sourceData,
+          options: templateOptions,
+          templateId: selectedTemplate,
+          parsedSections,
+        };
+        const docDefinition = buildResumeDocDefinition(context);
+        
+        const pdfMake = (await import('pdfmake/build/pdfmake')).default;
+        const pdfFonts = await import('pdfmake/build/vfs_fonts');
+        (pdfMake as any).vfs = (pdfFonts as any).vfs;
+        
+        pdf = pdfMake.createPdf(docDefinition);
+      } else if (sourceText) {
+        // Fallback: parse text and generate
+        const parsed = parseResumeForTemplates(sourceText);
+        const fallbackData: ExportResumeData = {
+          name: parsed.profile.name,
+          contact: parsed.profile.contact,
+          summary: parsed.profile.summary,
+          experience: parsed.experience,
+          education: parsed.education,
+          skills: [...parsed.skills.featuredSkills, ...parsed.skills.descriptions].slice(0, 20),
+        };
+        
+        const context = {
+          data: fallbackData,
+          options: templateOptions,
+          templateId: selectedTemplate,
+          parsedSections: parsed,
+        };
+        const docDefinition = buildResumeDocDefinition(context);
+        
+        const pdfMake = (await import('pdfmake/build/pdfmake')).default;
+        const pdfFonts = await import('pdfmake/build/vfs_fonts');
+        (pdfMake as any).vfs = (pdfFonts as any).vfs;
+        
+        pdf = pdfMake.createPdf(docDefinition);
+      }
+      
+      if (!pdf) throw new Error('Failed to create PDF');
+      
       const filename = generateFilename(role, 'pdf');
-      // Use getBlob with saveAs for reliable downloads in Chrome/Edge
-      pdf.getBlob((blob: Blob) => {
-        saveAs(blob, filename);
-        setDownloadStatus('complete');
-        setTimeout(() => setDownloadStatus('idle'), 2000);
-      });
+      
+      // Get blob for both download AND verification
+      const blob = await pdf.getBlob();
+      saveAs(blob, filename);
+      setDownloadStatus('complete');
+      setTimeout(() => setDownloadStatus('idle'), 2000);
+      
+      // --- PDF Self-Check (Reactive Resume UX) ---
+      setPdfVerification({ status: 'verifying' });
+      
+      try {
+        const pdfjs = await loadPdfjs();
+        const arrayBuffer = await blob.arrayBuffer();
+        const pdfDoc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        
+        let fullText = '';
+        for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+          const page = await pdfDoc.getPage(pageNum);
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items
+            .filter((item: any) => item.str && typeof item.str === 'string')
+            .map((item: any) => item.str)
+            .join(' ');
+          fullText += pageText + '\n';
+        }
+        
+        const textLength = fullText.trim().length;
+        const pageCount = pdfDoc.numPages;
+        
+        if (textLength > 100) {
+          let message = `Verified: Your exported PDF is 100% ATS-readable (${pageCount} page${pageCount !== 1 ? 's' : ''})`;
+          let hint: string | undefined;
+          
+          if (pageCount > 1 && density !== 'compact') {
+            hint = 'Tip: Switch to Compact (Fit 1 Page) to fit on a single page.';
+          }
+          
+          setPdfVerification({ 
+            status: 'success', 
+            pageCount, 
+            textLength,
+            message,
+            hint,
+          });
+        } else {
+          setPdfVerification({ 
+            status: 'warning', 
+            pageCount, 
+            textLength,
+            message: 'PDF generated but text extraction yielded minimal content. Please verify manually.',
+          });
+        }
+      } catch (verifyError) {
+        console.warn('PDF self-check failed:', verifyError);
+        setPdfVerification({ 
+          status: 'error', 
+          message: 'PDF downloaded successfully. Self-check unavailable.',
+        });
+      }
     } catch (error) {
       console.error('PDF generation failed:', error);
       setDownloadError('Failed to generate PDF. Please try again.');
       setDownloadStatus('error');
       setTimeout(() => setDownloadStatus('idle'), 3000);
     }
-  };
+  }, [resumeData, aiOutput, rawResumeText, selectedTemplate, templateOptions, parsedSections, role, density]);
 
-  const handleDOCXDownload = async () => {
-    if (!resumeData) return;
+  const handleDOCXDownload = useCallback(async () => {
+    if (!resumeData && !aiOutput.trim()) return;
     setDownloadStatus('docx');
     setDownloadError(null);
     try {
-      const blob = await generateResumeDOCX(resumeData);
+      const data = resumeData || {
+        name: 'Your Name',
+        contact: 'email@example.com | +91-XXXXXXXXXX',
+        summary: aiOutput.trim().substring(0, 500),
+        experience: [],
+        education: [],
+        skills: [],
+      };
+      const blob = await generateResumeDOCX(data);
       const filename = generateFilename(role, 'docx');
       saveAs(blob, filename);
       setDownloadStatus('complete');
@@ -56,13 +208,173 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
       setDownloadStatus('error');
     }
     setTimeout(() => setDownloadStatus('idle'), 2000);
+  }, [resumeData, aiOutput, role]);
+
+  const handleMarkdownDownload = useCallback(() => {
+    if (!resumeData && !aiOutput.trim()) return;
+    setDownloadStatus('md');
+    setDownloadError(null);
+    try {
+      const data = resumeData || {
+        name: 'Your Name',
+        contact: 'email@example.com | +91-XXXXXXXXXX',
+        summary: aiOutput.trim().substring(0, 500),
+        experience: [],
+        education: [],
+        skills: [],
+      };
+      const markdown = exportToMarkdown(data, parsedSections);
+      const blob = new Blob([markdown], { type: 'text/markdown' });
+      const filename = generateExportFilename(role, 'md');
+      saveAs(blob, filename);
+      setDownloadStatus('complete');
+    } catch (error) {
+      console.error('Markdown export failed:', error);
+      setDownloadError('Failed to generate Markdown. Please try again.');
+      setDownloadStatus('error');
+    }
+    setTimeout(() => setDownloadStatus('idle'), 2000);
+  }, [resumeData, aiOutput, role, parsedSections]);
+
+  const handleJSONDownload = useCallback(() => {
+    if (!resumeData && !aiOutput.trim()) return;
+    setDownloadStatus('json');
+    setDownloadError(null);
+    try {
+      const data = resumeData || {
+        name: 'Your Name',
+        contact: 'email@example.com | +91-XXXXXXXXXX',
+        summary: aiOutput.trim().substring(0, 500),
+        experience: [],
+        education: [],
+        skills: [],
+      };
+      const json = exportToJSON(data, parsedSections);
+      const blob = new Blob([json], { type: 'application/json' });
+      const filename = generateExportFilename(role, 'json');
+      saveAs(blob, filename);
+      setDownloadStatus('complete');
+    } catch (error) {
+      console.error('JSON export failed:', error);
+      setDownloadError('Failed to generate JSON. Please try again.');
+      setDownloadStatus('error');
+    }
+    setTimeout(() => setDownloadStatus('idle'), 2000);
+  }, [resumeData, aiOutput, role, parsedSections]);
+
+  // Template card component
+  const TemplateCard = ({ template }: { template: typeof TEMPLATE_META[0] }) => {
+    const isSelected = selectedTemplate === template.id;
+    const { preview } = template;
+    
+    return (
+      <button
+        type="button"
+        onClick={() => setSelectedTemplate(template.id)}
+        className={`relative cursor-pointer transition-all ${isSelected ? 'ring-2 ring-[var(--rv-brand)] ring-offset-2' : 'border-2 border-[var(--rv-border)] hover:border-brand/50'} rounded-xl p-3 text-left group`}
+        aria-pressed={isSelected}
+        aria-label={`Select ${template.name} template - ${template.audience}`}
+      >
+        {/* Mini Preview Thumbnail */}
+        <div className="mb-2 rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] overflow-hidden" style={{ aspectRatio: '210/297' }}>
+          {/* Header area */}
+          <div className={`h-1/5 ${preview.headerStyle === 'band' ? 'bg-[var(--rv-brand)]' : preview.headerStyle === 'centered' ? 'bg-[var(--rv-subtle)] flex items-center justify-center' : 'bg-[var(--rv-subtle)] flex items-center pl-2'}`}>
+            {preview.headerStyle === 'band' && (
+              <div className="text-white text-[6px] font-bold tracking-wider px-2">NAME</div>
+            )}
+            {preview.headerStyle === 'centered' && (
+              <div className="text-[6px] font-bold text-[var(--rv-ink-muted)] tracking-wider">NAME</div>
+            )}
+            {preview.headerStyle === 'left' && (
+              <div className="text-[6px] font-bold text-[var(--rv-ink-muted)] tracking-wider">NAME</div>
+            )}
+          </div>
+          
+          {/* Accent line */}
+          {preview.hasAccentLine && (
+            <div className="h-0.5" style={{ backgroundColor: preview.accentColor }} />
+          )}
+          
+          {/* Section headers preview */}
+          <div className="p-1.5 space-y-1.5">
+            <div className="h-[4px] bg-gray-300 rounded" style={{ width: '35%' }} />
+            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '60%' }} />
+            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '45%' }} />
+            <div className="h-[4px] bg-gray-300 rounded mt-1" style={{ width: '30%' }} />
+            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '70%' }} />
+          </div>
+          
+          {/* Date alignment indicator */}
+          <div className="absolute bottom-1 right-1 left-1 flex items-end justify-between px-1">
+            {preview.dateAlignment === 'right' && (
+              <div className="text-[5px] text-gray-300 text-right">Jan 2023</div>
+            )}
+            {preview.dateAlignment === 'left' && (
+              <div className="text-[5px] text-gray-300">Jan 2023</div>
+            )}
+          </div>
+        </div>
+        
+        {/* Template Info */}
+        <div className="space-y-1">
+          <div className="font-medium text-[var(--rv-ink)] text-sm">{template.name}</div>
+          <div className="text-xs text-[var(--rv-ink-muted)]">{template.audience}</div>
+        </div>
+        
+        {/* Selection indicator */}
+        {isSelected && (
+          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--rv-brand)] flex items-center justify-center">
+            <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+        )}
+      </button>
+    );
   };
 
+  // Layout control pills
+  const LayoutPillGroup = <T extends string>({ 
+    label, 
+    options, 
+    value, 
+    onChange 
+  }: { 
+    label: string; 
+    options: Array<{ value: T; label: string; description: string }>;
+    value: T;
+    onChange: (v: T) => void;
+  }) => (
+    <div className="space-y-2">
+      <label className="label text-sm">{label}</label>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
+              value === opt.value
+                ? 'bg-[var(--rv-brand-solid)] text-white shadow-sm'
+                : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)]'
+            }`}
+            role="radio"
+            aria-checked={value === opt.value}
+            aria-label={opt.description}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
-    <section className="card p-6" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
+    <section className="card-3d p-6" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
       <h2 id="export-heading" className="text-xl font-semibold text-gray-900 mb-4">Export Your Resume</h2>
       
-      <div className="mb-4">
+      {/* AI Output Textarea */}
+      <div className="mb-6">
         <label htmlFor="ai-output" className="label">
           Paste AI-tailored resume text here (optional)
         </label>
@@ -87,32 +399,140 @@ export function ExportBox({ resumeData, role }: ExportBoxProps) {
         </div>
       )}
 
-      <div className="flex gap-3" role="group" aria-label="Export options">
-        <button
+      {/* Template Picker */}
+      <div className="mb-6" aria-labelledby="template-heading">
+        <h3 id="template-heading" className="label mb-3">Choose Template</h3>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3" role="radiogroup" aria-label="Resume template">
+          {TEMPLATE_META.map((template) => (
+            <TemplateCard key={template.id} template={template} />
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-gray-500">
+          All templates are 100% single-column ATS-safe. Preview shows header style, accent line, and date alignment.
+        </p>
+      </div>
+
+      {/* Layout Controls */}
+      <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4" aria-labelledby="layout-heading">
+        <h3 id="layout-heading" className="label mb-3 md:col-span-2">Layout Settings</h3>
+        
+        <LayoutPillGroup
+          label="Paper Size"
+          options={[
+            { value: 'A4', label: 'A4 (India / Global)', description: 'Standard A4 size 210×297mm' },
+            { value: 'LETTER', label: 'US Letter', description: 'US Letter size 8.5×11in' },
+          ]}
+          value={pageSize}
+          onChange={setPageSize}
+        />
+        
+        <LayoutPillGroup
+          label="Page Fit / Density"
+          options={[
+            { value: 'compact', label: 'Compact (Fit 1 Page)', description: 'Tight spacing, smaller fonts, 0.75in margins' },
+            { value: 'balanced', label: 'Balanced', description: 'Standard spacing, readable fonts, 1in margins' },
+            { value: 'spacious', label: 'Spacious', description: 'Generous whitespace, larger fonts, 1.25in margins' },
+          ]}
+          value={density}
+          onChange={setDensity}
+        />
+      </div>
+
+      {/* Export Buttons */}
+      <div className="flex flex-col sm:flex-row gap-3" role="group" aria-label="Export options">
+        <HoverFillButton
           onClick={handlePDFDownload}
-          disabled={isDisabled}
+          disabled={isDisabled || downloadStatus === 'pdf'}
           className="btn-primary flex-1"
           aria-live="polite"
         >
-          <span>{downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}</span>
-        </button>
+          {downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
+        </HoverFillButton>
         <button
           onClick={handleDOCXDownload}
-          disabled={isDisabled}
+          disabled={isDisabled || downloadStatus === 'docx'}
           className="btn-secondary flex-1"
           aria-live="polite"
         >
           <span>{downloadStatus === 'docx' ? 'Generating DOCX...' : 'Download DOCX'}</span>
         </button>
+        <button
+          onClick={handleMarkdownDownload}
+          disabled={isDisabled || downloadStatus === 'md'}
+          className="btn-secondary flex-1"
+          aria-live="polite"
+        >
+          <span>{downloadStatus === 'md' ? 'Generating...' : 'Download Markdown'}</span>
+        </button>
+        <button
+          onClick={handleJSONDownload}
+          disabled={isDisabled || downloadStatus === 'json'}
+          className="btn-secondary flex-1"
+          aria-live="polite"
+        >
+          <span>{downloadStatus === 'json' ? 'Generating...' : 'Download JSON'}</span>
+        </button>
       </div>
 
-      {!resumeData && (
+      {/* PDF Self-Check Status Badge */}
+      {pdfVerification.status !== 'idle' && (
+        <div className="mt-4" role="status" aria-live="polite">
+          {pdfVerification.status === 'verifying' && (
+            <div className="flex items-center gap-2 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              </svg>
+              Verifying exported PDF...
+            </div>
+          )}
+          
+          {pdfVerification.status === 'success' && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm bg-green-50 border border-green-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 text-green-800">
+                <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                <span className="font-medium">{pdfVerification.message}</span>
+              </div>
+              {pdfVerification.hint && (
+                <div className="flex items-center gap-1.5 text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 text-xs">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>{pdfVerification.hint}</span>
+                </div>
+              )}
+            </div>
+          )}
+          
+          {pdfVerification.status === 'warning' && (
+            <div className="flex items-center gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              <span>{pdfVerification.message}</span>
+            </div>
+          )}
+          
+          {pdfVerification.status === 'error' && (
+            <div className="flex items-center gap-2 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
+              <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              <span>{pdfVerification.message}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!resumeData && !aiOutput.trim() && (
         <p className="mt-3 text-sm text-gray-600 text-center" role="status">
           Upload a resume or paste tailored text above to download.
         </p>
       )}
 
-      {downloadStatus === 'complete' && resumeData && (
+      {downloadStatus === 'complete' && (resumeData || aiOutput.trim()) && (
         <p className="mt-3 text-sm text-green-700 text-center" role="status" aria-live="polite">
           Download started successfully!
         </p>

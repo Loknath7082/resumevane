@@ -1,9 +1,11 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
+import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
+import { RazorpayCheckout } from '@/components/islands/RazorpayCheckout';
 import '@/styles/global.css';
 ---
 
@@ -12,38 +14,39 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/pricing" title={siteConfig.compliance.pricing} description={siteConfig.compliance.pricing} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
   </head>
-  <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col">
+  <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
-    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
+    <main class="w-full max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="pricing-heading" class="mb-12">
-        <h2 id="pricing-heading" class="text-2xl font-semibold text-gray-900 mb-4 text-center">Simple, Transparent Pricing</h2>
-        <p class="text-center text-gray-600 max-w-2xl mx-auto mb-8">
+        <h2 id="pricing-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4 text-center">Simple, Transparent Pricing</h2>
+        <p class="text-center text-[var(--rv-ink-secondary)] max-w-2xl mx-auto mb-8">
           All core features are free forever. Pay only for AI-powered tailoring and advanced evidence tools.
         </p>
 
         <div class="overflow-x-auto">
           <table class="w-full min-w-[600px] border-collapse" role="table">
             <thead>
-              <tr class="bg-gray-100 border-b border-gray-200">
-                <th class="text-left p-4 font-semibold text-gray-900">Feature</th>
-                <th class="text-center p-4 font-semibold text-gray-900">Free</th>
+              <tr class="bg-[var(--rv-subtle)] border-b border-[var(--rv-border)]">
+                <th class="text-left p-4 font-semibold text-[var(--rv-ink)]">Feature</th>
+                <th class="text-center p-4 font-semibold text-[var(--rv-ink)]">Free</th>
                 <th class="text-center p-4 font-semibold text-brand">Paid (₹{siteConfig.priceInr} / {siteConfig.creditsPerPack} credits)</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
               {siteConfig.freeFeatures.map((feature, index) => (
-                <tr class={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  <td class="p-4 text-gray-700">{feature}</td>
+                <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
+                  <td class="p-4 text-[var(--rv-ink-secondary)]">{feature}</td>
                   <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
                   <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
                 </tr>
               ))}
               {siteConfig.paidFeatures.map((feature, index) => (
-                <tr class={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  <td class="p-4 text-gray-700">{feature}</td>
-                  <td class="text-center p-4 text-gray-400">—</td>
+                <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
+                  <td class="p-4 text-[var(--rv-ink-secondary)]">{feature}</td>
+                  <td class="text-center p-4 text-[var(--rv-ink-muted)]">—</td>
                   <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
                 </tr>
               ))}
@@ -52,15 +55,12 @@ import '@/styles/global.css';
         </div>
 
         <div class="mt-8 text-center">
-          <p class="text-sm text-gray-500 mb-4">
+          <p class="text-sm text-[var(--rv-ink-muted)] mb-4">
             Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. No expiry. Stored locally in your browser.
           </p>
-          <a
-            href="/#paid-mode"
-            class="btn-primary inline-block cursor-pointer"
-          >
-            <span>Get 7 AI Resumes for ₹49</span>
-          </a>
+          <div class="max-w-md mx-auto text-center pricing-cta">
+            <RazorpayCheckout client:load />
+          </div>
         </div>
       </section>
     </main>
@@ -68,3 +68,10 @@ import '@/styles/global.css';
     <SiteFooter />
   </body>
 </html>
+
+<style>
+  /* RazorpayCheckout renders its own full-width button; shape it into a pill inside the centered CTA */
+  .pricing-cta :global(button) {
+    border-radius: 9999px;
+  }
+</style>
