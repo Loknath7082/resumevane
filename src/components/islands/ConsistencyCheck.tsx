@@ -110,7 +110,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
   };
 
   return (
-    <section className="space-y-4" aria-live="polite" aria-label="Profile Consistency Check">
+    <section className="space-y-4 scroll-mt-24" aria-live="polite" aria-label="Profile Consistency Check">
 
       <div className="space-y-4 p-4 rounded-lg bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
         <h4 className="font-medium text-[var(--rv-ink)]">Paste Profile Text to Compare (runs 100% locally, no network calls)</h4>
@@ -183,7 +183,7 @@ export function ConsistencyCheck({ resumeText }: ConsistencyCheckProps) {
         <button
           onClick={runAllChecks}
           disabled={loading.linkedin || loading.github || loading.portfolio}
-          className="btn-primary w-full"
+          className="btn-primary w-full relative z-10"
         >
           <span>Run All Checks</span>
         </button>

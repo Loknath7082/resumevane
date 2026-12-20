@@ -19,6 +19,7 @@ import { findMatches } from '../lib/algorithms/ahoCorasick';
 import { detectSlop } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
 import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
+import { parseResume } from '../lib/analysis/resumeParser';
 import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
 import {
   normalizeResumeDates,
@@ -250,6 +251,8 @@ export function Workspace() {
   const resumeValidation = useMemo(() => validateResume(resumeText), [resumeText]);
 
   // ATS Score computation (deterministic, runs client-side)
+  // Single source of truth: parseResume() from resumeParser.ts — never the
+  // removed/broken parseResumeForScoring().
   const effectiveJdTextForScore = useMemo(() => jdText.trim() || jdInputForKeywords.trim(), [jdText, jdInputForKeywords]);
   const atsScore = useMemo(() => {
     if (!resumeText.trim()) return null;
@@ -263,11 +266,34 @@ export function Workspace() {
       keywords: [],
     };
 
+    // Parse once via the single source of truth
+    const parsed = parseResume(resumeText);
+
+    // Map parseResume output to the scoring input format expected by
+    // computeATSScore, preserving personalInfo.location, workExperience[].description
+    // bullets, education, skills, and projects.
+    const personalInfo = {
+      email: parsed.profile.email,
+      phone: parsed.profile.phone,
+      location: parsed.profile.location,
+      linkedin: parsed.profile.url && /linkedin\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
+      github: parsed.profile.url && /github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
+      website: parsed.profile.url && !/linkedin\.com|github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
+    };
+
+    const refinedResume = {
+      personalInfo,
+      workExperience: parsed.workExperience,
+      education: parsed.education,
+      personalProjects: parsed.projects,
+      additional: { technicalSkills: parsed.skills.featuredSkills },
+      summary: parsed.profile.summary,
+    };
+
     // When no JD is provided, keyword_match is null (N/A) so ATS_WEIGHTS
     // redistributes its weight across the resume-only dimensions.
     return computeATSScore(
-      // Parse resume text into structured object for scoring
-      parseResumeForScoring(resumeText),
+      refinedResume,
       jobKeywords,
       hasJd
         ? matchedKeywords.length > 0
@@ -275,104 +301,10 @@ export function Workspace() {
           : 0
         : null,
       missingKeywords,
-      [] // injectable keywords - would come from master resume
+      [], // injectable keywords - would come from master resume
+      resumeText // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
     );
   }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords]);
-
-  // Helper to parse resume text into structured object for scoring
-  function parseResumeForScoring(text: string): Record<string, any> {
-    // Simple parsing - in practice this would use the resumeParser
-    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-    const personalInfo: Record<string, string> = {};
-    const sections: {
-      workExperience: any[];
-      education: any[];
-      personalProjects: any[];
-      additional: { technicalSkills: string[] };
-      [key: string]: any;
-    } = {
-      workExperience: [],
-      education: [],
-      personalProjects: [],
-      additional: { technicalSkills: [] },
-    };
-    
-    let currentSection = '';
-    for (const line of lines) {
-      const lower = line.toLowerCase();
-      // Detect sections
-      if (['experience', 'work history', 'employment', 'work experience', 'career'].some(k => lower.includes(k))) {
-        currentSection = 'workExperience';
-        continue;
-      }
-      if (['education', 'academic', 'degree', 'qualification'].some(k => lower.includes(k))) {
-        currentSection = 'education';
-        continue;
-      }
-      if (['project'].some(k => lower.includes(k))) {
-        currentSection = 'personalProjects';
-        continue;
-      }
-      if (['skill', 'technolog', 'competenc', 'tech stack'].some(k => lower.includes(k))) {
-        currentSection = 'skills';
-        continue;
-      }
-      if (['summary', 'objective', 'profile', 'about'].some(k => lower.includes(k))) {
-        currentSection = 'summary';
-        continue;
-      }
-      
-      // Extract contact info from first few lines
-      if (lines.indexOf(line) < 5) {
-        if (/\S+@\S+\.\S+/.test(line)) personalInfo['email'] = line.match(/\S+@\S+\.\S+/)?.[0] || '';
-        if (/(\+?91[\s-]?)?[6-9]\d{9}/.test(line)) personalInfo['phone'] = line.match(/(\+?91[\s-]?)?[6-9]\d{9}/)?.[0] || '';
-        if (/linkedin\.com\/in\/[\w-]+/i.test(line)) personalInfo['linkedin'] = line.match(/linkedin\.com\/in\/[\w-]+/i)?.[0] || '';
-        if (/github\.com\/[\w-]+/i.test(line)) personalInfo['github'] = line.match(/github\.com\/[\w-]+/i)?.[0] || '';
-        if (!personalInfo['name'] && line.length > 2 && line.length < 50 && !/@/.test(line) && !/\d/.test(line)) {
-          personalInfo['name'] = line;
-        }
-      }
-      
-      // Parse entries with dates
-      if (currentSection === 'workExperience' && /\b(19|20)\d{2}\b/.test(line)) {
-        const parts = line.split(/\s*\|\s*|\s+-\s+/);
-        sections.workExperience.push({
-          title: parts[0],
-          company: parts[1],
-          years: parts.slice(-2).join(' - '),
-          description: [],
-        });
-      } else if (currentSection === 'education' && /\b(19|20)\d{2}\b/.test(line)) {
-        const parts = line.split(/\s*\|\s*|\s+-\s+/);
-        sections.education.push({
-          school: parts[0],
-          degree: parts[1],
-          years: parts.slice(-1)[0],
-          description: [],
-        });
-      } else if (currentSection === 'personalProjects' && /\b(19|20)\d{2}\b/.test(line)) {
-        sections.personalProjects.push({
-          name: line.split(/\s*\|\s*|\s+-\s+/)[0],
-          years: line.match(/\b(19|20)\d{2}\b/)?.[0] || '',
-          description: [],
-        });
-      } else if (currentSection === 'skills') {
-        // Split by common delimiters
-        const skills = line.split(/[,;|•]/).map(s => s.trim()).filter(Boolean);
-        sections.additional.technicalSkills.push(...skills);
-      }
-    }
-    
-    return {
-      personalInfo,
-      summary: lines.find(l => l.toLowerCase().includes('summary')) || '',
-      workExperience: sections.workExperience,
-      education: sections.education,
-      personalProjects: sections.personalProjects,
-      additional: sections.additional,
-      sectionMeta: [],
-    };
-  }
 
   // Run effects
   useEffect(() => {

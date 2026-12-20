@@ -264,7 +264,8 @@ html.dark {
     margin-left: 8px;
   }
 
-  /* ─── Sticky header: higher opacity + deeper blur to kill scroll bleed-through ── */
+  /* ─── Sticky header: single definition, consistent across Light & Dark modes ──
+       Higher opacity + deeper blur to kill scroll bleed-through. Do NOT duplicate. */
   .sticky-header {
     @apply sticky top-0 z-40 h-16 border-b;
     background-color: rgba(248, 249, 250, 0.94);
@@ -418,17 +419,6 @@ html.dark {
   html.dark .hero-badge {
     background-color: rgba(15, 23, 42, 0.8);
     border-color: var(--rv-border);
-  }
-
-  /* ─── Sticky header ─── */
-  .sticky-header {
-    @apply sticky top-0 z-40 h-16 border-b;
-    background-color: rgba(248, 249, 250, 0.8);
-    backdrop-blur: md;
-    border-color: var(--rv-border);
-  }
-  html.dark .sticky-header {
-    background-color: rgba(9, 12, 17, 0.8);
   }
 
   /* ─── Dialog modals: prevent Tailwind preflight pinning to top-left ─── */

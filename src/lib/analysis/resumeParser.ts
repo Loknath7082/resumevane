@@ -171,6 +171,33 @@ function startsWithCapital(text: string): boolean {
   return /^[A-Z]/.test(text.trim());
 }
 
+/**
+ * Normalize PDF kerning-split section headings on all-caps candidates.
+ * Collapses isolated single-space splits so headings like
+ * "WORK EXPER IENCE" → "WORK EXPERIENCE" and "EDUCAT ION" → "EDUCATION"
+ * match known section keywords. Normal headings (e.g. "SKILLS", "WORK EXPERIENCE")
+ * are returned unchanged (lowercased).
+ */
+function normalizeSectionName(text: string): string {
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+  if (!isAllUpperCase(trimmed)) return lower;
+
+  // If the spaced version already matches a keyword, keep it as-is (presentable).
+  if (ALL_SECTION_KEYWORDS.some(kw => lower.includes(kw.toLowerCase()))) {
+    return lower;
+  }
+
+  // Kerning split: spaced version doesn't match, but removing spaces does.
+  // "WORK EXPER IENCE" → "workexperience" includes "experience".
+  const noSpaces = trimmed.replace(/\s+/g, '').toLowerCase();
+  if (ALL_SECTION_KEYWORDS.some(kw => noSpaces.includes(kw.replace(/\s+/g, '')))) {
+    return noSpaces;
+  }
+
+  return lower;
+}
+
 function hasOnlyLettersSpacesAmpersands(text: string): boolean {
   return /^[A-Za-z\s&]+$/.test(text.trim());
 }
@@ -275,7 +302,7 @@ function groupLinesIntoSections(lines: Line[]): Section[] {
       }
       
       // Start new section
-      currentSectionName = (line.items[0]?.text ?? '').trim().toLowerCase();
+      currentSectionName = normalizeSectionName(line.items[0]?.text ?? '');
       currentSectionLines = [];
       sectionStartIndex = i + 1;
     } else {

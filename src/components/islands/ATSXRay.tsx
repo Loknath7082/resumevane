@@ -23,6 +23,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
     warningMessage: '',
   });
   const [showWarning, setShowWarning] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Run column detection on mount and when pageData changes
@@ -44,10 +45,35 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
   }, [onTextChange]);
 
   const handleCopy = async () => {
+    setCopyStatus('idle');
     try {
       await navigator.clipboard.writeText(localText);
+      setCopyStatus('success');
+      setTimeout(() => setCopyStatus('idle'), 2000);
+      return;
     } catch (err) {
-      console.error('Failed to copy:', err);
+      // Fallback for restricted environments (NotAllowedError, insecure context, etc.)
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = localText;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'absolute';
+        textarea.style.opacity = '0';
+        textarea.style.pointerEvents = 'none';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (ok) {
+          setCopyStatus('success');
+          setTimeout(() => setCopyStatus('idle'), 2000);
+          return;
+        }
+      } catch (execErr) {
+        // execCommand also failed — fall through to error state
+      }
+      setCopyStatus('error');
+      setTimeout(() => setCopyStatus('idle'), 2000);
     }
   };
 
@@ -108,6 +134,12 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           >
             Copy
           </button>
+          {copyStatus === 'success' && (
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Copied!</span>
+          )}
+          {copyStatus === 'error' && (
+            <span className="text-[10px] text-red-600 dark:text-red-400 font-medium">Copy blocked</span>
+          )}
         </div>
         <textarea
           ref={textareaRef}

@@ -454,10 +454,14 @@ function computeSectionCompleteness(resume: Record<string, any>): number {
 /**
  * Compute contact essentials score (0-100)
  * Checks email, phone, location, LinkedIn, GitHub, portfolio
+ *
+ * Always evaluates the full normalized raw text (when provided) in addition to
+ * structured fields, so Indian location fallbacks like "Chhatarpur M.P. , India."
+ * are always detected from the complete document text.
  */
-function computeContactEssentials(resume: Record<string, any>): number {
+function computeContactEssentials(resume: Record<string, any>, rawText?: string): number {
   const personalInfo = resume['personalInfo'] || {};
-  const text = extractAllText(resume).toLowerCase();
+  const text = (rawText ? normalizeResumeText(rawText) : extractAllText(resume)).toLowerCase();
   
   const checks = [
     { name: 'email', check: () => EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(text) },
@@ -491,9 +495,14 @@ interface ParseabilityStats {
 /**
  * Compute parseability & readability stats (single source of truth for both the
  * score and the UI breakdown — previously the breakdown hardcoded zeros).
+ *
+ * Always evaluates the full normalized raw text (when provided) in addition to
+ * structured fields, so word count, bullet count, and metrics are computed from
+ * the complete document text — guaranteeing top-banner word count and the
+ * Parseability & Readability Word Count match.
  */
-function computeParseabilityStats(resume: Record<string, any>): ParseabilityStats {
-  const text = extractAllText(resume);
+function computeParseabilityStats(resume: Record<string, any>, rawText?: string): ParseabilityStats {
+  const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
   // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
   const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
@@ -518,8 +527,8 @@ function computeParseabilityStats(resume: Record<string, any>): ParseabilityStat
  * Compute parseability & readability score (0-100)
  * Text extraction quality, bullet structure, length sanity, no garbled text
  */
-function computeParseabilityReadability(resume: Record<string, any>): number {
-  const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume);
+function computeParseabilityReadability(resume: Record<string, any>, rawText?: string): number {
+  const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume, rawText);
   
   // Scoring components
   let score = 0;
@@ -588,9 +597,13 @@ interface ImpactStats {
 /**
  * Compute impact & language quality stats (single source of truth for both the
  * score and the UI breakdown — previously the breakdown hardcoded zeros).
+ *
+ * Always evaluates the full normalized raw text (when provided) in addition to
+ * structured fields, so action verbs, quantified bullets, clichés, and passive
+ * phrases are computed from the complete document text.
  */
-function computeImpactStats(resume: Record<string, any>): ImpactStats {
-  const text = extractAllText(resume);
+function computeImpactStats(resume: Record<string, any>, rawText?: string): ImpactStats {
+  const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const textLower = text.toLowerCase();
   
   // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
@@ -640,8 +653,8 @@ function computeImpactStats(resume: Record<string, any>): ImpactStats {
  * Compute impact & language quality score (0-100)
  * Quantified results, action verbs, low cliché density
  */
-function computeImpactLanguageQuality(resume: Record<string, any>): number {
-  const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume);
+function computeImpactLanguageQuality(resume: Record<string, any>, rawText?: string): number {
+  const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume, rawText);
   
   // Scoring
   let score = 0;
@@ -1067,7 +1080,8 @@ export function computeATSScore(
   jobKeywords: Record<string, any>,
   keywordMatchPercentage: number | null,
   missingKeywords: string[],
-  injectableKeywords: string[]
+  injectableKeywords: string[],
+  rawResumeText?: string // raw normalized text — stats functions always evaluate full text in addition to structured fields
 ): ATSScoreResult {
   // Validate resume first
   const personalInfo = refinedResume['personalInfo'] || {};
@@ -1103,26 +1117,31 @@ export function computeATSScore(
     title_match: computeTitleMatch(refinedResume, jobKeywords),
     section_completeness: computeSectionCompleteness(refinedResume),
     date_consistency: computeDateConsistency(refinedResume),
-    contact_essentials: computeContactEssentials(refinedResume),
-    parseability_readability: computeParseabilityReadability(refinedResume),
-    impact_language_quality: computeImpactLanguageQuality(refinedResume),
+    contact_essentials: computeContactEssentials(refinedResume, rawResumeText),
+    parseability_readability: computeParseabilityReadability(refinedResume, rawResumeText),
+    impact_language_quality: computeImpactLanguageQuality(refinedResume, rawResumeText),
   };
   
+  // Full normalized text — always available for contact/parseability/impact stats
+  // so Indian location fallbacks like "Chhatarpur M.P. , India." are detected
+  // from the complete document text, not just structured fields.
+  const fullText = (rawResumeText ? normalizeResumeText(rawResumeText) : extractAllText(refinedResume)).toLowerCase();
+
   // Compute detailed breakdown for UI
   const breakdown: ATSBreakdown = {
     contact_essentials: {
       score: subScores.contact_essentials || 0,
-      hasEmail: EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(extractAllText(refinedResume).toLowerCase()),
-      hasPhone: PHONE_RE.test(personalInfo.phone || '') || INDIAN_PHONE_RE.test(extractAllText(refinedResume).toLowerCase()),
+      hasEmail: EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(fullText),
+      hasPhone: PHONE_RE.test(personalInfo.phone || '') || INDIAN_PHONE_RE.test(fullText),
       hasLocation:
         Boolean(personalInfo.location) ||
-        /[a-z]+,\s*[a-z]{2,}/i.test(extractAllText(refinedResume).toLowerCase()) ||
-        INDIAN_STATE_ABBR_RE.test(extractAllText(refinedResume).toLowerCase()) ||
-        INDIA_RE.test(extractAllText(refinedResume).toLowerCase()) ||
-        CURRENT_LOCATION_RE.test(extractAllText(refinedResume).toLowerCase()),
-      hasLinkedIn: Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(extractAllText(refinedResume).toLowerCase()),
-      hasGitHub: Boolean(personalInfo.github) || GITHUB_RE.test(extractAllText(refinedResume).toLowerCase()),
-      hasPortfolio: Boolean(personalInfo.website) || PORTFOLIO_RE.test(extractAllText(refinedResume).toLowerCase()),
+        /[a-z]+,\s*[a-z]{2,}/i.test(fullText) ||
+        INDIAN_STATE_ABBR_RE.test(fullText) ||
+        INDIA_RE.test(fullText) ||
+        CURRENT_LOCATION_RE.test(fullText),
+      hasLinkedIn: Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(fullText),
+      hasGitHub: Boolean(personalInfo.github) || GITHUB_RE.test(fullText),
+      hasPortfolio: Boolean(personalInfo.website) || PORTFOLIO_RE.test(fullText),
       details: [],
     },
     section_structure: {
@@ -1136,7 +1155,7 @@ export function computeATSScore(
       details: [],
     },
     parseability_readability: (() => {
-      const s = computeParseabilityStats(refinedResume);
+      const s = computeParseabilityStats(refinedResume, rawResumeText);
       return {
         score: subScores.parseability_readability || 0,
         wordCount: s.wordCount,
@@ -1148,7 +1167,7 @@ export function computeATSScore(
       };
     })(),
     impact_language_quality: (() => {
-      const s = computeImpactStats(refinedResume);
+      const s = computeImpactStats(refinedResume, rawResumeText);
       return {
         score: subScores.impact_language_quality || 0,
         quantifiedBullets: s.quantifiedBullets,
