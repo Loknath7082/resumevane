@@ -87,7 +87,9 @@ export async function callAI(
   
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`AI API error (${response.status}): ${errorText}`);
+    // Log detailed upstream error server-side only; never return it to the client.
+    console.error(`AI provider error (${response.status}): ${errorText}`);
+    throw new Error('AI tailoring service is temporarily unavailable. Please try again.');
   }
   
   return response.json();

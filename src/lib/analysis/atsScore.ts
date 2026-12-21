@@ -503,9 +503,16 @@ function computeDateConsistency(resume: Record<string, any>): number | null {
  * - `skills` lives under `additional.technicalSkills`; visibility is checked
  *   against `additional` so it matches the score breakdown exactly.
  */
-function computeSectionCompleteness(resume: Record<string, any>): number {
+function computeSectionCompleteness(resume: Record<string, any>, rawResumeText?: string): number {
   const personalInfo = resume['personalInfo'] || {};
-  const hasContact = Boolean(personalInfo.email || personalInfo.phone);
+  const rawText = rawResumeText ? normalizeResumeText(rawResumeText) : '';
+  // Allow raw-text regex fallback so split PDF contact lines (e.g. "City |
+  // email | phone") still count as contact, keeping Section Completeness,
+  // Contact Essentials, and the ATS Section Check in sync.
+  const hasContact =
+    Boolean(personalInfo.email || personalInfo.phone) ||
+    EMAIL_RE.test(rawText) ||
+    INDIAN_PHONE_RE.test(rawText);
 
   const contentChecks = [
     {
@@ -1237,7 +1244,7 @@ export function computeATSScore(
     keyword_match: keywordMatchPercentage !== null ? Math.min(100, Math.max(0, keywordMatchPercentage)) : null,
     skills_coverage: hasJd ? computeSkillsCoverage(refinedResume, jobKeywords) : null,
     title_match: computeTitleMatch(refinedResume, jobKeywords),
-    section_completeness: computeSectionCompleteness(refinedResume),
+    section_completeness: computeSectionCompleteness(refinedResume, rawResumeText),
     date_consistency: computeDateConsistency(refinedResume),
     contact_essentials: computeContactEssentials(refinedResume, rawResumeText),
     parseability_readability: computeParseabilityReadability(refinedResume, rawResumeText),

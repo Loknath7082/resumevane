@@ -175,7 +175,7 @@ export function reorderTextItemsByColumn(items: TextItem[]): TextItem[] {
 }
 
 interface PdfjsModule {
-  getDocument: (options: { data: ArrayBuffer }) => {
+  getDocument: (options: { data: ArrayBuffer; disableJavaScript?: boolean }) => {
     promise: Promise<{
       numPages: number;
       getPage: (pageNum: number) => Promise<{
@@ -185,7 +185,7 @@ interface PdfjsModule {
       }>
     }>
   };
-  GlobalWorkerOptions: { workerSrc: string };
+  GlobalWorkerOptions: { workerSrc: string; isEvalSupported?: boolean };
 }
 
 interface MammothModule {
@@ -193,6 +193,61 @@ interface MammothModule {
     value: string;
     messages: unknown[];
   }>;
+  convertToHtml: (input: { arrayBuffer: ArrayBuffer }) => Promise<{
+    value: string;
+    messages: unknown[];
+  }>;
+};
+
+/**
+ * Convert mammoth-produced DOCX HTML to plain text without executing any
+ * HTML/scripts. List bullets (<li>) become `• `, block breaks (</p>,
+ * </h1-6>, </tr>, <br>) become newlines, and table cells (</td>) become
+ * ` | ` separators so headings/bullets/descriptions stay separated.
+ */
+export function htmlToPlainText(html: string): string {
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(html, 'text/html');
+  } catch {
+    // Fallback: strip tags crudely if DOMParser is unavailable.
+    return html.replace(/<[^>]+>/g, ' ');
+  }
+  // Neutralize scripts/styles so nothing is executed.
+  doc.querySelectorAll('script, style').forEach((node) => node.remove());
+
+  const out: string[] = [];
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out.push(node.textContent ?? '');
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'script' || tag === 'style') return;
+
+    const isBlock = /^(p|h[1-6]|div|tr|li|br|td|th|section|article)$/.test(tag);
+    const isCell = tag === 'td' || tag === 'th';
+
+    if (tag === 'br') {
+      out.push('\n');
+      return;
+    }
+    if (tag === 'li') {
+      out.push('\n• ');
+    }
+    for (const child of Array.from(el.childNodes)) {
+      walk(child);
+    }
+    if (isCell) {
+      out.push(' | ');
+    } else if (isBlock) {
+      out.push('\n');
+    }
+  };
+  walk(doc.body);
+  return out.join('');
 }
 
 export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFileName, isValidResume = true }: PDFExtractorProps) {
@@ -221,8 +276,12 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
     pdfjsLoadPromise.current = (async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
-        // Set workerSrc BEFORE any getDocument() call
+        // Harden pdfjs-dist before any getDocument() call:
+        // - isEvalSupported:false prevents eval()/new Function() in the worker
         pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+        // isEvalSupported:false prevents eval()/new Function() in the worker.
+        // Cast because not every pdfjs-dist typings version declares it.
+        (pdfjs.GlobalWorkerOptions as { isEvalSupported?: boolean }).isEvalSupported = false;
         // Store pdfjs globally for use in handleFile
         (window as unknown as { __pdfjs?: unknown }).__pdfjs = pdfjs;
         setPdfjsLoaded(true);
@@ -251,11 +310,18 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         const mod = loaded as Partial<MammothModule> & { default?: Partial<MammothModule> };
         const mammoth = typeof mod.extractRawText === 'function' ? mod : mod.default;
 
-        if (!mammoth || typeof mammoth.extractRawText !== 'function') {
-          throw new Error('DOCX parser loaded but extractRawText is unavailable.');
+        if (
+          !mammoth ||
+          typeof mammoth.extractRawText !== 'function' ||
+          typeof mammoth.convertToHtml !== 'function'
+        ) {
+          throw new Error('DOCX parser loaded but extractRawText/convertToHtml is unavailable.');
         }
 
-        return { extractRawText: mammoth.extractRawText };
+        return {
+          extractRawText: mammoth.extractRawText,
+          convertToHtml: mammoth.convertToHtml,
+        };
       } catch (err) {
         if (import.meta.env.DEV) {
           console.error('[PDFExtractor] Failed to load DOCX parser:', err);
@@ -266,7 +332,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
       }
     })();
 
-    return mammothLoadPromise.current;
+    return mammothLoadPromise.current!;
   }, []);
 
   const handleFile = useCallback(async (file: File) => {
@@ -332,7 +398,8 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
         // F-07: Guard getDocument() with a 25s timeout; destroy the loading
         // task on timeout so malformed PDFs cannot hang the tab.
-        const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
+        // H-2: disableJavaScript:true blocks embedded PDF JavaScript (XSS vector).
+        const loadingTask = pdfjs.getDocument({ data: arrayBuffer, disableJavaScript: true });
         let pdf: any;
         try {
           pdf = await withTimeout(loadingTask.promise, PDF_TIMEOUT_MS);
@@ -482,12 +549,14 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
       } else if (isDocx) {
         // Handle DOCX using mammoth (browser-only) - load on demand
         const mammoth = await loadMammoth();
-        const result = await mammoth.extractRawText({ arrayBuffer });
-
-        // Normalize MS Word (Wingdings/PUA) bullets and collapse excessive
-        // intra-line spacing while preserving line breaks.
-        const fullText = normalizeResumeText(result.value);
-        const messages = result.messages; // Any warnings (e.g., unsupported features)
+        // Convert to HTML so Word list bullets (<li>) and block breaks
+        // (</p>, </h1-6>, </tr>, <br>, </td>) survive as structure, then
+        // parse to plain text with DOMParser (no script execution) before
+        // normalizing. This keeps headings separate from descriptions and
+        // bullets as real list items instead of merged lines.
+        const htmlResult = await mammoth.convertToHtml({ arrayBuffer });
+        const fullText = normalizeResumeText(htmlToPlainText(htmlResult.value));
+        const messages = htmlResult.messages; // Any warnings (e.g., unsupported features)
 
         if (messages.length > 0) {
           console.warn('DOCX extraction warnings:', messages);

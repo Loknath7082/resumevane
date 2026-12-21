@@ -227,7 +227,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       console.error('Credit refund failed:', refundError);
     }
     console.error('AI Tailoring error:', error);
-    return new Response(JSON.stringify({ error: 'AI tailoring failed. Please try again.' }), {
+    return new Response(JSON.stringify({ error: 'AI tailoring service is temporarily unavailable. Please try again.' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });

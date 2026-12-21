@@ -324,18 +324,18 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
           {/* Header area */}
           <div className={headerBg}>
             {preview.headerStyle === 'band' && (
-              <div className="text-white text-[7px] font-bold tracking-wider px-2 py-1">NAME</div>
+              <div className="text-white text-[7px] font-bold tracking-wider px-2 py-1 min-w-0 truncate">NAME</div>
             )}
             {preview.headerStyle === 'centered' && (
-              <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
+              <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
             )}
             {preview.headerStyle === 'left' && (
-              <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
+              <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
             )}
             {preview.headerStyle === 'split' && (
               <>
-                <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
-                <div className="text-[6px] text-[var(--rv-ink-muted)]">email | phone</div>
+                <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
+                <div className="text-[6px] text-[var(--rv-ink-muted)] min-w-0 truncate">email | phone</div>
               </>
             )}
           </div>
@@ -350,22 +350,22 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
             {dividerStyle === 'pill' ? (
               <>
                 <div className="flex items-center gap-1.5">
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 ${dividerClass}`}>EXPERIENCE</span>
-                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate ${dividerClass}`}>EXPERIENCE</span>
+                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 ${dividerClass}`}>SKILLS</span>
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate ${dividerClass}`}>SKILLS</span>
                 </div>
               </>
             ) : (
               <>
                 <div className={`flex items-end justify-between ${dividerClass}`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70`}>EXPERIENCE</span>
-                  {preview.dateAlignment === 'right' && <span className="text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>EXPERIENCE</span>
+                  {preview.dateAlignment === 'right' && <span className="text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
                 </div>
                 <div className={`flex items-end justify-between ${dividerClass} mt-1`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70`}>SKILLS</span>
-                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>SKILLS</span>
+                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
                 </div>
               </>
             )}
@@ -381,10 +381,10 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         </div>
         
         {/* Template Info */}
-        <div className="space-y-1">
-          <div className="font-medium text-[var(--rv-ink)] text-sm">{template.name}</div>
-          <div className="text-xs text-[var(--rv-ink-muted)] leading-tight">{bestFor}</div>
-          <div className="text-[10px] text-[var(--rv-ink-muted)] uppercase tracking-wider">{template.audience}</div>
+        <div className="space-y-1 min-w-0">
+          <div className="font-medium text-[var(--rv-ink)] text-sm min-w-0 truncate">{template.name}</div>
+          <div className="text-xs text-[var(--rv-ink-muted)] leading-tight min-w-0 truncate">{bestFor}</div>
+          <div className="text-[10px] text-[var(--rv-ink-muted)] uppercase tracking-wider min-w-0 truncate">{template.audience}</div>
         </div>
         
         {/* Selection indicator */}
@@ -419,7 +419,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
             key={opt.value}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
+            className={`px-3 py-1.5 min-h-[36px] rounded-full text-sm font-medium transition-all cursor-pointer ${
               value === opt.value
                 ? 'bg-[var(--rv-brand-solid)] text-white shadow-sm'
                 : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)]'

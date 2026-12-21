@@ -163,7 +163,7 @@ describe('Razorpay Webhook', () => {
 
       expect(response.status).toBe(200);
       const data = await response.json();
-      expect(data).toEqual({ ok: true, status: 'processed' });
+      expect(data).toEqual({ ok: true });
       expect(data).not.toHaveProperty('pass');
     });
 

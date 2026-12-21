@@ -1401,7 +1401,7 @@ export function Workspace() {
                         document.getElementById('jd-input')?.scrollIntoView({ behavior: 'smooth' });
                         document.getElementById('jd-input')?.focus();
                       }}
-                      className="btn-secondary text-sm px-3 py-1.5"
+                      className="btn-secondary text-sm px-3 py-1.5 min-h-[36px]"
                     >
                       Change
                     </button>
@@ -1700,8 +1700,8 @@ export function Workspace() {
           <section id="results-tabs" ref={tabsRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8" aria-labelledby="results-heading">
             <h2 id="results-heading" className="sr-only">Analysis Results</h2>
 
-            {/* Tab Navigation — single row that scrolls on mobile instead of wrapping into a pyramid */}
-            <nav className="tab-list mb-6 flex flex-nowrap gap-1.5 sm:gap-1 overflow-x-auto no-scrollbar" role="tablist" aria-label="Analysis results">
+            {/* Tab Navigation — wraps on mobile, single row on desktop */}
+            <nav className="tab-list mb-6 flex flex-wrap gap-1.5 sm:gap-1 lg:flex-nowrap overflow-x-auto no-scrollbar" role="tablist" aria-label="Analysis results">
               <button
                 role="tab"
                 aria-selected={activeTab === 'readability'}

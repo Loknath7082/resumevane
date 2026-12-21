@@ -3,6 +3,7 @@ import { defineMiddleware, sequence } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { onRequest as securityHeaders } from './securityHeaders.js';
 import { authenticatePass, type AuthResult } from './auth.js';
+import { isAuthExemptRoute } from '../lib/auth-exempt.js';
 
 /**
  * Auth middleware that only runs on /api/* routes
@@ -14,13 +15,14 @@ const auth = defineMiddleware(async (context: APIContext, next: MiddlewareNext) 
     return next();
   }
 
-  // Skip auth for webhook endpoints
-  if (context.url.pathname.startsWith('/api/payment/webhook')) {
+  // Skip auth for exempt routes (webhook HMAC-protected; create-order public)
+  if (isAuthExemptRoute(context.url.pathname)) {
     return next();
   }
 
   const env = context.locals.runtime?.env;
   if (!env?.DB) {
+    // H-4: fail-CLOSED when DB binding is missing on auth-protected routes.
     return new Response(JSON.stringify({ error: 'Service unavailable' }), {
       status: 503,
       headers: { 'Content-Type': 'application/json' },

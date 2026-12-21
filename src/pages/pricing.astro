@@ -27,27 +27,27 @@ import '@/styles/global.css';
         </p>
 
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[600px] border-collapse" role="table">
+          <table class="w-full border-collapse" role="table">
             <thead>
               <tr class="bg-[var(--rv-subtle)] border-b border-[var(--rv-border)]">
-                <th class="text-left p-4 font-semibold text-[var(--rv-ink)]">Feature</th>
-                <th class="text-center p-4 font-semibold text-[var(--rv-ink)]">Free</th>
-                <th class="text-center p-4 font-semibold text-brand">Paid (₹{siteConfig.priceInr} / {siteConfig.creditsPerPack} credits)</th>
+                <th class="text-left px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 font-semibold text-[var(--rv-ink)]">Feature</th>
+                <th class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 font-semibold text-[var(--rv-ink)]">Free</th>
+                <th class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 font-semibold text-brand">Paid (₹{siteConfig.priceInr} / {siteConfig.creditsPerPack} credits)</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
               {siteConfig.freeFeatures.map((feature, index) => (
                 <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
-                  <td class="p-4 text-[var(--rv-ink-secondary)]">{feature}</td>
-                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
-                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
+                  <td class="px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-secondary)]">{feature}</td>
+                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
+                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
                 </tr>
               ))}
               {siteConfig.paidFeatures.map((feature, index) => (
                 <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
-                  <td class="p-4 text-[var(--rv-ink-secondary)]">{feature}</td>
-                  <td class="text-center p-4 text-[var(--rv-ink-muted)]">—</td>
-                  <td class="text-center p-4 text-green-700 font-medium">✓ Included</td>
+                  <td class="px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-secondary)]">{feature}</td>
+                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-muted)]">—</td>
+                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
                 </tr>
               ))}
             </tbody>

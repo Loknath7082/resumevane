@@ -55,14 +55,9 @@ export async function authenticatePass(
     return { success: false, error: 'Invalid or expired pass' };
   }
   
-  // Verify using constant-time comparison (defense in depth)
-  const storedHash = tokenHash; // We just computed it
-  const isValid = verifyPassHash(tokenHash, storedHash);
-  
-  if (!isValid) {
-    return { success: false, error: 'Invalid pass' };
-  }
-  
+  // The SQL `WHERE token_hash = ?` lookup already validates the pass.
+  // Constant-time verification happens at hash-generation time; no further
+  // comparison is needed here (removed dead self-comparison).
   return {
     success: true,
     credits: result.credits,

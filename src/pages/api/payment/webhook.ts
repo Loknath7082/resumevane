@@ -118,8 +118,9 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
       });
     }
 
-    // Generate Magic Pass
-    const { pass, hash } = await generateMagicPass();
+    // Generate Magic Pass — only the hash is stored/used; the raw token is
+    // never returned in this webhook response (see security finding C-1).
+    const { hash } = await generateMagicPass();
     
     // Store pass hash in database
     const expiresAt = new Date();
@@ -131,8 +132,8 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
     `);
     await insertStmt.bind(hash, expiresAt.toISOString()).run();
     
-    // F-03: Return minimal acknowledgment — never leak the raw pass token in webhook response
-    return new Response(JSON.stringify({ ok: true, status: 'processed' }), {
+    // C-1: Minimal acknowledgment only — never leak the raw Magic Pass token.
+    return new Response(JSON.stringify({ ok: true }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

@@ -231,7 +231,11 @@ function normalizeSectionName(text: string): string {
 }
 
 function hasOnlyLettersSpacesAmpersands(text: string): boolean {
-  return /^[A-Za-z\s&]+$/.test(text.trim());
+  // Allow parentheses: section headings often carry a trailing qualifier,
+  // e.g. "Skills (Technical)", "Skills (table parsing test)",
+  // "Experience (Work)". Without this, such headings fail section detection
+  // and their comma/pipe-separated content is lost from featuredSkills.
+  return /^[A-Za-z\s&()]+$/.test(text.trim());
 }
 
 // ============================================================================
@@ -287,16 +291,43 @@ const PDF_PARSER_LINE_Y_TOLERANCE = 3;
  * Each resulting Line carries `y` and `gapToPrev` for vertical line-gap
  * subsection splitting downstream.
  */
+/**
+ * Drop zero-height ghost text items that duplicate a real-height item at the
+ * same (page, x, y). pdfjs-dist sometimes emits an h=0 placeholder item
+ * alongside the real one; keeping both inflates counts and skews bold/kerning
+ * heuristics.
+ */
+function dedupePdfGhostItems(items: PdfTextItem[]): PdfTextItem[] {
+  const realKeys = new Set<string>();
+  for (const item of items) {
+    if ((item.height ?? 0) > 0) {
+      realKeys.add(ghostKey(item));
+    }
+  }
+  return items.filter((item) => {
+    if ((item.height ?? 0) === 0 && realKeys.has(ghostKey(item))) return false;
+    return true;
+  });
+}
+
+function ghostKey(item: PdfTextItem): string {
+  return `${item.page ?? 1}|${Math.round((item.x ?? 0) * 100)}|${Math.round((item.y ?? 0) * 100)}|${item.text}`;
+}
+
 function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
   if (pdfItems.length === 0) return [];
 
-  // Sort by y descending (top to bottom; pdfjs y grows upward from bottom),
-  // then x ascending (left to right) within the same line.
-  const sorted = [...pdfItems].sort((a, b) => {
+  // Sort strictly by page ascending FIRST (never interleave items across
+  // pages), then y descending (top to bottom; pdfjs y grows upward from
+  // the page bottom), then x ascending (left to right) within the same line.
+  const sorted = [...dedupePdfGhostItems(pdfItems)].sort((a, b) => {
+    const pa = a.page ?? 1;
+    const pb = b.page ?? 1;
+    if (pa !== pb) return pa - pb;
     const ya = Math.round(a.y);
     const yb = Math.round(b.y);
     if (ya !== yb) return yb - ya;
-    return a.x - b.x;
+    return (a.x ?? 0) - (b.x ?? 0);
   });
 
   // Cluster items into lines by rounded Y within tolerance.
@@ -1087,12 +1118,18 @@ function getSectionLinesByKeywords(sections: Section[], keywords: string[]): Lin
 function extractProfile(sections: Section[]): ProfileData {
   const profileSection = sections.find(s => s.name === 'profile') || sections[0];
   const textItems = profileSection?.lines.flatMap(l => l.items) || [];
-  
+
+  // Rejoin fragmented PDF contact-line items: items on the same visual line
+  // (same page + y within tolerance) are joined into a single line so that
+  // split contact lines like "City | email | phone" match whole-line
+  // email/phone/URL regexes instead of failing on fragments.
+  const lineItems = reconstructProfileLineItems(textItems);
+
   const [name] = getTextWithHighestFeatureScore(textItems, NAME_FEATURE_SETS);
-  const [email] = getTextWithHighestFeatureScore(textItems, EMAIL_FEATURE_SETS);
-  const [phone] = getTextWithHighestFeatureScore(textItems, PHONE_FEATURE_SETS);
-  const [location] = getTextWithHighestFeatureScore(textItems, LOCATION_FEATURE_SETS);
-  const [url] = getTextWithHighestFeatureScore(textItems, URL_FEATURE_SETS);
+  const [email] = getTextWithHighestFeatureScore(lineItems, EMAIL_FEATURE_SETS);
+  const [phone] = getTextWithHighestFeatureScore(lineItems, PHONE_FEATURE_SETS);
+  const [location] = getTextWithHighestFeatureScore(lineItems, LOCATION_FEATURE_SETS);
+  const [url] = getTextWithHighestFeatureScore(lineItems, URL_FEATURE_SETS);
   const [summary] = getTextWithHighestFeatureScore(textItems, SUMMARY_FEATURE_SETS, undefined, true);
   
   // Also check for dedicated summary/objective sections
@@ -1110,6 +1147,54 @@ function extractProfile(sections: Section[]): ProfileData {
     url,
     summary: summarySection || summary,
   };
+}
+
+/**
+ * Rejoin items on the same visual line into synthetic line items.
+ * Groups by (page, rounded y within PROFILE_LINE_Y_TOLERANCE) and joins
+ * text left-to-right, so fragmented contact lines match whole-line regexes.
+ */
+const PROFILE_LINE_Y_TOLERANCE = 3;
+
+function reconstructProfileLineItems(items: TextItem[]): TextItem[] {
+  if (items.length === 0) return [];
+  const sorted = [...items].sort((a, b) => {
+    const ya = Math.round(a.y ?? 0);
+    const yb = Math.round(b.y ?? 0);
+    if (ya !== yb) return ya - yb;
+    return (a.x ?? 0) - (b.x ?? 0);
+  });
+  const lines: Array<{ y: number; text: string }> = [];
+  let cur: TextItem[] = [];
+  let curY: number | null = null;
+  const flush = () => {
+    if (cur.length === 0) return;
+    cur.sort((a, b) => (a.x ?? 0) - (b.x ?? 0));
+    lines.push({ y: curY!, text: cur.map((i) => i.text).join(' ') });
+    cur = [];
+    curY = null;
+  };
+  for (const item of sorted) {
+    const y = Math.round(item.y ?? 0);
+    if (curY === null || Math.abs(y - (curY ?? y)) <= PROFILE_LINE_Y_TOLERANCE) {
+      cur.push(item);
+      if (curY === null) curY = y;
+    } else {
+      flush();
+      cur = [item];
+      curY = y;
+    }
+  }
+  flush();
+  return lines.map((line, i) => ({
+    text: line.text,
+    lineIndex: i,
+    isBold: false,
+    isUpperCase: isAllUpperCase(line.text),
+    x: 0,
+    y: line.y,
+    width: 0,
+  }));
 }
 
 /**
@@ -1274,6 +1359,10 @@ function extractSkills(sections: Section[]): SkillData {
       const text = item.text.trim();
       if (!text) continue;
       if (/^[\-\*\•\d+\.]\s/.test(text)) continue; // skip actual bullet lines
+      // Skip table header rows (e.g. "Category | Skills | Level") so column
+      // headers are not harvested as skills. Mirrors the education table-header
+      // guard in extractEducation.
+      if (/\b(?:category|level|proficiency|rating|type|name)\b/i.test(text)) continue;
       if (text.includes(',') || text.includes('|')) {
         const parts = text.split(/[,\|]/).map(s => s.trim()).filter(s => s.length > 0);
         commaPipeSkills.push(...parts);
