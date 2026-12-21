@@ -32,7 +32,7 @@ export const knockoutQuestions: KnockoutQuestion[] = [
     id: 'noticePeriod',
     label: 'Notice Period',
     type: 'select',
-    options: ['Immediate', '15 days', '30 days', '60 days', '90 days', 'Serving notice'],
+    options: ['Immediate (Can join right away)', '15 days', '30 days', '60 days', '90 days', 'Serving notice (Currently in notice period)'],
     required: true,
   },
   {

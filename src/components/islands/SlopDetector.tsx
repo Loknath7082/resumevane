@@ -75,7 +75,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
       </p>
       <ul className="space-y-2" role="list">
         {signals.map((signal, index) => (
-          <li key={`${signal.type}-${index}`} className="relative">
+          <li key={`${signal.type}-${index}`} className="rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50 overflow-hidden">
             <button
               type="button"
               onClick={() => setExpandedIndex(expandedIndex === index ? null : index)}
@@ -97,7 +97,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
             </button>
             <div
               id={`signal-details-${index}`}
-              className={`mt-2 pl-7 pr-4 pb-4 text-sm text-[var(--rv-ink-muted)] border-l-2 border-current/30 transition-all duration-200 ${expandedIndex === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}
+              className={`mt-2 pl-7 pr-4 pb-4 text-sm text-[var(--rv-ink-muted)] border-l-2 border-current/30 transition-all duration-200 ${expandedIndex === index ? 'max-h-96 overflow-y-auto opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}
               role="region"
               aria-label={`${SIGNAL_LABELS[signal.type]} explanation`}
             >
@@ -109,13 +109,15 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                   <h5 className="font-medium text-[var(--rv-ink)] text-sm">Found in your resume:</h5>
                   <ul className="space-y-1.5">
                     {signal.contextLines.slice(0, 10).map((contextLine, i) => (
-                      <li key={i} className="font-mono text-xs rounded px-2 py-1.5 border border-current/20 relative bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
-                        {contextLine}
-                        {signal.matchedPhrases && signal.matchedPhrases[i] && (
-                          <span className="absolute -top-1.5 right-2 text-[10px] px-1.5 py-0.5 bg-current/20 text-current rounded">
-                            Flagged: "{signal.matchedPhrases[i]}"
-                          </span>
-                        )}
+                      <li key={i} className="font-mono text-xs rounded px-2 py-1.5 border border-current/20 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50 break-words whitespace-normal max-w-full">
+                        <div className="flex flex-col gap-1.5">
+                          <span className="break-words whitespace-normal">{contextLine}</span>
+                          {signal.matchedPhrases && signal.matchedPhrases[i] && (
+                            <span className="inline-block text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-md bg-current/10 text-current border border-current/20 break-words whitespace-normal max-w-full">
+                              Flagged: "{signal.matchedPhrases[i]}"
+                            </span>
+                          )}
+                        </div>
                       </li>
                     ))}
                     {signal.contextLines.length > 10 && (

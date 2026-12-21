@@ -45,7 +45,7 @@ describe('Knockout Rules', () => {
       expect(q.label).toBe('Notice Period');
       expect(q.type).toBe('select');
       expect(q.required).toBe(true);
-      expect(q.options).toEqual(['Immediate', '15 days', '30 days', '60 days', '90 days', 'Serving notice']);
+      expect(q.options).toEqual(['Immediate (Can join right away)', '15 days', '30 days', '60 days', '90 days', 'Serving notice (Currently in notice period)']);
     });
 
     it('question 5: salary - select, optional, 6 options', () => {

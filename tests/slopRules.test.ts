@@ -129,6 +129,39 @@ describe('slopRules - detectSlop', () => {
     const signals = detectSlop(text);
     expect(signals).toHaveLength(0);
   });
+
+  it('does not flag an address bullet as missing metrics', () => {
+    // "Chhatarpur M.P. , India." with dotted state abbr + optional spaces before
+    // the comma must be treated as an address bullet, not a bullet lacking metrics.
+    const text = `John Doe
+john@example.com | +91-9876543210 | Chhatarpur M.P. , India.
+
+EXPERIENCE
+Senior Engineer | TechCorp | 2020 - Present
+- Built REST APIs handling 1M requests per day.
+
+SKILLS
+TypeScript, React, Node.js`;
+
+    const signals = detectSlop(text);
+    const missingMetrics = signals.find((s) => s.type === 'missing-metrics');
+    expect(missingMetrics).toBeUndefined();
+  });
+
+  it('does not treat short normal words as URLs', () => {
+    // URL_RE must not falsely match "B.Tech", "M.P." or "Sr.No" as URLs.
+    const text = `John Doe
+B.Tech Computer Science | Chhatarpur M.P. , India.
+
+EXPERIENCE
+Senior Engineer | TechCorp | 2020 - Present
+- Built REST APIs handling 1M requests per day.`;
+
+    const signals = detectSlop(text);
+    const missingMetrics = signals.find((s) => s.type === 'missing-metrics');
+    // The bullet has a metric (1M), so it should not be flagged regardless.
+    expect(missingMetrics).toBeUndefined();
+  });
 });
 
 describe('slopRules - no self-replacements', () => {

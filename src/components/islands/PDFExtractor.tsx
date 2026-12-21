@@ -7,7 +7,12 @@ import { detectColumns } from '@/lib/algorithms/columnDetection';
 import { normalizeResumeText, computeGarbageGlyphRatio } from '@/lib/analysis/atsScore';
 
 interface PDFExtractorProps {
-  onTextExtracted: (text: string, pageData: PageData[], fileName?: string) => void;
+  onTextExtracted: (
+    text: string,
+    pageData: PageData[],
+    fileName?: string,
+    pdfItems?: PdfTextItem[],
+  ) => void;
   onReset?: () => void;
   initialText?: string;
   initialFileName?: string | null;
@@ -28,6 +33,28 @@ interface TextItem {
   fontName: string;
   dir: string;
   hasEOL: boolean;
+}
+
+/**
+ * A single text item extracted from a PDF with positional and font metadata.
+ *
+ * - `x`, `y`, `width`, `height` come from pdfjs-dist's transform matrix
+ *   (transform[4] = x, transform[5] = y; origin is bottom-left).
+ * - `fontName` is the *resolved* original font name (via page.commonObjs),
+ *   not the internal loaded name (e.g. "Arial-BoldMT" not "g_d8_f1").
+ * - `isBold` is derived from the resolved font name.
+ * - `page` is the 1-based page number the item came from.
+ */
+export interface PdfTextItem {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontName: string;
+  isBold: boolean;
+  hasEOL: boolean;
+  page: number;
 }
 
 /**
@@ -152,7 +179,9 @@ interface PdfjsModule {
     promise: Promise<{
       numPages: number;
       getPage: (pageNum: number) => Promise<{
-        getTextContent: () => Promise<{ items: unknown[] }>
+        getTextContent: () => Promise<{ items: unknown[] }>;
+        getOperatorList: () => Promise<unknown>;
+        commonObjs: { get: (name: string) => unknown };
       }>
     }>
   };
@@ -281,6 +310,18 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
     setLoading(true);
     setError(null);
 
+    // F-07: 25-second guard around PDF.js so malformed PDFs cannot hang the tab.
+    const PDF_TIMEOUT_MS = 25_000;
+    const withTimeout = (promise: Promise<unknown>, ms: number): Promise<unknown> => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`PDF extraction timed out after ${ms}ms`)), ms);
+      });
+      return Promise.race([promise, timeout]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+    };
+
     try {
       if (isPdf) {
         // Handle PDF - load pdfjs on demand
@@ -289,7 +330,16 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         const pdfjs = (window as unknown as { __pdfjs?: PdfjsModule }).__pdfjs;
         if (!pdfjs) throw new Error('PDF.js not loaded');
 
-        const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        // F-07: Guard getDocument() with a 25s timeout; destroy the loading
+        // task on timeout so malformed PDFs cannot hang the tab.
+        const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
+        let pdf: any;
+        try {
+          pdf = await withTimeout(loadingTask.promise, PDF_TIMEOUT_MS);
+        } catch (err) {
+          try { (loadingTask as any).destroy(); } catch { }
+          throw err;
+        }
 
         // F-09: Cap PDF page extraction at 20 pages max to prevent client-side DoS
         const maxPages = Math.min(pdf.numPages, 20);
@@ -299,16 +349,84 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
         let fullText = '';
         const pageData: PageData[] = [];
+        const pdfItems: PdfTextItem[] = [];
 
         for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
-          const page = await pdf.getPage(pageNum);
-          const textContent = await page.getTextContent();
+          // F-07: Guard each page extraction with the 25s timeout; destroy pdf
+          // on timeout so a slow/malformed page cannot hang the tab.
+          let page: any;
+          try {
+            page = await withTimeout(pdf.getPage(pageNum), PDF_TIMEOUT_MS);
+          } catch (err) {
+            try { pdf.destroy(); } catch { }
+            throw err;
+          }
+          let textContent: any;
+          try {
+            textContent = await withTimeout(page.getTextContent(), PDF_TIMEOUT_MS);
+          } catch (err) {
+            try { pdf.destroy(); } catch { }
+            throw err;
+          }
 
-          // Filter for TextItem only (has 'str' property)
+          // Ensure font data is loaded so we can resolve original font names
+          // via page.commonObjs.get(fontName) (e.g. "g_d8_f1" -> "Arial-BoldMT").
+          try {
+            await page.getOperatorList?.();
+          } catch {
+            // Font data unavailable; fall back to item.fontName below.
+          }
+          const commonObjs = (page as unknown as {
+            commonObjs?: { get: (name: string) => unknown };
+          }).commonObjs;
+
+          // Filter for TextItem only (has 'str' property), resolve each item's
+          // original font name, compute isBold, and collect positional pdfItems.
           const textItems = textContent.items
             .filter((item: unknown): item is TextItem =>
               typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
-            );
+            )
+            .map((item: TextItem) => {
+              const x = item.transform[4] ?? 0;
+              const y = item.transform[5] ?? 0;
+
+              // Resolve the item's original font name via page.commonObjs.get(),
+              // falling back to item.fontName if resolution fails.
+              let resolvedFontName = item.fontName;
+              try {
+                if (commonObjs && typeof commonObjs.get === 'function') {
+                  const fontObj = commonObjs.get(item.fontName);
+                  if (
+                    fontObj &&
+                    typeof fontObj === 'object' &&
+                    'name' in fontObj &&
+                    fontObj.name
+                  ) {
+                    resolvedFontName = String(fontObj.name);
+                  }
+                }
+              } catch {
+                // Fall back to item.fontName.
+              }
+
+              const isBold = /bold|heavy|black|semibold|demi/i.test(
+                resolvedFontName,
+              );
+
+              pdfItems.push({
+                text: item.str,
+                x,
+                y,
+                width: item.width,
+                height: item.height,
+                fontName: resolvedFontName,
+                isBold,
+                hasEOL: item.hasEOL,
+                page: pageNum,
+              });
+
+              return item;
+            });
 
           // Detect multi-column layout and reorder column-by-column when detected.
           // Single-column pages are left completely unchanged.
@@ -360,7 +478,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
         setText(fullText);
         setFileName(file.name);
-        onTextExtracted(fullText, pageData, file.name);
+        onTextExtracted(fullText, pageData, file.name, pdfItems);
       } else if (isDocx) {
         // Handle DOCX using mammoth (browser-only) - load on demand
         const mammoth = await loadMammoth();

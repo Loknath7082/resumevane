@@ -4,6 +4,7 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321';
 
 const ROUTES = [
   { path: '/', label: 'Home' },
+  { path: '/templates', label: 'Templates' },
   { path: '/about', label: 'About' },
   { path: '/pricing', label: 'Pricing' },
   { path: '/contact', label: 'Contact' },
@@ -522,9 +523,14 @@ E-Commerce Platform (2023)
     expect(strongVerbsNum).toBeGreaterThan(0);
 
     // Expand Contact & Essentials to verify Location detected
-    await page.locator('text=Contact & Essentials').click({ force: true });
-    await page.waitForTimeout(200);
-    const locationItem = page.locator('text=Location').locator('..');
+    await page.evaluate(() => {
+      const details = Array.from(document.querySelectorAll('details')).find(d => {
+        const summary = d.querySelector('summary');
+        return Boolean(summary && summary.textContent.includes('Contact & Essentials'));
+      });
+      if (details && !details.open) details.open = true;
+    });
+    const locationItem = page.getByText('Location', { exact: true }).first().locator('..');
     await expect(locationItem).toBeVisible();
     // Location should show emerald (detected), not red (not detected)
     await expect(locationItem).not.toHaveClass(/text-red-800/);
@@ -574,6 +580,159 @@ test.describe('Production Gate - Run All Checks pointer interception (B4)', () =
     // Click should not throw or be intercepted (force click to bypass any overlay)
     await runAllButton.click({ force: true });
     await page.waitForTimeout(500);
+
+    expect(filterErrors(consoleErrors).length).toBe(0);
+  });
+});
+
+test.describe('Phase 2 - /templates Page', () => {
+  for (const theme of THEMES) {
+    for (const vp of VIEWPORTS) {
+      test.describe(`${theme} mode @ ${vp.name} (${vp.width}x${vp.height})`, () => {
+        test.use({ viewport: { width: vp.width, height: vp.height } });
+
+        test('/templates loads cleanly with zero overflow and zero console errors', async ({ page }) => {
+          const consoleErrors = collectConsoleErrors(page);
+          const pageErrors: string[] = [];
+          page.on('pageerror', (err: Error) => pageErrors.push(String(err.message)));
+
+          const response = await page.goto(`${BASE_URL}/templates`);
+          await page.waitForLoadState('networkidle');
+          await setTheme(page, theme);
+
+          expect(response?.status()).toBe(200);
+          expect(filterErrors(consoleErrors).length).toBe(0);
+          expect(pageErrors.length).toBe(0);
+
+          // Zero horizontal overflow
+          const scrollOverflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          expect(scrollOverflowPx).toBeLessThanOrEqual(3);
+
+          // Page heading visible
+          await expect(page.locator('h1:has-text("Resume Templates")')).toBeVisible();
+        });
+      });
+    }
+  }
+});
+
+test.describe('Phase 2 - Generate Free AI Prompt without JD', () => {
+  test('prompt button is enabled when resume is loaded with no JD, and generates a no-JD prompt', async ({ page }) => {
+    const consoleErrors = collectConsoleErrors(page);
+    await page.goto(BASE_URL);
+    await page.waitForLoadState('networkidle');
+
+    // Load a resume
+    await page.locator('button:has-text("Paste resume text instead")').click();
+    await page.locator('#paste-text').fill(`John Doe
+Bangalore, India | john.doe@example.com | +91-9876543210
+
+## Work Experience
+Senior Software Engineer, TechCorp (2021 - 2024)
+- Built React applications serving 1M+ users.
+
+## Education
+B.Tech Computer Science, State University (2014 - 2018)
+
+## Skills
+React, TypeScript, Node.js`);
+    await page.locator('button:has-text("Use Resume Text")').click();
+    await page.waitForTimeout(300);
+    await page.locator('button:has-text("Check My Resume Free")').click();
+    await page.waitForTimeout(500);
+
+    // Switch to Export & AI Tailor tab
+    const exportTab = page.locator('button:has-text("Export & AI Tailor")').first();
+    await expect(exportTab).toBeVisible();
+    await exportTab.click();
+    await page.waitForTimeout(300);
+
+    // Generate Free AI Prompt button should be enabled even with no JD
+    const promptButton = page.locator('button:has-text("Generate Free AI Prompt")').first();
+    await expect(promptButton).toBeEnabled();
+
+    // Click generate - should produce a no-JD "fix resume flaws" prompt
+    await promptButton.click();
+    await page.waitForTimeout(500);
+
+    const promptTextarea = page.locator('textarea[aria-label="Generated prompt — copy to use with your AI tool"]');
+    await expect(promptTextarea).toBeVisible();
+    const promptValue = await promptTextarea.inputValue();
+    expect(promptValue).toContain('Detected Resume Issues');
+    expect(promptValue).toContain('(none provided — general resume improvement)');
+
+    expect(filterErrors(consoleErrors).length).toBe(0);
+  });
+});
+
+test.describe('Phase 2 - SlopDetector Mobile Overlap (360x800)', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test('SlopDetector expanded cards have zero bounding-box overlap on mobile', async ({ page }) => {
+    const consoleErrors = collectConsoleErrors(page);
+    await page.goto(BASE_URL);
+    await page.waitForLoadState('networkidle');
+
+    // Load a resume with slop patterns
+    await page.locator('button:has-text("Paste resume text instead")').click();
+    await page.locator('#paste-text').fill(`John Doe
+Bangalore, India | john.doe@example.com | +91-9876543210
+
+## Work Experience
+Senior Software Engineer, TechCorp (2021 - 2024)
+- Spearheaded the development of React applications.
+- Orchestrated a team of 5 engineers.
+- Revolutionized API latency by 40%.
+
+## Education
+B.Tech Computer Science, State University (2014 - 2018)
+
+## Skills
+React, TypeScript, Node.js`);
+    await page.locator('button:has-text("Use Resume Text")').click();
+    await page.waitForTimeout(300);
+    await page.locator('button:has-text("Check My Resume Free")').click();
+    await page.waitForTimeout(500);
+
+    // Switch to Weak & Robotic Phrases tab (SlopDetector)
+    const slopTab = page.locator('button:has-text("Weak & Robotic Phrases")').first();
+    await expect(slopTab).toBeVisible();
+    await slopTab.click();
+    await page.waitForTimeout(300);
+
+    // Expand all slop cards (re-resolve locators after each click to avoid staleness)
+    const slopSection = page.locator('section[aria-label="Weak & Robotic Phrase Detection Results"]');
+    await expect(slopSection).toBeVisible();
+    let expandButtons = slopSection.locator('button[aria-expanded="false"]');
+    let btnCount = await expandButtons.count();
+    for (let i = 0; i < btnCount; i++) {
+      expandButtons = slopSection.locator('button[aria-expanded="false"]');
+      if ((await expandButtons.count()) === 0) break;
+      await expandButtons.first().click({ force: true });
+      await page.waitForTimeout(100);
+    }
+    await page.waitForTimeout(500);
+
+    // Check that no expanded card's bounding box overlaps with another card's button
+    const allCards = slopSection.locator('ul[role="list"] > li');
+    const count = await allCards.count();
+    const boxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+
+    for (let i = 0; i < count; i++) {
+      const box = await allCards.nth(i).boundingBox();
+      if (box) boxes.push({ x: box.x, y: box.y, w: box.width, h: box.height });
+    }
+
+    // Verify no two cards overlap
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const overlapX = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+        const overlapY = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+        expect(overlapX * overlapY).toBe(0);
+      }
+    }
 
     expect(filterErrors(consoleErrors).length).toBe(0);
   });

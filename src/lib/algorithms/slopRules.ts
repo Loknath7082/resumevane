@@ -503,9 +503,42 @@ export function detectSlop(text: string): SlopSignal[] {
     signals.push({ type: 'ai-cliche', message: `AI clichés / inflated adjectives: ${aiClicheHits.join(', ')}`, count: aiClicheHits.length, locations, matchedPhrases: aiClicheHits, strongerAlternatives: replacements, contextLines: extractContextLines(text, matches) });
   }
 
-  // 10. Bullets missing numbers/metrics (flag experience bullets that have zero digits/%/counts)
+  // 10. Bullets missing numbers/metrics (flag genuine experience/achievement
+  // bullets only). Excludes contact/address/header bullets (email, phone, URL,
+  // city-state-country address) and short skill/metadata bullets (< 5 words
+  // such as "• Word", "• Excel", "• Chhatarpur M.P. , India.").
+  const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+  const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
+  const INDIAN_PHONE_RE = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
+  // Tightened: require at least 2 word chars before the dot so short normal
+  // words/abbreviations (e.g. "B.Tech", "M.P.", "Sr.No") don't falsely match
+  // as URLs. Keeps http(s)://, www., and domain.tld[/path] forms.
+  const URL_RE = /https?:\/\/\S+|www\.\S+|[\w-]{2,}\.\w{2,}(?:\/[^\s]*)?/;
+  // Matches Indian/global city-state-country address bullets, including dotted
+  // state abbreviations with optional spaces before commas (e.g.
+  // "Chhatarpur M.P. , India.", "Chhatarpur M.P., India.").
+  const ADDRESS_RE =
+    /(?:[a-z]+,\s*[a-z]{2,})|(?:current\s*location\s*[:=]\s*\S)|(?:\b(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)\b)|(?:\bIndia\.?\b)|(?:\b[A-Za-z][A-Za-z'-]*\s+(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)[\s,.]*\s*india\.?)/i;
+
   const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
-  const bulletsWithoutMetrics = bulletLines.filter(line => !/\d/.test(line) && !/%/.test(line));
+  const isContactOrAddressBullet = (line: string) => {
+    const t = line.trim();
+    return (
+      EMAIL_RE.test(t) ||
+      PHONE_RE.test(t) ||
+      INDIAN_PHONE_RE.test(t) ||
+      URL_RE.test(t) ||
+      ADDRESS_RE.test(t)
+    );
+  };
+  const isShortMetadataBullet = (line: string) => line.trim().split(/\s+/).filter(Boolean).length < 5;
+  const bulletsWithoutMetrics = bulletLines.filter(
+    (line) =>
+      !/\d/.test(line) &&
+      !/%/.test(line) &&
+      !isContactOrAddressBullet(line) &&
+      !isShortMetadataBullet(line)
+  );
   if (bulletsWithoutMetrics.length > 0 && bulletLines.length > 0) {
     const locations: number[] = [];
     const matches: RegExpMatchArray[] = [];
@@ -520,16 +553,19 @@ export function detectSlop(text: string): SlopSignal[] {
     signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${bulletLines.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => b.trim().slice(0, 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'], contextLines: extractContextLines(text, matches) });
   }
 
-  // 11. Repeated opening action verbs (check first verb of each bullet)
+  // 11. Repeated opening action verbs (check first verb of each bullet).
+  // Only lines that actually start a bullet marker (•, -, *) are inspected -
+  // wrapped continuation lines (e.g. "project quality norms.") are never flagged.
+  const verbBulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()));
   const firstVerbs: string[] = [];
   const verbMatches: RegExpMatchArray[] = [];
-  bulletLines.forEach((line) => {
-    const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
+  verbBulletLines.forEach((line) => {
+    const trimmed = line.trim().replace(/^[•\-\*]\s*/, '');
     const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase();
     if (firstWord && /^[a-z]+$/.test(firstWord)) {
       firstVerbs.push(firstWord);
       // Find the actual match location
-      const regex = new RegExp(`(^|\\n)[•\\-*]?\\s*${firstWord}\\b`, 'gi');
+      const regex = new RegExp(`(^|\\n)[•\\-*]\\s*${firstWord}\\b`, 'gi');
       const match = regex.exec(text);
       if (match) {
         verbMatches.push(match);

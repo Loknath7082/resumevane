@@ -49,7 +49,7 @@ describe('ExportBox Accessibility', () => {
 
   it('has accessible textarea with label and description', () => {
     render(<ExportBox resumeData={sampleData} role="Software Engineer" />);
-    const textarea = screen.getByLabelText(/paste ai-tailored resume text here/i);
+    const textarea = screen.getByLabelText(/custom resume text \(overrides uploaded resume\)/i);
     expect(textarea).toBeInTheDocument();
     expect(textarea).toHaveAttribute('maxlength', '50000');
     expect(textarea).toHaveAttribute('aria-describedby', 'ai-output-hint');
@@ -91,7 +91,7 @@ describe('ExportBox Accessibility', () => {
 
   it('textarea has 50KB character limit enforcement', () => {
     render(<ExportBox resumeData={sampleData} role="Software Engineer" />);
-    const textarea = screen.getByLabelText(/paste ai-tailored resume text here/i);
+    const textarea = screen.getByLabelText(/custom resume text \(overrides uploaded resume\)/i);
     expect(textarea).toHaveAttribute('maxlength', '50000');
   });
 });

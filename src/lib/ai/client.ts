@@ -59,7 +59,13 @@ export async function callAI(
   env: AIEnv,
   options: AICompletionOptions
 ): Promise<AICompletionResponse> {
-  const url = `${env.AI_BASE_URL.replace(/\/+$/, '')}/chat/completions`;
+  // F-05: Enforce HTTPS on AI_BASE_URL to prevent plaintext PII/credential
+  // transmission to the AI provider. Refuse to connect over http://.
+  const baseUrl = env.AI_BASE_URL.replace(/\/+$/, '');
+  if (!/^https:/i.test(baseUrl)) {
+    throw new Error('AI_BASE_URL must use https:// to protect PII and credentials in transit.');
+  }
+  const url = `${baseUrl}/chat/completions`;
   const model = options.model || env.AI_MODEL;
   
   const body = {

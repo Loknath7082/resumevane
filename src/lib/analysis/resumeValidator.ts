@@ -1,5 +1,5 @@
 import { validateResumeWithParser } from './resumeParser';
-import type { ParsedResume } from './resumeParser';
+import type { ParsedResume, PdfTextItem } from './resumeParser';
 
 export interface ResumeValidationResult {
   hasContactInfo: boolean;
@@ -55,7 +55,7 @@ export function nonResumeSignalLabel(text: string): string | undefined {
  * Documents with strong non-resume signals (handoff/spec/API docs, meeting notes, code fences, ...)
  * are rejected unless strong real-resume structure overrides them.
  */
-export function validateResume(text: string): ResumeValidationResult {
+export function validateResume(text: string, pdfItems?: PdfTextItem[]): ResumeValidationResult {
   const emptyResult = (warningMessage: string): ResumeValidationResult => ({
     hasContactInfo: false,
     hasExperience: false,
@@ -75,7 +75,7 @@ export function validateResume(text: string): ResumeValidationResult {
     );
   }
 
-  const parser = validateResumeWithParser(text);
+  const parser = validateResumeWithParser(text, pdfItems);
   const {
     hasContactInfo,
     hasExperience,
@@ -89,6 +89,31 @@ export function validateResume(text: string): ResumeValidationResult {
 
   const profile = parsedData.profile;
 
+  // Fallback: when PDF text extraction merges section headings with content
+  // or uses unusual formatting, the parser may miss sections. Check the raw
+  // text for section keywords at the start of a line (end-of-line anchored)
+  // as a fallback so genuine resumes aren't rejected. Inline mentions like
+  // "Skills: communication, teamwork" are intentionally NOT matched.
+  const textLower = text.toLowerCase();
+  const fallbackHasExperience =
+    !hasExperience &&
+    /(?:^|\n)\s*work\s*experience\s*:?\s*$/im.test(textLower);
+  const fallbackHasEducation =
+    !hasEducation &&
+    /(?:^|\n)\s*education\b\s*:?\s*$/im.test(textLower);
+  const fallbackHasSkills =
+    !hasSkills &&
+    /(?:^|\n)\s*skills\s*:?\s*$/im.test(textLower);
+  const fallbackHasProjects =
+    !hasProjects &&
+    /(?:^|\n)\s*projects\s*:?\s*$/im.test(textLower);
+
+  // Effective section detection: parser result OR fallback from raw text
+  const effectiveHasExperience = hasExperience || fallbackHasExperience;
+  const effectiveHasEducation = hasEducation || fallbackHasEducation;
+  const effectiveHasSkills = hasSkills || fallbackHasSkills;
+  const effectiveHasProjects = hasProjects || fallbackHasProjects;
+
   // (a) Strong identity / contact / resume-header signal
   const hasIdentitySignal = Boolean(
     profile.name?.trim() ||
@@ -98,12 +123,34 @@ export function validateResume(text: string): ResumeValidationResult {
   );
 
   // (b) Real resume section structure
-  const coreCount = [hasContactInfo, hasExperience, hasEducation, hasSkills].filter(Boolean).length;
+  const coreCount = [
+    hasContactInfo,
+    effectiveHasExperience,
+    effectiveHasEducation,
+    effectiveHasSkills,
+  ].filter(Boolean).length;
   const hasDateRoleSignals = DATE_RE.test(text) && ROLE_RE.test(text);
 
-  const structureViaPairs = (hasExperience || hasProjects) && (hasEducation || hasSkills);
+  const structureViaPairs =
+    (effectiveHasExperience || effectiveHasProjects) &&
+    (effectiveHasEducation || effectiveHasSkills);
   const structureViaCore = coreCount >= 3 && hasDateRoleSignals;
   const hasRealResumeStructure = structureViaPairs || structureViaCore;
+
+  // Rebuild found/missing sections using effective detection (parser OR fallback)
+  // so the UI and warning messages reflect the accurate section detection.
+  const effectiveFoundSections: string[] = [];
+  const effectiveMissingSections: string[] = [];
+  if (hasContactInfo) effectiveFoundSections.push('Contact Info');
+  else effectiveMissingSections.push('Contact Info');
+  if (effectiveHasExperience) effectiveFoundSections.push('Work Experience');
+  else effectiveMissingSections.push('Work Experience');
+  if (effectiveHasEducation) effectiveFoundSections.push('Education');
+  else effectiveMissingSections.push('Education');
+  if (effectiveHasSkills) effectiveFoundSections.push('Skills');
+  else effectiveMissingSections.push('Skills');
+  if (effectiveHasProjects) effectiveFoundSections.push('Projects');
+  else effectiveMissingSections.push('Projects');
 
   // Non-resume signals rejected unless strong real-resume structure overrides them
   const hasNonResumeSignal = hasStrongNonResumeSignal(text);
@@ -120,7 +167,7 @@ export function validateResume(text: string): ResumeValidationResult {
     const label = nonResumeSignalLabel(text);
     isValidResume = false;
     warningMessage =
-      `This doesn't appear to be a resume — it contains ${label ?? 'non-resume content'}, which is typical of handoff, spec, or documentation files. ` +
+      `This file doesn't look like a resume — it contains ${label ?? 'non-resume content'}, which is typical of handoff, spec, or documentation files. ` +
       'Please upload a real resume with Work Experience, Education, and Skills sections.';
   } else if (!hasRealResumeStructure) {
     isValidResume = false;
@@ -134,12 +181,12 @@ export function validateResume(text: string): ResumeValidationResult {
 
   return {
     hasContactInfo,
-    hasExperience,
-    hasEducation,
-    hasSkills,
-    hasProjects,
-    foundSections,
-    missingSections,
+    hasExperience: effectiveHasExperience,
+    hasEducation: effectiveHasEducation,
+    hasSkills: effectiveHasSkills,
+    hasProjects: effectiveHasProjects,
+    foundSections: effectiveFoundSections,
+    missingSections: effectiveMissingSections,
     isValidResume,
     warningMessage,
     parsedData,

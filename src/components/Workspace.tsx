@@ -14,6 +14,7 @@ import { AITailorUI } from './islands/AITailorUI';
 import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState';
 import { InlineError } from '@/components/ui/ErrorState';
 import type { PageData, ExportResumeData, SlopSignal } from '../types';
+import type { PdfTextItem } from './islands/PDFExtractor';
 import { extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
 import { detectSlop } from '../lib/algorithms/slopRules';
@@ -71,6 +72,7 @@ export function Workspace() {
   const [resumeText, setResumeText] = useState('');
   const [resumeFileName, setResumeFileName] = useState<string | null>(null);
   const [pageData, setPageData] = useState<PageData[]>([]);
+  const [pdfItems, setPdfItems] = useState<PdfTextItem[]>([]);
 
   // JD state
   const [jdText, setJdText] = useState('');
@@ -124,10 +126,11 @@ export function Workspace() {
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Handle PDF text extraction - DO NOT auto-switch tabs or scroll away
-  const handleTextExtracted = useCallback((text: string, pages: PageData[], fileName?: string) => {
+  const handleTextExtracted = useCallback((text: string, pages: PageData[], fileName?: string, extractedPdfItems?: PdfTextItem[]) => {
     setResumeText(text);
     setPageData(pages);
     setResumeFileName(fileName ?? null);
+    setPdfItems(extractedPdfItems ?? []);
     // Stay on input screen - show green "Resume loaded" confirmation in Step 1
     // User optionally pastes JD in Step 2 and clicks "Check My Resume Free"
   }, []);
@@ -137,20 +140,30 @@ export function Workspace() {
     setResumeText('');
     setResumeFileName(null);
     setPageData([]);
+    setPdfItems([]);
     setShowResults(false);
     setSubmitWarning(false);
   }, []);
 
+  // Resume completeness validation (must be defined before handleCheckResume
+  // so the "Check My Resume Free" guard can read isValidResume).
+  const resumeValidation = useMemo(() => validateResume(resumeText, pdfItems.length > 0 ? pdfItems : undefined), [resumeText, pdfItems]);
+
   // "Check My Resume Free" guard: refuse to advance to results when no resume
-  // text is available, even if a job description was pasted.
+  // text is available, or when the uploaded text is not a valid resume
+  // (e.g. cooking recipes, random notes, handoff docs cannot get ATS scores).
   const handleCheckResume = useCallback(() => {
     if (!resumeText.trim()) {
       setSubmitWarning(true);
       return;
     }
+    if (!resumeValidation.isValidResume) {
+      setSubmitWarning(true);
+      return;
+    }
     setSubmitWarning(false);
     setShowResults(true);
-  }, [resumeText]);
+  }, [resumeText, resumeValidation]);
 
   // Dismiss the submit warning as soon as the user provides resume text.
   useEffect(() => {
@@ -158,8 +171,11 @@ export function Workspace() {
   }, [resumeText]);
 
   // Handle resume text changes (from ATSXRay or paste)
+  // Clear pdfItems on manual edit so parseResume() and resumeValidation
+  // immediately reflect the edited text (no stale cached PDF items).
   const handleResumeTextChange = useCallback((text: string) => {
     setResumeText(text);
+    setPdfItems([]);
   }, []);
 
   // Process keywords when resume or JD changes
@@ -207,16 +223,6 @@ export function Workspace() {
     setSlopSignals(detected);
   }, [resumeText]);
 
-  // Generate smart prompt
-  const handleGeneratePrompt = useCallback(() => {
-    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
-    if (!resumeText.trim() || !effectiveJdText) return;
-
-    const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${effectiveJdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
-    setGeneratedPrompt(prompt);
-    setPromptCopied(false);
-  }, [resumeText, jdText, jdInputForKeywords, matchedKeywords, missingKeywords, slopSignals, experienceLevel]);
-
   const handleCopyPrompt = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(generatedPrompt);
@@ -247,9 +253,6 @@ export function Workspace() {
     };
   }, [resumeText, aiOutput, matchedKeywords, missingKeywords]);
 
-  // Resume completeness validation (top-level hook — must not be called inside renderTabContent)
-  const resumeValidation = useMemo(() => validateResume(resumeText), [resumeText]);
-
   // ATS Score computation (deterministic, runs client-side)
   // Single source of truth: parseResume() from resumeParser.ts — never the
   // removed/broken parseResumeForScoring().
@@ -267,7 +270,7 @@ export function Workspace() {
     };
 
     // Parse once via the single source of truth
-    const parsed = parseResume(resumeText);
+    const parsed = parseResume(resumeText, pdfItems.length > 0 ? pdfItems : undefined);
 
     // Map parseResume output to the scoring input format expected by
     // computeATSScore, preserving personalInfo.location, workExperience[].description
@@ -305,6 +308,36 @@ export function Workspace() {
       resumeText // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
     );
   }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords]);
+
+  // Generate smart prompt
+  const handleGeneratePrompt = useCallback(() => {
+    if (!resumeText.trim()) return;
+
+    const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+
+    if (effectiveJdText) {
+      // Tailored prompt with JD
+      const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${effectiveJdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
+      setGeneratedPrompt(prompt);
+    } else {
+      // No-JD mode: "Fix Resume Flaws" prompt using detected resume issues
+      const missingSections: string[] = [];
+      if (!resumeValidation.hasContactInfo) missingSections.push('contact details (email, phone, location)');
+      if (!resumeValidation.hasExperience) missingSections.push('work experience');
+      if (!resumeValidation.hasEducation) missingSections.push('education');
+      if (!resumeValidation.hasSkills) missingSections.push('skills');
+
+      const slopSummary = slopSignals.length > 0
+        ? slopSignals.map(s => `- ${s.type}: ${s.count} occurrence${s.count > 1 ? 's' : ''}`).join('\n')
+        : 'No major robotic phrases or clichés detected.';
+
+      const bulletsWithoutMetrics = atsScore?.breakdown?.parseability_readability?.bulletsWithMetrics ?? 'unknown';
+
+      const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description: (none provided — general resume improvement)\n\nDetected Resume Issues:\n- Missing sections: ${missingSections.length > 0 ? missingSections.join(', ') : 'None'}\n- Bullets without metrics: ${bulletsWithoutMetrics}\n- Weak/robotic phrases:\n${slopSummary}\n\nPlease rewrite this resume to fix the issues above. Use strong action verbs, add measurable metrics (numbers, percentages, outcomes) to every bullet, fill in any missing sections, and remove generic AI clichés. Keep it ATS-safe and honest.`;
+      setGeneratedPrompt(prompt);
+    }
+    setPromptCopied(false);
+  }, [resumeText, jdText, jdInputForKeywords, matchedKeywords, missingKeywords, slopSignals, experienceLevel, resumeValidation, atsScore]);
 
   // Run effects
   useEffect(() => {
@@ -766,7 +799,9 @@ export function Workspace() {
                         </div>
                         {isNa && (
                           <p className="text-[10px] text-[var(--rv-ink-muted)] mt-0.5">
-                            Paste a JD to score
+                            {key === 'date_consistency'
+                              ? 'Needs 2+ dates to score'
+                              : 'Paste a JD to score'}
                           </p>
                         )}
                         <div className="mt-1 h-1.5 rounded-full overflow-hidden bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
@@ -1388,11 +1423,29 @@ export function Workspace() {
 
                 <button
                   onClick={handleGeneratePrompt}
-                  disabled={!resumeText.trim() || !effectiveJdText}
+                  disabled={!resumeText.trim()}
                   className="btn-primary w-full"
                 >
                   <span>Generate Free AI Prompt</span>
                 </button>
+
+                {/* Inline optional JD textarea — tailor prompt without leaving the card */}
+                <div className="mt-4 border-t border-[var(--rv-border)] pt-4">
+                  <label htmlFor="inline-jd" className="label block mb-2 text-sm">
+                    Optional: Paste a Job Description here to tailor your prompt for a specific role
+                  </label>
+                  <textarea
+                    id="inline-jd"
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    placeholder="Paste job description here..."
+                    rows={3}
+                    className="textarea text-sm"
+                  />
+                  <p className="mt-1 text-xs text-[var(--rv-ink-muted)]">
+                    Leave blank to generate a general "fix resume flaws" prompt instead.
+                  </p>
+                </div>
 
                 {generatedPrompt && (
                   <div className="space-y-3 border-t border-[var(--rv-border)] pt-4">
@@ -1418,8 +1471,8 @@ export function Workspace() {
                   </div>
                 )}
 
-                {!generatedPrompt && (!resumeText.trim() || !effectiveJdText) && (
-                  <p className="text-[var(--rv-ink-muted)] text-center py-4">Upload resume and enter job description to enable prompt generation.</p>
+                {!generatedPrompt && !resumeText.trim() && (
+                  <p className="text-[var(--rv-ink-muted)] text-center py-4">Upload a resume to enable prompt generation.</p>
                 )}
 
                 <div className="border-t border-[var(--rv-border)] pt-4 mt-6">
@@ -1493,7 +1546,7 @@ export function Workspace() {
           {/* Hero Section */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20" aria-labelledby="hero-heading">
             <div className="max-w-3xl mx-auto text-center">
-              <span className="hero-badge mb-6">BROWSER-LOCAL · ZERO DATA UPLOAD · ATS READY</span>
+              <span className="hero-badge mb-6">FREE CHECKS RUN 100% IN YOUR BROWSER</span>
               <h1 id="hero-heading" className="text-3xl sm:text-5xl font-bold tracking-tight leading-tight">
                 Check your resume for ATS <span className="text-[var(--rv-brand-solid)]">— and see what to fix</span>
               </h1>
@@ -1542,9 +1595,11 @@ export function Workspace() {
 
             {/* Primary CTA */}
             <div className="mt-8 flex flex-col items-center gap-2">
-              {submitWarning && !resumeText.trim() && (
-                <div className="w-full max-w-md p-3 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)] rounded-lg text-[var(--rv-danger)] text-sm" role="alert">
-                  Please upload your resume (PDF or DOCX) or paste your resume text before checking.
+              {submitWarning && (!resumeText.trim() || !resumeValidation.isValidResume) && (
+                <div className="w-full max-w-md p-3 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)] rounded-lg text-[var(--rv-warning)] text-sm" role="alert">
+                  {!resumeText.trim()
+                    ? 'Please upload your resume (PDF or DOCX) or paste your resume text before checking.'
+                    : resumeValidation.warningMessage || 'This document doesn\'t appear to be a valid resume. Please upload a proper resume with Contact Info, Work Experience, Education, and Skills sections.'}
                 </div>
               )}
               <HoverFillButton

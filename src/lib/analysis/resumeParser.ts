@@ -10,6 +10,7 @@
  */
 
 import { normalizeResumeText } from './atsScore';
+import type { PdfTextItem } from '@/components/islands/PDFExtractor';
 
 // ============================================================================
 // Types (adapted from OpenResume)
@@ -21,11 +22,18 @@ export interface TextItem {
   isBold: boolean;
   isUpperCase: boolean;
   fontSize?: number;
+  // Positional metadata (populated only by the pdfItems path).
+  x?: number;
+  y?: number;
+  width?: number;
 }
 
 export interface Line {
   items: TextItem[];
   lineIndex: number;
+  // Vertical metadata (populated only by the pdfItems path).
+  y?: number;
+  gapToPrev?: number;
 }
 
 export interface Section {
@@ -123,6 +131,10 @@ const SECONDARY_SECTION_KEYWORDS = [
 ];
 
 const ALL_SECTION_KEYWORDS = [...PRIMARY_SECTION_KEYWORDS, ...SECONDARY_SECTION_KEYWORDS];
+
+// Table-header row keywords (Indian mark-sheets and MS-Word tables). A line
+// matching these is a column header, never a section heading.
+const TABLE_HEADER_RE = /\b(sr\.?\s*no|s\.?\s*no|yearofpassing|university\s*\/?\s*board|percentages?|roll\s*no|division|grade|subject|paper|max\s*marks|obtained\s*marks)\b/i;
 
 // Indian degree keywords
 const INDIAN_DEGREE_KEYWORDS = [
@@ -258,6 +270,163 @@ function groupTextIntoLines(text: string): Line[] {
 }
 
 // ============================================================================
+// PDF Positional Line Grouping (from OpenResume's group-text-items-into-lines)
+// ============================================================================
+
+/**
+ * Tolerance (in points) for treating two text items as belonging to the same
+ * visual line. Mirrors PDFExtractor's PDF_LINE_Y_TOLERANCE.
+ */
+const PDF_PARSER_LINE_Y_TOLERANCE = 3;
+
+/**
+ * Groups PdfTextItem[] into visual lines, merging adjacent items on the same
+ * line whose horizontal gap is <= typicalCharWidth (fixing Canva/Word kerning
+ * splits like "W O R K" / "EXPER IENCE" at the geometry level).
+ *
+ * Each resulting Line carries `y` and `gapToPrev` for vertical line-gap
+ * subsection splitting downstream.
+ */
+function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
+  if (pdfItems.length === 0) return [];
+
+  // Sort by y descending (top to bottom; pdfjs y grows upward from bottom),
+  // then x ascending (left to right) within the same line.
+  const sorted = [...pdfItems].sort((a, b) => {
+    const ya = Math.round(a.y);
+    const yb = Math.round(b.y);
+    if (ya !== yb) return yb - ya;
+    return a.x - b.x;
+  });
+
+  // Cluster items into lines by rounded Y within tolerance.
+  const lines: Array<{ items: PdfTextItem[]; y: number }> = [];
+  let current: PdfTextItem[] = [];
+  let currentY: number | null = null;
+
+  const flush = () => {
+    if (current.length === 0) return;
+    current.sort((a, b) => a.x - b.x);
+    lines.push({ items: [...current], y: currentY! });
+    current = [];
+    currentY = null;
+  };
+
+  for (const item of sorted) {
+    const y = Math.round(item.y);
+    if (currentY === null || Math.abs(y - currentY) <= PDF_PARSER_LINE_Y_TOLERANCE) {
+      current.push(item);
+      if (currentY === null) currentY = y;
+    } else {
+      flush();
+      current = [item];
+      currentY = y;
+    }
+  }
+  flush();
+
+  // Compute typical character width from the most common font+height pair.
+  const typicalCharWidth = getTypicalCharWidth(lines.flatMap((line) => line.items));
+
+  // Merge adjacent items on the same line whose horizontal gap <= typicalCharWidth.
+  // Iterate right-to-left so splicing doesn't disturb earlier indices.
+  for (const line of lines) {
+    for (let i = line.items.length - 1; i > 0; i--) {
+      const currentItem = line.items[i]!;
+      const leftItem = line.items[i - 1]!;
+      const leftItemXEnd = leftItem.x + leftItem.width;
+      const distance = currentItem.x - leftItemXEnd;
+      if (distance <= typicalCharWidth) {
+        const separator = shouldAddSpaceBetweenText(leftItem.text, currentItem.text)
+          ? ' '
+          : '';
+        leftItem.text = leftItem.text + separator + currentItem.text;
+        const currentItemXEnd = currentItem.x + currentItem.width;
+        leftItem.width = currentItemXEnd - leftItem.x;
+        line.items.splice(i, 1);
+      }
+    }
+  }
+
+  return lines.map((line, i) => {
+    const textItems = line.items.map((item) => ({
+      text: item.text,
+      lineIndex: i,
+      isBold: item.isBold,
+      isUpperCase: isAllUpperCase(item.text),
+      x: item.x,
+      y: item.y,
+      width: item.width,
+    }));
+    return {
+      items: textItems,
+      lineIndex: i,
+      y: line.y,
+      gapToPrev: i === 0 ? 0 : lines[i - 1]!.y - line.y,
+    };
+  });
+}
+
+/**
+ * Return the width of a typical character. Extracts the most typically used
+ * font family and font height, then computes the average character width using
+ * text items that match. Mirrors OpenResume's getTypicalCharWidth.
+ */
+function getTypicalCharWidth(items: PdfTextItem[]): number {
+  const filtered = items.filter((item) => item.text.trim() !== '');
+  if (filtered.length === 0) return 0;
+
+  const heightToCount: Record<number, number> = {};
+  let commonHeight = 0;
+  let heightMaxCount = 0;
+  const fontNameToCount: Record<string, number> = {};
+  let commonFontName = '';
+  let fontNameMaxCount = 0;
+
+  for (const item of filtered) {
+    const h = Math.round(item.height);
+    const prevH = heightToCount[h];
+    heightToCount[h] = (prevH ?? 0) + 1;
+    if (heightToCount[h]! > heightMaxCount) {
+      commonHeight = h;
+      heightMaxCount = heightToCount[h]!;
+    }
+
+    const prevF = fontNameToCount[item.fontName];
+    fontNameToCount[item.fontName] = (prevF ?? 0) + item.text.length;
+    if (fontNameToCount[item.fontName]! > fontNameMaxCount) {
+      commonFontName = item.fontName;
+      fontNameMaxCount = fontNameToCount[item.fontName]!;
+    }
+  }
+
+  const commonItems = filtered.filter(
+    (item) => Math.round(item.height) === commonHeight && item.fontName === commonFontName,
+  );
+
+  const [totalWidth, numChars] = commonItems.reduce(
+    (acc, cur) => [acc[0] + cur.width, acc[1] + cur.text.length],
+    [0, 0],
+  );
+
+  return numChars > 0 ? totalWidth / numChars : 0;
+}
+
+/**
+ * Sometimes a space is lost while merging adjacent text items. This accounts
+ * for some of those cases (e.g. punctuation boundaries).
+ */
+function shouldAddSpaceBetweenText(leftText: string, rightText: string): boolean {
+  const leftTextEnd = leftText[leftText.length - 1] ?? '';
+  const rightTextStart = rightText[0] ?? '';
+  const conditions = [
+    [':', ',', '|', '.'].includes(leftTextEnd) && rightTextStart !== ' ',
+    leftTextEnd !== ' ' && '|'.includes(rightTextStart),
+  ];
+  return conditions.some((condition) => condition);
+}
+
+// ============================================================================
 // Section Detection (from OpenResume's group-lines-into-sections)
 // ============================================================================
 
@@ -280,11 +449,34 @@ function isSectionTitle(line: Line, lineIndex: number): boolean {
     return true;
   }
 
+  // Real isBold from PDF: bold Title-Case section headings
+  // (e.g. "Work Experience", "Education", "Projects", "Skills") are reliably
+  // detected using actual PDF font metadata. Table-header guard is preserved.
+  if (item.isBold && !TABLE_HEADER_RE.test(text)) {
+    const boldWordCount = wordCount(text);
+    const boldIsShortHeading = boldWordCount >= 1 && boldWordCount <= 6;
+    const boldStartsWithCap = startsWithCapital(text);
+    const boldOnlyLettersSpacesAmp = hasOnlyLettersSpacesAmpersands(text);
+    const boldHasSectionKeyword = ALL_SECTION_KEYWORDS.some((kw) =>
+      text.toLowerCase().includes(kw.toLowerCase()),
+    );
+    if (
+      boldIsShortHeading &&
+      boldStartsWithCap &&
+      boldOnlyLettersSpacesAmp &&
+      boldHasSectionKeyword
+    ) {
+      return true;
+    }
+  }
+
   // Canva/Figma spaced-caps headings: all-caps where letters are kerned with
   // single spaces (e.g. "E X P E R I E N C E") or word gaps are wide
   // (e.g. "W O R K   E X P E R I E N C E"). Collapse kerning and match
-  // against known section keywords so these are detected as titles.
-  if (item.isUpperCase) {
+  // against known section keywords so these are detected as titles. Table
+  // header rows (e.g. mark-sheet columns) are rejected so they are never
+  // misclassified as section headings.
+  if (item.isUpperCase && !TABLE_HEADER_RE.test(text)) {
     const collapsed = normalizeSectionName(text);
     if (ALL_SECTION_KEYWORDS.some((kw) => collapsed.includes(kw.toLowerCase()))) {
       return true;
@@ -295,17 +487,26 @@ function isSectionTitle(line: Line, lineIndex: number): boolean {
   // Projects, Skills, Professional Work Experience, Technical Skills & Tools,
   // Technical Proficiencies, Key Capabilities, Core Competencies,
   // Academic Background) detected alongside ALL-CAPS headings.
+  // Markdown heading prefixes (#, ##, ...) are stripped before checks so that
+  // "## Work Experience" is detected the same as "Work Experience".
   // 1-6 words, letters/spaces/& only, starts with a capital, and contains a
   // known section keyword.
-  const wordCount_ = wordCount(text);
+  const headingText = text.replace(/^#+\s*/, '');
+  const wordCount_ = wordCount(headingText);
   const isShortHeading = wordCount_ >= 1 && wordCount_ <= 6;
-  const startsWithCap = startsWithCapital(text);
-  const onlyLettersSpacesAmp = hasOnlyLettersSpacesAmpersands(text);
+  const startsWithCap = startsWithCapital(headingText);
+  const onlyLettersSpacesAmp = hasOnlyLettersSpacesAmpersands(headingText);
   const hasSectionKeyword = ALL_SECTION_KEYWORDS.some(kw => 
-    text.toLowerCase().includes(kw.toLowerCase())
+    headingText.toLowerCase().includes(kw.toLowerCase())
   );
   
-  return isShortHeading && startsWithCap && onlyLettersSpacesAmp && hasSectionKeyword;
+  return (
+    isShortHeading &&
+    startsWithCap &&
+    onlyLettersSpacesAmp &&
+    hasSectionKeyword &&
+    !TABLE_HEADER_RE.test(headingText)
+  );
 }
 
 /**
@@ -332,8 +533,9 @@ function groupLinesIntoSections(lines: Line[]): Section[] {
         });
       }
       
-      // Start new section
-      currentSectionName = normalizeSectionName(line.items[0]?.text ?? '');
+      // Start new section (strip markdown heading prefix so section names
+      // are clean, e.g. "work experience" not "## work experience")
+      currentSectionName = normalizeSectionName(line.items[0]?.text.replace(/^#+\s*/, '') ?? '');
       currentSectionLines = [];
       sectionStartIndex = i + 1;
     } else {
@@ -637,7 +839,6 @@ const DATE_FEATURE_SETS: FeatureSet[] = [
   [hasMonth, 1],
   [hasSeason, 1],
   [hasPresent, 1],
-  [hasComma, -1],
 ];
 
 // ============================================================================
@@ -711,15 +912,29 @@ const GPA_FEATURE_SETS: FeatureSet[] = [
 // ============================================================================
 
 function divideSectionIntoSubsections(lines: Line[]): Line[][] {
+  // If lines carry vertical position info (pdfItems path), use vertical
+  // line-gap subsection splitting: split when gap > 1.4 * typicalLineGap,
+  // with a bold-line fallback. Otherwise fall back to the existing
+  // blank-line/date heuristic for plain text.
+  const hasVerticalInfo =
+    lines.length > 0 &&
+    lines[0]!.y !== undefined &&
+    lines[0]!.gapToPrev !== undefined;
+
+  if (hasVerticalInfo) {
+    return divideSubsectionsByVerticalGap(lines);
+  }
+
+  // Existing plain-text heuristic: blank line or line with date indicates
+  // a new subsection.
   const subsections: Line[][] = [];
   let currentSubsection: Line[] = [];
-  
+
   for (const line of lines) {
     const firstItem = line.items[0];
     const text = firstItem?.text.trim() || '';
     const isBlank = text === '';
-    
-    // Heuristic: blank line or line with date indicates new subsection
+
     if (isBlank || (firstItem && (hasYear(firstItem) || hasMonth(firstItem)))) {
       if (currentSubsection.length > 0) {
         subsections.push(currentSubsection);
@@ -728,12 +943,86 @@ function divideSectionIntoSubsections(lines: Line[]): Line[][] {
     }
     currentSubsection.push(line);
   }
-  
+
   if (currentSubsection.length > 0) {
     subsections.push(currentSubsection);
   }
-  
+
   return subsections.length > 0 ? subsections : [lines];
+}
+
+/**
+ * Divide lines into subsections using vertical line gaps. Splits when the
+ * vertical gap between consecutive lines exceeds 1.4 * typicalLineGap.
+ * Falls back to bold-line detection when the gap heuristic yields a single
+ * subsection. Mirrors OpenResume's subsections.ts.
+ */
+function divideSubsectionsByVerticalGap(lines: Line[]): Line[][] {
+  // Extract the common (most frequent) line gap.
+  const lineGapToCount: Record<number, number> = {};
+  let lineGapWithMostCount = 0;
+  let maxCount = 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const prevY = lines[i - 1]!.y;
+    const currY = lines[i]!.y;
+    if (prevY === undefined || currY === undefined) continue;
+    const lineGap = Math.round(prevY - currY);
+    if (lineGap <= 0) continue;
+    const prevCount = lineGapToCount[lineGap];
+    lineGapToCount[lineGap] = (prevCount ?? 0) + 1;
+    if (lineGapToCount[lineGap]! > maxCount) {
+      lineGapWithMostCount = lineGap;
+      maxCount = lineGapToCount[lineGap]!;
+    }
+  }
+
+  // Use the common line gap to set the subsection threshold.
+  const subsectionLineGapThreshold = lineGapWithMostCount * 1.4;
+
+  const createSubsections = (
+    isLineNewSubsection: (line: Line, prevLine: Line) => boolean,
+  ): Line[][] => {
+    const subsections: Line[][] = [];
+    let subsection: Line[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (i === 0) {
+        subsection.push(line);
+        continue;
+      }
+      if (isLineNewSubsection(line, lines[i - 1]!)) {
+        subsections.push(subsection);
+        subsection = [];
+      }
+      subsection.push(line);
+    }
+    if (subsection.length > 0) {
+      subsections.push(subsection);
+    }
+    return subsections.length > 0 ? subsections : [lines];
+  };
+
+  // Main heuristic: vertical line gap > 1.4 * typicalLineGap.
+  let subsections = createSubsections((line, prevLine) => {
+    const prevY = prevLine.y;
+    const currY = line.y;
+    if (prevY === undefined || currY === undefined) return false;
+    return Math.round(prevY - currY) > subsectionLineGapThreshold;
+  });
+
+  // Fallback heuristic: if the gap heuristic didn't split, use bold-line
+  // detection (a bold line following a non-bold line starts a new subsection).
+  if (subsections.length === 1) {
+    subsections = createSubsections((line, prevLine) => {
+      const prevBold = prevLine.items[0]?.isBold;
+      const currBold = line.items[0]?.isBold;
+      if (!prevBold && currBold) return true;
+      return false;
+    });
+  }
+
+  return subsections;
 }
 
 // ============================================================================
@@ -860,6 +1149,15 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
 }
 
 /**
+ * Returns true when a line is a table/mark-sheet header row (e.g. "Sr.No",
+ * "University/Board", "YearofPassing", "Percentages") rather than a real
+ * education record. Such rows must never be parsed as education entries.
+ */
+function isTableHeaderRow(text: string): boolean {
+  return TABLE_HEADER_RE.test(text.trim());
+}
+
+/**
  * Extracts education from education sections
  */
 function extractEducation(sections: Section[]): Education[] {
@@ -868,6 +1166,13 @@ function extractEducation(sections: Section[]): Education[] {
   const subsections = divideSectionIntoSubsections(lines);
   
   for (const subsectionLines of subsections) {
+    // Skip subsections whose first line is a table header row so mark-sheet
+    // column headers (Sr.No, University/Board, YearofPassing, Percentages)
+    // are never parsed as education entries.
+    if (subsectionLines.length > 0 && isTableHeaderRow(subsectionLines[0]?.items[0]?.text.trim() || '')) {
+      continue;
+    }
+    
     const textItems = subsectionLines.flatMap(l => l.items);
     
     const [school] = getTextWithHighestFeatureScore(textItems, SCHOOL_FEATURE_SETS);
@@ -989,10 +1294,17 @@ function extractSkills(sections: Section[]): SkillData {
 /**
  * Parses resume text into structured sections using OpenResume's algorithm
  */
-function parseResume(text: string): ParsedResume {
-  // Step 1: Normalize MS Word (Wingdings/PUA) bullets and collapse excessive
-  // intra-line spacing, then group into lines.
-  const lines = groupTextIntoLines(normalizeResumeText(text));
+function parseResume(text: string, pdfItems?: PdfTextItem[]): ParsedResume {
+  // Step 1: Group text into lines.
+  // When pdfItems are available (PDF uploads), use positional grouping with
+  // kerning merge and real isBold metadata. Otherwise use the existing
+  // plain-text line grouping (DOCX uploads, pasted text, existing tests).
+  let lines: Line[];
+  if (pdfItems && pdfItems.length > 0) {
+    lines = groupPdfItemsIntoLines(pdfItems);
+  } else {
+    lines = groupTextIntoLines(normalizeResumeText(text));
+  }
   
   // Step 2: Group lines into sections
   const sections = groupLinesIntoSections(lines);
@@ -1023,7 +1335,7 @@ function parseResume(text: string): ParsedResume {
 /**
  * Validates resume using parsed section detection (more accurate than keyword-only)
  */
-function validateResumeWithParser(text: string): {
+function validateResumeWithParser(text: string, pdfItems?: PdfTextItem[]): {
   hasContactInfo: boolean;
   hasExperience: boolean;
   hasEducation: boolean;
@@ -1035,7 +1347,7 @@ function validateResumeWithParser(text: string): {
   warningMessage: string;
   parsedData: ParsedResume;
 } {
-  const parsed = parseResume(text);
+  const parsed = parseResume(text, pdfItems);
   
   // Check for contact info in profile
   const hasContactInfo = Boolean(parsed.profile.email || parsed.profile.phone);
@@ -1080,11 +1392,15 @@ function validateResumeWithParser(text: string): {
 }
 
 // Export types and utilities for testing
+export type { PdfTextItem };
 export {
   groupTextIntoLines,
   groupLinesIntoSections,
   isSectionTitle,
   divideSectionIntoSubsections,
+  groupPdfItemsIntoLines,
+  getTypicalCharWidth,
+  divideSubsectionsByVerticalGap,
   getDescriptionsLineIdx,
   getBulletPointsFromLines,
   getSectionLinesByKeywords,

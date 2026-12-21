@@ -199,7 +199,7 @@ export function exportToJSON(data: ExportResumeData, parsedSections?: ParsedResu
  * Generate filename for export
  */
 export function generateExportFilename(role: string, ext: 'md' | 'json'): string {
-  const sanitizedRole = role.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_-]/g, '');
+  const sanitizedRole = role.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'Resume';
   const date = new Date().toISOString().split('T')[0];
   return `ResumeVane_${sanitizedRole}_${date}.${ext}`;
 }

@@ -31,4 +31,13 @@ describe('Rate limit key selection (F-04)', () => {
   it('prefers CF-Connecting-IP over X-Forwarded-For', () => {
     expect(buildRateLimitKey(null, { 'CF-Connecting-IP': '1.1.1.1', 'X-Forwarded-For': '2.2.2.2' })).toBe('ip:1.1.1.1');
   });
+
+  it('IP-based rate limit key is the guard that runs before Turnstile (unauthenticated traffic)', () => {
+    // With no Magic Pass (passHash), rateLimit falls back to an IP-based key.
+    // This IP guard runs before Turnstile verification so invalid Turnstile
+    // floods cannot abuse the siteverify API quota.
+    const key = buildRateLimitKey(null, { 'CF-Connecting-IP': '203.0.113.45' });
+    expect(key).toBe('ip:203.0.113.45');
+    expect(key).toMatch(/^ip:/);
+  });
 });

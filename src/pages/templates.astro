@@ -1,0 +1,40 @@
+---
+import ThemeScript from '@/components/ui/ThemeScript.astro';
+import MetaTags from '@/components/seo/MetaTags.astro';
+import SiteHeader from '@/components/SiteHeader.astro';
+import SiteFooter from '@/components/SiteFooter.astro';
+import { TemplateBuilder } from '@/components/islands/TemplateBuilder';
+import '@/styles/global.css';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <MetaTags path="/templates" title="ATS Resume Templates — Free Download" description="Choose from 8 distinct ATS-safe resume templates and download your resume in PDF, DOCX, Markdown, or JSON. 100% browser-local, no signup required." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ThemeScript />
+  </head>
+  <body class="antialiased min-h-screen flex flex-col">
+    <SiteHeader />
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1">
+      <section aria-labelledby="templates-heading" class="mb-8">
+        <h1 id="templates-heading" class="text-2xl sm:text-3xl font-bold text-[var(--rv-ink)] mb-3">
+          Resume Templates
+        </h1>
+        <p class="text-[var(--rv-ink-secondary)] leading-relaxed max-w-2xl">
+          Upload or paste your resume, pick a distinct ATS-safe template, and download in PDF, DOCX, Markdown, or JSON —
+          entirely in your browser. No signup, no data upload, no tracking.
+        </p>
+      </section>
+
+      <TemplateBuilder client:load />
+    </main>
+
+    <SiteFooter />
+  </body>
+</html>
+
+<style>
+  /* Templates page specific styles */
+</style>

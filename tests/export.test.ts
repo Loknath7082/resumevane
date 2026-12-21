@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import React from 'react';
+import { render, fireEvent, screen } from '@testing-library/react';
 import type { ExportResumeData } from '@/types';
 
 // Mock pdfkit standard fonts before any imports
@@ -38,6 +40,7 @@ vi.mock('docx', () => ({
 
 // Mock file-saver
 vi.mock('file-saver', () => ({
+  default: { saveAs: vi.fn() },
   saveAs: vi.fn(),
 }));
 
@@ -60,6 +63,7 @@ const { generateResumeDOCX } = await import('@/lib/export/docx');
 const { generateFilename } = await import('@/lib/utils/filename');
 const { exportToMarkdown, exportToJSON, generateExportFilename } = await import('@/lib/export/textExporters');
 const { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates, TemplateId, getDensityConfig } = await import('@/lib/export/pdfTemplates');
+const { ExportBox } = await import('@/components/islands/ExportBox');
 
 const sampleData: ExportResumeData = {
   name: 'John Doe',
@@ -278,6 +282,19 @@ describe('Export Functions', () => {
         const filename = generateExportFilename('Senior Developer', 'json');
         expect(filename).toMatch(/^ResumeVane_Senior_Developer_\d{4}-\d{2}-\d{2}\.json$/);
       });
+
+      it('sanitizes special characters strictly (matches filename.ts)', () => {
+        const filename = generateExportFilename('Front-End/Dev (India) @2026', 'md');
+        // Only letters, digits, underscore, hyphen survive; runs collapse; leading/trailing trimmed.
+        expect(filename).toMatch(/^ResumeVane_Front-End_Dev_India_2026_\d{4}-\d{2}-\d{2}\.md$/);
+        expect(filename).not.toMatch(/[/(){}]/);
+        expect(filename).not.toMatch(/__/);
+      });
+
+      it('falls back to "Resume" when role has no valid characters', () => {
+        const filename = generateExportFilename('!!!', 'md');
+        expect(filename).toMatch(/^ResumeVane_Resume_\d{4}-\d{2}-\d{2}\.md$/);
+      });
     });
   });
 });
@@ -297,7 +314,9 @@ describe('PDF Templates', () => {
         expect(tmpl.id).toBeDefined();
         expect(tmpl.name).toBeDefined();
         expect(tmpl.audience).toBeDefined();
-        expect(tmpl.description).toBeDefined();
+        expect(tmpl.bestFor).toBeDefined();
+        expect(tmpl.fontStyle).toBeDefined();
+        expect(tmpl.dividerStyle).toBeDefined();
         expect(tmpl.preview).toBeDefined();
         expect(tmpl.preview.headerStyle).toBeDefined();
         expect(tmpl.preview.hasAccentLine).toBeDefined();
@@ -509,6 +528,41 @@ describe('PDF Templates', () => {
     it('handles empty text gracefully', () => {
       const parsed = parseResumeForTemplates('');
       expect(parsed.profile.name).toBe('Your Name');
+    });
+  });
+
+  describe('ExportBox - 100k char export cap (F-08)', () => {
+    const longText = 'A'.repeat(150_000);
+
+    it('shows an inline cap notice when aiOutput exceeds 100,000 chars', async () => {
+      render(React.createElement(ExportBox, { resumeData: sampleData, role: 'Software Engineer' }));
+
+      // Expand the custom-text details and paste an oversized input
+      const details = screen.getByText(/✓ Using your uploaded resume/);
+      await fireEvent.click(details.closest('details'));
+      const textarea = screen.getByLabelText(/Custom resume text \(overrides uploaded resume\)/);
+      await fireEvent.input(textarea, { target: { value: longText } });
+
+      // Trigger a PDF download to run the cap logic
+      const pdfBtn = screen.getByRole('button', { name: /Download PDF/ });
+      await fireEvent.click(pdfBtn);
+
+      // Cap notice should appear
+      expect(screen.getByText(/exceeds 100k characters/)).toBeInTheDocument();
+    });
+
+    it('does not show a cap notice when input is under 100,000 chars', async () => {
+      render(React.createElement(ExportBox, { resumeData: sampleData, role: 'Software Engineer' }));
+
+      const details = screen.getByText(/✓ Using your uploaded resume/);
+      await fireEvent.click(details.closest('details'));
+      const textarea = screen.getByLabelText(/Custom resume text \(overrides uploaded resume\)/);
+      await fireEvent.input(textarea, { target: { value: 'Short resume text.' } });
+
+      const pdfBtn = screen.getByRole('button', { name: /Download PDF/ });
+      await fireEvent.click(pdfBtn);
+
+      expect(screen.queryByText(/exceeds 100k characters/)).not.toBeInTheDocument();
     });
   });
 });

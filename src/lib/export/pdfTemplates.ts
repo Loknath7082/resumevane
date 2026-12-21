@@ -699,9 +699,12 @@ export interface TemplateMeta {
   id: TemplateId;
   name: string;
   audience: string;
-  description: string;
+  description?: string;
+  bestFor: string;
+  fontStyle: 'serif' | 'sans' | 'mono';
+  dividerStyle: 'underline' | 'left-border' | 'rule' | 'pill';
   preview: {
-    headerStyle: 'centered' | 'left' | 'band';
+    headerStyle: 'centered' | 'left' | 'band' | 'split';
     hasAccentLine: boolean;
     accentColor: string;
     dateAlignment: 'left' | 'right';
@@ -713,56 +716,72 @@ export const TEMPLATE_META: TemplateMeta[] = [
     id: 'classic-ats',
     name: 'Classic ATS',
     audience: 'Corporate, Banking, MBA, Non-Tech',
-    description: 'Traditional centered header, underlined sections, universal ATS compatibility',
+    bestFor: 'Universal ATS compatibility — safest for large company portals',
+    fontStyle: 'serif',
+    dividerStyle: 'underline',
     preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#c0c0c0', dateAlignment: 'left' },
   },
   {
     id: 'awesome-cv',
     name: 'Awesome-CV',
     audience: 'Tech & Freshers',
-    description: 'Bold left header, blue accent bar, right-aligned dates, clean modern look',
+    bestFor: 'Modern tech roles — bold left header with blue accent',
+    fontStyle: 'sans',
+    dividerStyle: 'left-border',
     preview: { headerStyle: 'left', hasAccentLine: true, accentColor: '#3498db', dateAlignment: 'right' },
   },
   {
     id: 'deedy-eng',
     name: 'Deedy Engineering',
     audience: 'Engineering, Technical Roles',
-    description: 'Sharp technical hierarchy, bold role headers, tight skills section, two-column header',
-    preview: { headerStyle: 'left', hasAccentLine: false, accentColor: '#1a1a1a', dateAlignment: 'right' },
+    bestFor: 'Software engineering — split name/contact header, tight hierarchy',
+    fontStyle: 'mono',
+    dividerStyle: 'pill',
+    preview: { headerStyle: 'split', hasAccentLine: false, accentColor: '#1a1a1a', dateAlignment: 'right' },
   },
   {
     id: 'compact-fresher',
     name: 'Compact 1-Page',
     audience: 'College Students & Freshers',
-    description: 'Tight spacing, blue accent rule, optimized for single-page student resumes',
+    bestFor: 'One-page student resumes — tight spacing, fits everything',
+    fontStyle: 'sans',
+    dividerStyle: 'rule',
     preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#4299e1', dateAlignment: 'left' },
   },
   {
     id: 'minimalist',
     name: 'Minimalist Clean',
     audience: 'Modern, Design, Creative',
-    description: 'Generous whitespace, crisp hierarchy, zero clutter, letter-spaced header',
+    bestFor: 'Creative & design roles — zero clutter, generous whitespace',
+    fontStyle: 'sans',
+    dividerStyle: 'rule',
     preview: { headerStyle: 'left', hasAccentLine: false, accentColor: '#111', dateAlignment: 'left' },
   },
   {
     id: 'executive',
     name: 'Executive Formal',
     audience: 'Senior, Management, Law, Consulting',
-    description: 'Refined centered header, gold divider, structured sections, formal presence',
+    bestFor: 'Leadership & consulting — refined centered header, gold divider',
+    fontStyle: 'serif',
+    dividerStyle: 'underline',
     preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#b8860b', dateAlignment: 'right' },
   },
   {
     id: 'academic',
     name: 'Academic & Research',
     audience: 'BA/MA/M.Tech/PhD, Scholarships',
-    description: 'Education-first ordering, formal styling, detailed degree/school hierarchy',
+    bestFor: 'Research & academia — education-first ordering, formal styling',
+    fontStyle: 'serif',
+    dividerStyle: 'underline',
     preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#16213e', dateAlignment: 'left' },
   },
   {
     id: 'soft-accent',
     name: 'Soft Accent Pro',
     audience: 'Professional, Cross-Industry',
-    description: 'Subtle navy header band, slate section accents, single-column ATS-safe',
+    bestFor: 'Cross-industry professional — subtle navy header band',
+    fontStyle: 'sans',
+    dividerStyle: 'pill',
     preview: { headerStyle: 'band', hasAccentLine: true, accentColor: '#64748b', dateAlignment: 'left' },
   },
 ];

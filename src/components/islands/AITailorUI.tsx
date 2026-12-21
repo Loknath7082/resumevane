@@ -659,6 +659,11 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
 
   return (
     <div className="space-y-6" role="region" aria-label="AI Tailor paid mode">
+      {/* Privacy disclosure shown above the paid AI Tailor action */}
+      <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-sm" role="note">
+        <span className="font-semibold">How AI Tailor works:</span> Paid AI Tailor sends your resume and job description to our AI provider to generate tailored suggestions. Nothing is stored on ResumeVane servers — free checks and free prompts run entirely in your browser.
+      </div>
+
       {/* Feature Description - Updated for Full Application Kit */}
       <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-5">
         <h3 className="font-semibold text-[var(--rv-ink)] mb-3 flex items-center gap-2">

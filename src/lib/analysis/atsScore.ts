@@ -42,8 +42,9 @@ const SECTION_PATTERNS = {
 };
 
 // Content sections counted for section completeness (excludes summary and
-// contact, which is counted separately as +1, giving a 5/5 max = 100).
-const CONTENT_SECTIONS = ['workExperience', 'education', 'skills', 'personalProjects'] as const;
+// contact, which is counted separately as +1, giving a 5/5 max = 100). The
+// 5-section source of truth is: Contact + Work Experience + Education +
+// Skills + Projects (personalProjects is the Projects section).
 
 // Contact essentials patterns
 const EMAIL_RE = /\S+@\S+\.\S+/;
@@ -51,7 +52,14 @@ const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?
 const INDIAN_PHONE_RE = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
 const LINKEDIN_RE = /linkedin\.com\/in\/[\w-]+/i;
 const GITHUB_RE = /github\.com\/[\w-]+/i;
-const PORTFOLIO_RE = /(?:https?:\/\/)?(?:www\.)?[\w-]+\.\w{2,}/;
+// Genuine portfolio/personal-website URLs only. Matches http(s):// or www.
+// prefixed URLs (excluding linkedin.com and github.com profile URLs), or
+// explicit portfolio/dev domains (github.io, vercel.app, netlify.app,
+// pages.dev, workers.dev, behance.net, dribbble.com, dev.to). Deliberately
+// does NOT match bare dotted tokens/abbreviations (M.P., Ltd., B.E., Sr.No,
+// R.G.P.V) or email domains (@gmail.com).
+const PORTFOLIO_RE =
+  /(?:https?:\/\/|www\.)(?!linkedin\.com|github\.com)[\w.-]+\.[a-z]{2,}(?:\/[^\s]*)?|\b(?:github\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|behance\.net|dribbble\.com|dev\.to)\b/i;
 
 // Indian location formats: "Chhatarpur M.P., India.", "Chhatarpur M.P. , India.",
 // "Current Location: Chhatarpur", dotted state abbreviations (M.P., U.P., A.P.,
@@ -153,6 +161,45 @@ const STRONG_ACTION_VERBS = new Set([
   'trained', 'hired', 'recruited', 'onboarded', 'upskilled', 'coached',
   'presented', 'authored', 'published', 'spearheaded', 'pioneered', 'innovated',
 ]);
+
+// Common resume gerunds (-ing) that open achievement bullets and function as
+// strong action verbs. Kept separate from STRONG_ACTION_VERBS (past tense) so
+// both forms are recognized in computeImpactStats.
+const STRONG_ACTION_GERUNDS = new Set([
+  'interpreting', 'planning', 'monitoring', 'managing', 'coordinating',
+  'collaborating', 'building', 'leading', 'developing', 'designing',
+  'optimizing', 'implementing', 'deploying', 'executing', 'ensuring',
+  'assisting', 'resolving', 'tracking', 'raising', 'delivering',
+  'automating', 'analyzing', 'streamlining', 'reducing', 'increasing',
+]);
+
+/**
+ * Minimal verb stemmer for -ing / -ed / -s forms used to match strong action
+ * verbs regardless of tense (e.g. "building" -> "build", "managed" -> "manage",
+ * "developing" -> "develop" -> "developed").
+ */
+function simpleVerbStem(word: string): string {
+  const w = word.toLowerCase();
+  if (w.endsWith('ing') && w.length > 4) return w.slice(0, -3);
+  if (w.endsWith('ed') && w.length > 3) return w.slice(0, -2);
+  if (w.endsWith('s') && !w.endsWith('ss') && w.length > 2) return w.slice(0, -1);
+  return w;
+}
+
+/**
+ * Returns true when a word is a strong action verb in any common resume form
+ * (past tense, gerund, or stemmed base).
+ */
+function isStrongActionVerb(word: string): boolean {
+  if (!word) return false;
+  if (STRONG_ACTION_VERBS.has(word) || STRONG_ACTION_GERUNDS.has(word)) return true;
+  const stem = simpleVerbStem(word);
+  return (
+    STRONG_ACTION_VERBS.has(stem) ||
+    STRONG_ACTION_GERUNDS.has(stem) ||
+    STRONG_ACTION_VERBS.has(stem + 'ed')
+  );
+}
 
 // Cliché words for impact/language quality penalty
 const CLIHÉ_WORDS = new Set([
@@ -448,19 +495,41 @@ function computeDateConsistency(resume: Record<string, any>): number | null {
 /**
  * Compute section completeness score (0-100)
  * Checks contact info + essential sections present and visible
+ *
+ * 5-section source of truth aligned with the ATS Section Check card:
+ * Contact + Work Experience + Education + Skills + Projects.
+ * - `personalProjects` is the Projects section (parsed.projects is mapped to
+ *   personalProjects in Workspace.tsx).
+ * - `skills` lives under `additional.technicalSkills`; visibility is checked
+ *   against `additional` so it matches the score breakdown exactly.
  */
 function computeSectionCompleteness(resume: Record<string, any>): number {
   const personalInfo = resume['personalInfo'] || {};
   const hasContact = Boolean(personalInfo.email || personalInfo.phone);
 
-  const sectionsFound = CONTENT_SECTIONS.filter((key) => {
-    const visible = isSectionVisible(resume, key);
-    const has =
-      key === 'skills'
-        ? Boolean(resume['additional']?.technicalSkills?.length)
-        : Boolean(resume[key]?.length);
-    return has && visible;
-  }).length;
+  const contentChecks = [
+    {
+      has: Boolean(resume['workExperience']?.length),
+      visible: isSectionVisible(resume, 'workExperience'),
+    },
+    {
+      has: Boolean(resume['education']?.length),
+      visible: isSectionVisible(resume, 'education'),
+    },
+    {
+      has: Boolean(resume['additional']?.technicalSkills?.length),
+      // Skills are always counted when present — never dropped due to
+      // isSectionVisible(resume, 'additional') returning false. Keeps ATS
+      // Section Check and Section Completeness 100% aligned.
+      visible: true,
+    },
+    {
+      has: Boolean(resume['personalProjects']?.length),
+      visible: isSectionVisible(resume, 'personalProjects'),
+    },
+  ];
+
+  const sectionsFound = contentChecks.filter((c) => c.has && c.visible).length;
 
   // Denominator is 5: Contact Info + Work Experience + Education + Skills +
   // Projects — aligned with the ATS Section Check card (never 3/5 vs 4/5).
@@ -650,7 +719,7 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string): Impa
   bulletLines.forEach(line => {
     const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
     const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
-    if (firstWord && STRONG_ACTION_VERBS.has(firstWord)) {
+    if (firstWord && isStrongActionVerb(firstWord)) {
       strongActionVerbs++;
     }
     if (firstWord) firstVerbs.push(firstWord);
@@ -809,22 +878,35 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
     for (const entry of resume[key]) {
       if (!entry || typeof entry !== 'object') continue;
       
-      const dateStr = entry.years;
+      const dateStr = entry.years || entry.date;
       if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
-        // Missing date
-        const contextLine = [
+        // Missing date: flag only genuine entries.
+        const labelText = [
+          entry.jobTitle,
           entry.company,
           entry.school,
-          entry.jobTitle,
-          entry.title,
+          entry.degree,
           entry.name,
-          entry.project
-        ].filter(Boolean).join(' | ') || 'Unknown entry';
-        
+          entry.project,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        // Skip if the identifying label already carries a recognizable date/year.
+        if (/\b(19|20)\d{2}\b/.test(labelText) || /\bpresent\b/i.test(labelText)) {
+          continue;
+        }
+        // Skip table-header noise (mark-sheet / MS-Word table columns).
+        if (/^(?:sr\.?\s*no|s\.?\s*no|university\s*\/?\s*board|yearofpassing|percentages?)\b/i.test(labelText)) {
+          continue;
+        }
+        // Never emit "Unknown entry": skip entries with no meaningful label.
+        if (!labelText.trim()) {
+          continue;
+        }
         missingDates.push({
           section: label,
-          entry: contextLine,
-          contextLine,
+          entry: labelText,
+          contextLine: labelText,
         });
         continue;
       }
@@ -895,18 +977,27 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
       for (const entry of (section as any).items) {
         if (!entry || typeof entry !== 'object') continue;
         
-        const dateStr = entry.years;
+        const dateStr = entry.years || entry.date;
         if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
-          const contextLine = [
-            entry.title,
-            entry.company,
-            entry.name
-          ].filter(Boolean).join(' | ') || 'Unknown entry';
-          
+          const labelText = [entry.title, entry.company, entry.name]
+            .filter(Boolean)
+            .join(' ');
+          // Skip if the label already carries a recognizable date/year.
+          if (/\b(19|20)\d{2}\b/.test(labelText) || /\bpresent\b/i.test(labelText)) {
+            continue;
+          }
+          // Skip table-header noise.
+          if (/^(?:sr\.?\s*no|s\.?\s*no|university\s*\/?\s*board|yearofpassing|percentages?)\b/i.test(labelText)) {
+            continue;
+          }
+          // Never emit "Unknown entry": skip entries with no meaningful label.
+          if (!labelText.trim()) {
+            continue;
+          }
           missingDates.push({
             section: label,
-            entry: contextLine,
-            contextLine,
+            entry: labelText,
+            contextLine: labelText,
           });
           continue;
         }

@@ -325,8 +325,9 @@ describe('atsScore - computeATSScore', () => {
     // validResume: section_completeness=100, contact_essentials=100, parseability_readability=?, impact=?, date_consistency: 2 dates both 'named_year' format → 100
     expect(result.sub_scores.date_consistency).toBe(50); // named_year vs bare-year mix
     expect(result.sub_scores.section_completeness).toBe(100);
-    // Fixture provides email+phone only → 2/6 = ~33; rounded to nearest tenth = 33.3 → 33?
-    expect(result.sub_scores.contact_essentials).toBe(50); // email+phone only → 50
+    // Fixture provides email+phone only → 2/6 = 33.3 (portfolio no longer
+    // matches email domains per the tightened PORTFOLIO_RE).
+    expect(result.sub_scores.contact_essentials).toBe(33.3);
     // Weight redistributed across resume-only dimensions: no longer dragged to 25-35
     expect(result.overall_score).toBeGreaterThan(35);
     expect(result.recommendations.some(r => r.includes('missing keywords'))).toBe(false);

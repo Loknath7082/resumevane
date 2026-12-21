@@ -1,7 +1,17 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generateFilename } from '@/lib/utils/filename';
 
 describe('generateFilename (F-14: filename sanitization)', () => {
+  // Pin the clock so date-based assertions pass on ANY calendar date.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T00:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('sanitizes spaces to single underscores', () => {
     expect(generateFilename('Software Engineer', 'pdf')).toBe('ResumeVane_Software_Engineer_2026-12-20.pdf');
   });

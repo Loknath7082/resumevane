@@ -120,7 +120,7 @@ Add OAuth2 support.
 `;
       const result = validateResume(handoffDoc);
       expect(result.isValidResume).toBe(false);
-      expect(result.warningMessage).toMatch(/doesn.?t appear to be a resume/);
+      expect(result.warningMessage).toMatch(/This file doesn.?t look like a resume/);
     });
 
     it('rejects a doc with a ## Prompt section', () => {
@@ -134,7 +134,7 @@ Skills: communication, teamwork
 `;
       const result = validateResume(promptDoc);
       expect(result.isValidResume).toBe(false);
-      expect(result.warningMessage).toMatch(/doesn.?t appear to be a resume/);
+      expect(result.warningMessage).toMatch(/This file doesn.?t look like a resume/);
     });
 
     it('rejects a README/API spec doc', () => {
@@ -153,7 +153,7 @@ Initial release complete.
 `;
       const result = validateResume(readmeDoc);
       expect(result.isValidResume).toBe(false);
-      expect(result.warningMessage).toMatch(/doesn.?t appear to be a resume/);
+      expect(result.warningMessage).toMatch(/This file doesn.?t look like a resume/);
     });
 
     it('rejects email + the word "skills" alone (no section structure)', () => {
@@ -173,6 +173,31 @@ Skills: communication, teamwork, leadership
       const result = validateResume('john.doe@example.com Skills');
       expect(result.isValidResume).toBe(false);
       expect(result.warningMessage).toContain("doesn't look like a resume");
+    });
+
+    it('rejects a cooking recipe / random notes as a non-resume', () => {
+      const recipe = `
+Spicy Paneer Tikka Recipe
+
+Ingredients:
+- 250g paneer, cubed
+- 1 cup yogurt
+- 1 tbsp ginger-garlic paste
+- 1 tsp turmeric powder
+- 1 tsp red chili powder
+- Salt to taste
+
+Instructions:
+1. Mix yogurt with all spices to make a marinade.
+2. Add paneer cubes and marinate for 30 minutes.
+3. Grill on a pan until golden brown.
+4. Serve hot with mint chutney.
+
+Notes: Adjust spice level to taste. Best served fresh.
+`;
+      const result = validateResume(recipe);
+      expect(result.isValidResume).toBe(false);
+      expect(result.warningMessage).toMatch(/doesn.?t (look like|appear to be) a resume/);
     });
 
     it('rejects empty input', () => {

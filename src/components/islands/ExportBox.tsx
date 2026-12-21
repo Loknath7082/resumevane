@@ -43,6 +43,22 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   // PDF Self-Check
   const [pdfVerification, setPdfVerification] = useState<PDFVerificationResult>({ status: 'idle' });
   
+  // F-08: Cap export text at 100k characters to prevent runaway pdfmake/docx
+  // processing on very large pasted inputs.
+  const MAX_EXPORT_CHARS = 100_000;
+  const [exportCapNotice, setExportCapNotice] = useState<string | null>(null);
+
+  const capExportText = (text: string): string => {
+    if (text.length > MAX_EXPORT_CHARS) {
+      setExportCapNotice(
+        `Input text exceeds ${(MAX_EXPORT_CHARS / 1000).toFixed(0)}k characters and was truncated to the first ${(MAX_EXPORT_CHARS / 1000).toFixed(0)}k characters for export.`
+      );
+      return text.slice(0, MAX_EXPORT_CHARS);
+    }
+    setExportCapNotice(null);
+    return text;
+  };
+
   const isDisabled = !resumeData && !aiOutput.trim();
 
   // Parse raw resume text for richer sections (projects, certifications, etc.)
@@ -62,7 +78,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   // Generate PDF with selected template
   const handlePDFDownload = useCallback(async () => {
     const sourceData = resumeData;
-    const sourceText = aiOutput.trim() || rawResumeText?.trim();
+    const sourceText = capExportText((aiOutput.trim() || rawResumeText?.trim()) || '');
     
     if (!sourceData && !sourceText) return;
     
@@ -120,7 +136,14 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
       const filename = generateFilename(role, 'pdf');
       
       // Get blob for both download AND verification
-      const blob = await pdf.getBlob();
+      // pdfmake v0.2.x getBlob() may require a callback; support both patterns.
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        try {
+          pdf.getBlob((b: Blob) => resolve(b));
+        } catch (err) {
+          reject(err);
+        }
+      });
       saveAs(blob, filename);
       setDownloadStatus('complete');
       setTimeout(() => setDownloadStatus('idle'), 2000);
@@ -186,14 +209,15 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   }, [resumeData, aiOutput, rawResumeText, selectedTemplate, templateOptions, parsedSections, role, density]);
 
   const handleDOCXDownload = useCallback(async () => {
-    if (!resumeData && !aiOutput.trim()) return;
+    const sourceText = capExportText(aiOutput.trim());
+    if (!resumeData && !sourceText) return;
     setDownloadStatus('docx');
     setDownloadError(null);
     try {
       const data = resumeData || {
         name: 'Your Name',
         contact: 'email@example.com | +91-XXXXXXXXXX',
-        summary: aiOutput.trim().substring(0, 500),
+        summary: sourceText.substring(0, 500),
         experience: [],
         education: [],
         skills: [],
@@ -211,14 +235,15 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   }, [resumeData, aiOutput, role]);
 
   const handleMarkdownDownload = useCallback(() => {
-    if (!resumeData && !aiOutput.trim()) return;
+    const sourceText = capExportText(aiOutput.trim());
+    if (!resumeData && !sourceText) return;
     setDownloadStatus('md');
     setDownloadError(null);
     try {
       const data = resumeData || {
         name: 'Your Name',
         contact: 'email@example.com | +91-XXXXXXXXXX',
-        summary: aiOutput.trim().substring(0, 500),
+        summary: sourceText.substring(0, 500),
         experience: [],
         education: [],
         skills: [],
@@ -237,14 +262,15 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
   }, [resumeData, aiOutput, role, parsedSections]);
 
   const handleJSONDownload = useCallback(() => {
-    if (!resumeData && !aiOutput.trim()) return;
+    const sourceText = capExportText(aiOutput.trim());
+    if (!resumeData && !sourceText) return;
     setDownloadStatus('json');
     setDownloadError(null);
     try {
       const data = resumeData || {
         name: 'Your Name',
         contact: 'email@example.com | +91-XXXXXXXXXX',
-        summary: aiOutput.trim().substring(0, 500),
+        summary: sourceText.substring(0, 500),
         experience: [],
         education: [],
         skills: [],
@@ -262,10 +288,28 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
     setTimeout(() => setDownloadStatus('idle'), 2000);
   }, [resumeData, aiOutput, role, parsedSections]);
 
-  // Template card component
+  // Template card component with distinct miniature document preview
   const TemplateCard = ({ template }: { template: typeof TEMPLATE_META[0] }) => {
     const isSelected = selectedTemplate === template.id;
-    const { preview } = template;
+    const { preview, fontStyle, dividerStyle, bestFor } = template;
+    
+    // Font styling for the mini-preview name
+    const fontClass = fontStyle === 'serif' ? 'font-serif' : fontStyle === 'mono' ? 'font-mono' : 'font-sans';
+    
+    // Divider styling for section headers in mini-preview
+    const dividerClass = dividerStyle === 'underline' ? 'border-b border-current/40 pb-0.5' :
+                         dividerStyle === 'left-border' ? 'border-l-2 border-current pl-2' :
+                         dividerStyle === 'rule' ? 'border-b border-current/20 pb-0.5' :
+                         'bg-current/10 rounded px-1.5 py-0.5 inline-block';
+    
+    // Header background treatment
+    const headerBg = preview.headerStyle === 'band' ? 'bg-[var(--rv-brand)] text-white' :
+                     preview.headerStyle === 'centered' ? 'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center justify-center' :
+                     preview.headerStyle === 'split' ? 'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center justify-between px-2' :
+                     'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center pl-2';
+    
+    // Accent color for this template
+    const accentStyle = { backgroundColor: preview.accentColor };
     
     return (
       <button
@@ -273,52 +317,74 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         onClick={() => setSelectedTemplate(template.id)}
         className={`relative cursor-pointer transition-all ${isSelected ? 'ring-2 ring-[var(--rv-brand)] ring-offset-2' : 'border-2 border-[var(--rv-border)] hover:border-brand/50'} rounded-xl p-3 text-left group`}
         aria-pressed={isSelected}
-        aria-label={`Select ${template.name} template - ${template.audience}`}
+        aria-label={`Select ${template.name} template — ${bestFor}`}
       >
-        {/* Mini Preview Thumbnail */}
+        {/* Mini Preview Thumbnail — distinct per-template document */}
         <div className="mb-2 rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] overflow-hidden" style={{ aspectRatio: '210/297' }}>
           {/* Header area */}
-          <div className={`h-1/5 ${preview.headerStyle === 'band' ? 'bg-[var(--rv-brand)]' : preview.headerStyle === 'centered' ? 'bg-[var(--rv-subtle)] flex items-center justify-center' : 'bg-[var(--rv-subtle)] flex items-center pl-2'}`}>
+          <div className={headerBg}>
             {preview.headerStyle === 'band' && (
-              <div className="text-white text-[6px] font-bold tracking-wider px-2">NAME</div>
+              <div className="text-white text-[7px] font-bold tracking-wider px-2 py-1">NAME</div>
             )}
             {preview.headerStyle === 'centered' && (
-              <div className="text-[6px] font-bold text-[var(--rv-ink-muted)] tracking-wider">NAME</div>
+              <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
             )}
             {preview.headerStyle === 'left' && (
-              <div className="text-[6px] font-bold text-[var(--rv-ink-muted)] tracking-wider">NAME</div>
+              <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
+            )}
+            {preview.headerStyle === 'split' && (
+              <>
+                <div className={`text-[7px] ${fontClass} font-bold tracking-wider`}>NAME</div>
+                <div className="text-[6px] text-[var(--rv-ink-muted)]">email | phone</div>
+              </>
             )}
           </div>
           
           {/* Accent line */}
           {preview.hasAccentLine && (
-            <div className="h-0.5" style={{ backgroundColor: preview.accentColor }} />
+            <div className="h-0.5 w-full" style={accentStyle} />
           )}
           
-          {/* Section headers preview */}
+          {/* Section headers preview — distinct per template */}
           <div className="p-1.5 space-y-1.5">
-            <div className="h-[4px] bg-gray-300 rounded" style={{ width: '35%' }} />
-            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '60%' }} />
-            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '45%' }} />
-            <div className="h-[4px] bg-gray-300 rounded mt-1" style={{ width: '30%' }} />
-            <div className="h-[3px] bg-gray-200 rounded" style={{ width: '70%' }} />
+            {dividerStyle === 'pill' ? (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 ${dividerClass}`}>EXPERIENCE</span>
+                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                </div>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 ${dividerClass}`}>SKILLS</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={`flex items-end justify-between ${dividerClass}`}>
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70`}>EXPERIENCE</span>
+                  {preview.dateAlignment === 'right' && <span className="text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                </div>
+                <div className={`flex items-end justify-between ${dividerClass} mt-1`}>
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70`}>SKILLS</span>
+                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono">Jan 2023</span>}
+                </div>
+              </>
+            )}
           </div>
           
-          {/* Date alignment indicator */}
-          <div className="absolute bottom-1 right-1 left-1 flex items-end justify-between px-1">
-            {preview.dateAlignment === 'right' && (
-              <div className="text-[5px] text-gray-300 text-right">Jan 2023</div>
-            )}
-            {preview.dateAlignment === 'left' && (
-              <div className="text-[5px] text-gray-300">Jan 2023</div>
-            )}
-          </div>
+          {/* Date alignment indicator (inline for left-aligned templates) */}
+          {preview.dateAlignment === 'left' && (
+            <div className="absolute bottom-1 left-1 right-1 flex items-end justify-between px-1">
+              <div className="text-[5px] text-current/40 font-mono">Jan 2023</div>
+              <div className="text-[5px] text-current/40 font-mono">Present</div>
+            </div>
+          )}
         </div>
         
         {/* Template Info */}
         <div className="space-y-1">
           <div className="font-medium text-[var(--rv-ink)] text-sm">{template.name}</div>
-          <div className="text-xs text-[var(--rv-ink-muted)]">{template.audience}</div>
+          <div className="text-xs text-[var(--rv-ink-muted)] leading-tight">{bestFor}</div>
+          <div className="text-[10px] text-[var(--rv-ink-muted)] uppercase tracking-wider">{template.audience}</div>
         </div>
         
         {/* Selection indicator */}
@@ -373,25 +439,60 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
     <section className="card-3d p-6" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
       <h2 id="export-heading" className="text-xl font-semibold text-gray-900 mb-4">Export Your Resume</h2>
       
-      {/* AI Output Textarea */}
-      <div className="mb-6">
-        <label htmlFor="ai-output" className="label">
-          Paste AI-tailored resume text here (optional)
-        </label>
-        <textarea
-          id="ai-output"
-          value={aiOutput}
-          onChange={(e) => setAiOutput(e.target.value)}
-          placeholder="Paste AI-tailored resume text here..."
-          maxLength={50000}
-          rows={8}
-          className="textarea text-sm"
-          aria-describedby="ai-output-hint"
-        />
-        <p id="ai-output-hint" className="mt-1 text-xs text-gray-500">
-          Maximum 50,000 characters. This text is not sent to any server.
-        </p>
-      </div>
+      {/* AI Output Textarea — collapsed behind a toggle when a resume is already loaded */}
+      {(!resumeData && !rawResumeText?.trim() && !aiOutput.trim()) ? (
+        <div className="mb-6">
+          <label htmlFor="ai-output" className="label">
+            Paste AI-tailored resume text here (optional)
+          </label>
+          <textarea
+            id="ai-output"
+            value={aiOutput}
+            onChange={(e) => setAiOutput(e.target.value)}
+            placeholder="Paste AI-tailored resume text here..."
+            maxLength={50000}
+            rows={8}
+            className="textarea text-sm"
+            aria-describedby="ai-output-hint"
+          />
+          <p id="ai-output-hint" className="mt-1 text-xs text-gray-500">
+            Maximum 50,000 characters. This text is not sent to any server.
+          </p>
+        </div>
+      ) : (
+        <details className="mb-6 group border border-[var(--rv-border)] rounded-lg">
+          <summary className="flex items-center justify-between p-3 bg-[var(--rv-subtle)] rounded-lg cursor-pointer list-none hover:bg-[var(--rv-card)] transition-colors font-medium text-[var(--rv-ink)]">
+            <span>✓ Using your uploaded resume — Edit or paste custom text instead</span>
+            <svg className="w-4 h-4 text-[var(--rv-ink-muted)] transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </summary>
+          <div className="p-4">
+            <label htmlFor="ai-output" className="label block mb-2 text-sm">
+              Custom resume text (overrides uploaded resume)
+            </label>
+            <textarea
+              id="ai-output"
+              value={aiOutput}
+              onChange={(e) => setAiOutput(e.target.value)}
+              placeholder="Paste AI-tailored resume text here..."
+              maxLength={50000}
+              rows={6}
+              className="textarea text-sm"
+              aria-describedby="ai-output-hint"
+            />
+            <p id="ai-output-hint" className="mt-1 text-xs text-gray-500">
+              Maximum 50,000 characters. This text is not sent to any server.
+            </p>
+          </div>
+        </details>
+      )}
+
+      {exportCapNotice && (
+        <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-sm" role="alert">
+          {exportCapNotice}
+        </div>
+      )}
 
       {downloadError && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-sm" role="alert">

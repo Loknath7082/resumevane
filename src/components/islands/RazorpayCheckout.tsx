@@ -61,6 +61,13 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   // Lazy-load Turnstile only when payment flow starts
   const { isVisible: turnstileVisible, show: showTurnstile } = useTurnstileLazy();
 
+  // Graceful unconfigured state: when Razorpay key or Turnstile sitekey are
+  // not configured yet, show a friendly user-facing message instead of a raw
+  // technical error. Checkout stays unavailable until keys are provisioned.
+  const razorpayKeyId = import.meta.env['RAZORPAY_KEY_ID'];
+  const turnstileSitekey = import.meta.env['TURNSTILE_SITEKEY'];
+  const isCheckoutConfigured = Boolean(razorpayKeyId && turnstileSitekey);
+
   // Load Razorpay Checkout script on demand (when user clicks)
   const ensureScriptLoaded = useCallback((): Promise<void> => {
     if (scriptLoaded) return Promise.resolve();
@@ -206,6 +213,23 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
         >
           Refresh Page
         </button>
+      </div>
+    );
+  }
+
+  // When checkout keys are not configured yet, show a friendly user-facing
+  // message instead of a raw technical error or a broken payment button.
+  if (!isCheckoutConfigured) {
+    return (
+      <div className="space-y-3" role="status">
+        <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg">
+          <p className="font-medium text-amber-900">
+            Paid AI Tailor checkout is currently being finalized — Free ATS Checks and Free AI Prompts are 100% available.
+          </p>
+          <p className="text-sm text-amber-700 mt-1">
+            Razorpay and/or Turnstile keys are not provisioned yet. The paid AI Tailor pack will be available once checkout is configured.
+          </p>
+        </div>
       </div>
     );
   }

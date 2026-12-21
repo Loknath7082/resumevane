@@ -248,9 +248,12 @@ const rateLimit = defineMiddleware(async (context: APIContext, next: MiddlewareN
 
 // Security headers run on all responses
 // Turnstile, auth, and rateLimit only run on /api/* routes
+// Order matters: rateLimit (IP-based) runs BEFORE turnstile verification so
+// invalid Turnstile floods cannot abuse the Turnstile siteverify API quota.
+// Auth runs first so passHash is available for pass-based rate limiting.
 export const onRequest = sequence(
   securityHeaders,
-  turnstile,
   auth,
-  rateLimit
+  rateLimit,
+  turnstile
 );

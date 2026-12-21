@@ -9,9 +9,10 @@ const isActive = (href: string) => {
   return pathname === href || pathname.startsWith(href + '/');
 };
 
-// Center nav pills: Home, About, Contact (Pricing moved to right-side primary CTA)
+// Center nav pills: Home, Templates, About, Contact (Pricing moved to right-side primary CTA)
 const centerLinks = [
   { href: '/', label: 'Home' },
+  { href: '/templates', label: 'Templates' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
 ];
@@ -19,6 +20,7 @@ const centerLinks = [
 // All links still appear in the mobile drawer (incl. Pricing) so tests find a[href="/pricing"]
 const navLinks = [
   { href: '/', label: 'Home' },
+  { href: '/templates', label: 'Templates' },
   { href: '/about', label: 'About' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/contact', label: 'Contact' },
