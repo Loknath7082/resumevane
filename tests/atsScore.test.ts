@@ -615,6 +615,29 @@ describe('atsScore - Bug 1 PDF link-annotation contact detection', () => {
     expect(result.sub_scores.date_consistency).toBe(100); // both named_year format -> consistent
     expect(result.breakdown.date_issues.missingDates.length).toBe(0);
   });
+
+  it('does not flag projects without dates as Missing Dates (Bug 1a)', () => {
+    const resumeWithUndatedProjects = {
+      ...baseResume,
+      workExperience: [
+        { title: 'Engineer', company: 'A', years: 'Mar 2026 – Present', description: [] },
+        { title: 'Senior Engineer', company: 'B', years: 'Jun 2023 – Mar 2026', description: [] },
+      ],
+      personalProjects: [
+        { name: 'Open Source Tool', date: '', descriptions: [] },
+        { name: 'Portfolio Site', date: undefined, descriptions: [] },
+      ],
+    };
+    const result = computeATSScore(
+      resumeWithUndatedProjects,
+      jobKeywords,
+      null, [], [],
+      undefined, [],
+    );
+    // Projects without dates must NOT produce Missing Dates warnings.
+    expect(result.breakdown.date_issues.missingDates.length).toBe(0);
+    expect(result.sub_scores.date_consistency).toBe(100);
+  });
 });
 
 // Helper used by the "does not mangle normal multi-word phrases" test.

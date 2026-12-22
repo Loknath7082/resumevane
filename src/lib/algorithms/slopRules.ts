@@ -438,21 +438,47 @@ export function detectSlop(text: string): SlopSignal[] {
     .replace(/\b([A-Za-z]\.){2,}/g, (m) => m.replace(/\./g, '\u0001'))
     .replace(/\b(\d+\.\d+)\b/g, (m) => m.replace(/\./g, '\u0001'));
 
-  // Collect the actual offending sentences (> 28 words or passive voice) so the
-  // expanded card always renders matching items when count > 0 (never an empty
-  // card with a nonzero count). matchAll gives us each sentence's offset so
-  // locations / contextLines line up 1-to-1 with the rendered items.
-  const sentenceRegex = /[^.!?]+/g;
+  // Restore dot-protection placeholders for display (fixes "gmail□com",
+  // "Next□js", "Node□js", "Dev□to" rendering missing-glyph boxes).
+  const restoreDots = (s: string) => s.replace(/\u0001/g, '.');
+
+  // Split by newlines FIRST so section headers / contact lines / Skills: /
+  // Stack: lines are never glued to following prose into fake long sentences
+  // (e.g. "LOKNATH PATEL ... SUMMARY" or "TECHNICAL SKILLS ... PROJECTS").
+  const isSkippableLine = (line: string) => {
+    const t = line.trim();
+    if (!t) return true;
+    // Section headers: short all-caps lines (e.g. "SUMMARY", "TECHNICAL SKILLS").
+    if (/^[A-Z][A-Z\s&().-]{1,40}$/.test(t) && t.split(/\s+/).length <= 6) return true;
+    // Contact lines: email / phone / URL / location.
+    if (/@/.test(t) || /https?:\/\/|www\./i.test(t) || /\+?\d[\d\s-]{6,}/.test(t)) return true;
+    // Skills / Stack heading lines.
+    if (/^(skills|technical skills|tech stack|stack|languages|frameworks|tools)\s*:/i.test(t)) return true;
+    return false;
+  };
+
+  // Collect the actual offending sentences (> 28 words or passive voice).
   const offendingSentences: Array<{ sentence: string; index: number }> = [];
-  let sentenceMatch: RegExpExecArray | null;
-  while ((sentenceMatch = sentenceRegex.exec(protectedText)) !== null) {
-    const sentence = sentenceMatch[0].trim();
-    if (!sentence) continue;
-    const wordCount = sentence.split(/\s+/).length;
-    const isPassive = /\b(was|were|been|being|is|are|am)\s+\w+ed\b/i.test(sentence);
-    if (wordCount > 28 || isPassive) {
-      offendingSentences.push({ sentence, index: sentenceMatch.index });
+  let charOffset = 0;
+  // Iterate protectedText (dots in URLs/emails are \u0001, same length as text)
+  // so URL/email dots never split sentences; positions map 1:1 to `text`.
+  for (const line of protectedText.split('\n')) {
+    if (isSkippableLine(line)) {
+      charOffset += line.length + 1;
+      continue;
     }
+    const sentenceRegex = /[^.!?]+/g;
+    let sentenceMatch: RegExpExecArray | null;
+    while ((sentenceMatch = sentenceRegex.exec(line)) !== null) {
+      const sentence = restoreDots(sentenceMatch[0].trim());
+      if (!sentence) continue;
+      const wordCount = sentence.split(/\s+/).length;
+      const isPassive = /\b(was|were|been|being|is|are|am)\s+\w+ed\b/i.test(sentence);
+      if (wordCount > 28 || isPassive) {
+        offendingSentences.push({ sentence, index: charOffset + sentenceMatch.index });
+      }
+    }
+    charOffset += line.length + 1;
   }
 
   if (offendingSentences.length > 0) {
@@ -463,7 +489,7 @@ export function detectSlop(text: string): SlopSignal[] {
       input: text,
       groups: undefined,
     }) as unknown as RegExpMatchArray);
-    const matchedPhrases = offendingSentences.map((s) => s.sentence.slice(0, 80));
+    const matchedPhrases = offendingSentences.map((s) => truncateAtWordBoundary(s.sentence, 75));
     const contextLines = offendingSentences.map((s) => s.sentence);
     signals.push({
       type: 'sentence-structure',

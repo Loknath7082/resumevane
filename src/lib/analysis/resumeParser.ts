@@ -365,6 +365,13 @@ function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
     for (let i = line.items.length - 1; i > 0; i--) {
       const currentItem = line.items[i]!;
       const leftItem = line.items[i - 1]!;
+      // Drop consecutive duplicate text items (PDF link-layer text repeated,
+      // e.g. "Live App Live App" / "GitHub Repo GitHub Repo") before kerning
+      // merge can glue them together with no separator ("LiveAppLiveApp").
+      if (currentItem.text === leftItem.text) {
+        line.items.splice(i, 1);
+        continue;
+      }
       const leftItemXEnd = leftItem.x + leftItem.width;
       const distance = currentItem.x - leftItemXEnd;
       if (distance <= typicalCharWidth) {

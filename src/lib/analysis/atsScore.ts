@@ -890,7 +890,10 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
       
       const dateStr = entry.years || entry.date;
       if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
-        // Missing date: flag only genuine entries.
+        // Missing date: only work experience entries require dates in ATS tools.
+        // Personal / open-source projects do not require dates and must not be
+        // flagged as "Missing Dates".
+        if (key !== 'workExperience') continue;
         const labelText = [
           entry.jobTitle,
           entry.company,
@@ -989,26 +992,8 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
         
         const dateStr = entry.years || entry.date;
         if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
-          const labelText = [entry.title, entry.company, entry.name]
-            .filter(Boolean)
-            .join(' ');
-          // Skip if the label already carries a recognizable date/year.
-          if (/\b(19|20)\d{2}\b/.test(labelText) || /\bpresent\b/i.test(labelText)) {
-            continue;
-          }
-          // Skip table-header noise.
-          if (/^(?:sr\.?\s*no|s\.?\s*no|university\s*\/?\s*board|yearofpassing|percentages?)\b/i.test(labelText)) {
-            continue;
-          }
-          // Never emit "Unknown entry": skip entries with no meaningful label.
-          if (!labelText.trim()) {
-            continue;
-          }
-          missingDates.push({
-            section: label,
-            entry: labelText,
-            contextLine: labelText,
-          });
+          // Custom sections do not require dates for ATS purposes; only
+          // work experience entries produce "Missing Dates" warnings.
           continue;
         }
         

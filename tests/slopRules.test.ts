@@ -337,3 +337,73 @@ EXPERIENCE
     expect(longPhrase!).not.toContain('extraction in P');
   });
 });
+
+// ============================================================================
+// Bug 2 - Repetitive Structure (sentence-structure) regression tests
+// ============================================================================
+
+describe('Bug 2 - Repetitive Structure (sentence-structure)', () => {
+  it('never emits dot-placeholder control characters (gmail.com / Next.js intact)', () => {
+    const text = `John Doe
+
+SUMMARY
+I built a Next.js application that integrates with gmail.com and processes Node.js requests at scale every single day for our clients and users worldwide across multiple regions and platforms daily.
+
+TECHNICAL SKILLS: React, Node.js, AWS
+
+PROJECTS
+- Built a thing.
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'sentence-structure');
+    expect(sig).toBeDefined(); // long sentence (>28 words) is flagged
+    // gmail.com / Next.js / Node.js must not contain \u0001 (missing-glyph box)
+    for (const cl of sig!.contextLines) {
+      expect(cl).not.toContain('\u0001');
+    }
+    const joined = sig.contextLines.join(' ');
+    expect(joined).toContain('gmail.com');
+    expect(joined).toContain('Next.js');
+    expect(joined).toContain('Node.js');
+  });
+
+  it('never merges header / contact / skills lines across newlines into fake long sentences', () => {
+    const text = `LOKNATH PATEL
+
+Software Engineer | QA Automation | john@example.com | +91-9876543210
+
+SUMMARY
+Experienced engineer.
+
+TECHNICAL SKILLS: React, TypeScript, Node.js, AWS
+
+PROJECTS
+- Built REST APIs handling 1M requests per day.
+- Designed a checkout flow.
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'sentence-structure');
+    expect(sig).toBeUndefined(); // no long/passive sentences after skipping headers
+  });
+
+  it('never cuts matched phrases mid-word (truncateAtWordBoundary 75)', () => {
+    const longSentence = 'aaaaaaaaaa bbbbbbbbbb cccccccccc dddddddddd eeeeeeeeee ffffffffff gggggggggg hhhhhhhhhh iiiiiiiiii jjjjjjjjjj kkkkkkkkkk llllllllll mmmmmmmmmm nnnnnnnnnn oooooooooo pppppppppp qqqqqqqqqq rrrrrrrrrr ssssssssss tttttttttt uuuuuuuuuu vvvvvvvvvv wwwwwwwwww xxxxxxxxxx yyyyyyyyyy zzzzzzzzzz AAAAAAAAAA BBBBBBBBBB CCCCCCCCCC DDDDDDDDDD ';
+    const text = `John Doe
+
+SUMMARY
+${longSentence}
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'sentence-structure');
+    expect(sig).toBeDefined(); // 30-word sentence (>28) is flagged
+    for (const phrase of sig!.matchedPhrases) {
+      if (phrase.endsWith('…')) {
+        const without = phrase.slice(0, -1).trimEnd();
+        const lastWord = without.split(/\s/).pop()!;
+        // lastWord must be a complete word followed by a space in the original
+        // (never a mid-word fragment like "Madhya Prade" / "SQL Front").
+        expect(longSentence).toContain(lastWord + ' ');
+      }
+    }
+  });
+});

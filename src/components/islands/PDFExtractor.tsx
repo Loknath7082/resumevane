@@ -105,7 +105,13 @@ export function groupPdfItemsIntoLines(items: TextItem[]): PdfLine[] {
   const flush = () => {
     if (current.length === 0) return;
     current.sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
-    rawLines.push({ y: currentY!, text: current.map((item) => item.str).join(' ') });
+    // Dedup consecutive identical text (PDF link-layer text repeated, e.g.
+    // "Live App Live App") so link annotations don't duplicate visible prose.
+    const deduped: TextItem[] = [];
+    for (const item of current) {
+      if (deduped.length === 0 || deduped[deduped.length - 1]!.str !== item.str) deduped.push(item);
+    }
+    rawLines.push({ y: currentY!, text: deduped.map((item) => item.str).join(' ') });
     current = [];
     currentY = null;
   };
