@@ -23,7 +23,7 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
 
     const lines = sourceText.split('\n').map(l => l.trim()).filter(Boolean);
     const name = lines[0] || 'Your Name';
-    const contact = lines.slice(1, 3).join(' | ') || 'email@example.com | +91-XXXXXXXXXX';
+    const contact = lines.slice(1, 3).filter((s) => Boolean(s && s.trim())).join(' | ') || 'email@example.com | +91-XXXXXXXXXX';
 
     return {
       name,
@@ -35,7 +35,7 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
     };
   }, [resumeText]);
 
-  const handleTextExtracted = useCallback((text: string, pages: any[], fileName?: string) => {
+  const handleTextExtracted = useCallback((text: string, pages: any[], fileName?: string, _pdfItems?: any[], _pdfLinkUrls?: string[]) => {
     setResumeText(text);
     setResumeFileName(fileName ?? null);
   }, []);

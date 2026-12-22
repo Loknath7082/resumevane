@@ -56,32 +56,32 @@ export const STAGED_OPENERS = [
   'it is important to note that',
 ];
 
-export const FORCED_TRIADS = /([\w-]+),\s+([\w-]+),\s+and\s+([\w-]+)/g;
+// Triad items must be word-like (start with a letter, letters/hyphens only) so
+// normal technical/skill lists ("CSP, HSTS, and OWASP", "Astro 5, React, and
+// Tailwind", "Cloudflare Workers, D1, and KV") are NOT flagged as AI slop.
+export const FORCED_TRIADS = /([A-Za-z][A-Za-z-]+),\s+([A-Za-z][A-Za-z-]+),\s+and\s+([A-Za-z][A-Za-z-]+)/g;
 
 export const INFLATED_VERBS = [
+  // Genuinely inflated / AI-buzzword verbs only. Standard strong verbs
+  // (led, managed, delivered, implemented, deployed, launched, drove,
+  // oversaw, directed, guided, steered) are intentionally excluded so they
+  // are not false-flagged as slop.
   'single-handedly',
   'revolutionized',
   'pioneered',
   'transformed',
   'spearheaded',
   'orchestrated',
+  'championed',
+  'skyrocketed',
+  'supercharged',
+  'synergized',
   'masterminded',
   'architected',
   'engineered',
   'crafted',
   'curated',
-  'delivered',
   'executed',
-  'implemented',
-  'deployed',
-  'launched',
-  'drove',
-  'led',
-  'managed',
-  'oversaw',
-  'directed',
-  'guided',
-  'steered',
 ];
 
 // Replacements must NEVER map a word to itself (case-insensitive check enforced in tests)
@@ -93,23 +93,16 @@ export const INFLATED_VERB_REPLACEMENTS: Record<string, string> = {
   'transformed': 'changed (add from/to metrics)',
   'spearheaded': 'led (add team size and result)',
   'orchestrated': 'coordinated (add scope and outcome)',
+  'championed': 'advocated (add cause and result)',
+  'skyrocketed': 'increased (add metric and timeframe)',
+  'supercharged': 'boosted (add metric and scope)',
+  'synergized': 'collaborated (add team and outcome)',
   'masterminded': 'planned (add scope and result)',
   'architected': 'designed (add system scale)',
   'engineered': 'built (add tech stack and scale)',
   'crafted': 'created (add what and for whom)',
   'curated': 'selected (add criteria and count)',
-  'delivered': 'completed (add on-time/quality metrics)',
   'executed': 'ran (add scope and result)',
-  'implemented': 'put in place (add what and impact)',
-  'deployed': 'released (add environment and users)',
-  'launched': 'started (add product and adoption)',
-  'drove': 'led (add initiative and outcome)',
-  'led': 'directed (add team size and result)',
-  'managed': 'oversaw (add team size, budget, or scope)',
-  'oversaw': 'supervised (add team count and outcomes)',
-  'directed': 'guided (add team and deliverables)',
-  'guided': 'mentored (add people count and growth)',
-  'steered': 'navigated (add complexity and result)',
 };
 
 // New: Passive duty phrases (Resume Worded style)
@@ -328,6 +321,16 @@ function extractContextLines(text: string, matches: RegExpMatchArray[]): string[
   return matches.map(match => extractContextLine(text, match.index!, match[0].length));
 }
 
+// Truncate text at the nearest word boundary before maxLen, appending '…' so
+// words are never cut in half (e.g. "...extraction in P" is avoided).
+function truncateAtWordBoundary(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const cut = text.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(' ');
+  if (lastSpace <= 0) return cut + '…';
+  return cut.slice(0, lastSpace) + '…';
+}
+
 export function detectSlop(text: string): SlopSignal[] {
   const signals: SlopSignal[] = [];
 
@@ -435,28 +438,41 @@ export function detectSlop(text: string): SlopSignal[] {
     .replace(/\b([A-Za-z]\.){2,}/g, (m) => m.replace(/\./g, '\u0001'))
     .replace(/\b(\d+\.\d+)\b/g, (m) => m.replace(/\./g, '\u0001'));
 
-  const sentences = protectedText.split(/[.!?]+/).filter((s) => s.trim().length > 0);
-  if (sentences.length > 0) {
-    const avgLen = sentences.reduce((a, s) => a + s.trim().split(/\s+/).length, 0) / sentences.length;
-    const passiveRatio =
-      sentences.filter((s) => /\b(was|were|been|being|is|are|am)\s+\w+ed\b/i.test(s)).length / sentences.length;
+  // Collect the actual offending sentences (> 28 words or passive voice) so the
+  // expanded card always renders matching items when count > 0 (never an empty
+  // card with a nonzero count). matchAll gives us each sentence's offset so
+  // locations / contextLines line up 1-to-1 with the rendered items.
+  const sentenceRegex = /[^.!?]+/g;
+  const offendingSentences: Array<{ sentence: string; index: number }> = [];
+  let sentenceMatch: RegExpExecArray | null;
+  while ((sentenceMatch = sentenceRegex.exec(protectedText)) !== null) {
+    const sentence = sentenceMatch[0].trim();
+    if (!sentence) continue;
+    const wordCount = sentence.split(/\s+/).length;
+    const isPassive = /\b(was|were|been|being|is|are|am)\s+\w+ed\b/i.test(sentence);
+    if (wordCount > 28 || isPassive) {
+      offendingSentences.push({ sentence, index: sentenceMatch.index });
+    }
+  }
 
-    if (avgLen > 25) {
-      signals.push({
-        type: 'sentence-structure',
-        message: `Avg sentence length ${avgLen.toFixed(1)} words (max: 25)`,
-        count: Math.round(avgLen),
-        locations: [],
-      });
-    }
-    if (passiveRatio > 0.3) {
-      signals.push({
-        type: 'sentence-structure',
-        message: `${(passiveRatio * 100).toFixed(0)}% passive voice (max: 30%)`,
-        count: Math.round(passiveRatio * 100),
-        locations: [],
-      });
-    }
+  if (offendingSentences.length > 0) {
+    const locations = offendingSentences.map((s) => s.index);
+    const matches = offendingSentences.map((s) => ({
+      index: s.index,
+      [0]: s.sentence,
+      input: text,
+      groups: undefined,
+    }) as unknown as RegExpMatchArray);
+    const matchedPhrases = offendingSentences.map((s) => s.sentence.slice(0, 80));
+    const contextLines = offendingSentences.map((s) => s.sentence);
+    signals.push({
+      type: 'sentence-structure',
+      message: `${offendingSentences.length} long/passive sentence(s) (max: 28 words)`,
+      count: offendingSentences.length,
+      locations,
+      matchedPhrases,
+      contextLines,
+    });
   }
 
   // 8. Passive duty phrases (Resume Worded style)
@@ -550,43 +566,58 @@ export function detectSlop(text: string): SlopSignal[] {
         matches.push({ index, [0]: bullet, input: text, groups: undefined } as unknown as RegExpMatchArray);
       }
     });
-    signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${bulletLines.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => b.trim().slice(0, 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'], contextLines: extractContextLines(text, matches) });
+    signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${bulletLines.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => truncateAtWordBoundary(b.trim(), 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'], contextLines: extractContextLines(text, matches) });
   }
 
   // 11. Repeated opening action verbs (check first verb of each bullet).
   // Only lines that actually start a bullet marker (•, -, *) are inspected -
-  // wrapped continuation lines (e.g. "project quality norms.") are never flagged.
-  const verbBulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()));
-  const firstVerbs: string[] = [];
-  const verbMatches: RegExpMatchArray[] = [];
-  verbBulletLines.forEach((line) => {
-    const trimmed = line.trim().replace(/^[•\-\*]\s*/, '');
+  // wrapped continuation lines are never flagged. Only verbs that open >= 2
+  // bullets are flagged (never unique words). contextLines / matchedPhrases /
+  // locations are built 1-to-1 from the exact same matched bullet objects so
+  // every "Flagged: \"<verb>\"" badge always sits under its exact bullet line.
+  const allLines = text.split('\n');
+  const verbBulletLines: Array<{ line: string; index: number }> = [];
+  let lineOffset = 0;
+  for (let li = 0; li < allLines.length; li++) {
+    const line = allLines[li]!;
+    if (/^[\s]*[•\-\*]\s/.test(line)) {
+      verbBulletLines.push({ line, index: lineOffset });
+    }
+    lineOffset += line.length + 1; // +1 for the newline separator
+  }
+
+  // Normalize each bullet's opening word.
+  const firstVerbs: Array<{ verb: string; line: string; index: number }> = [];
+  for (const { line, index } of verbBulletLines) {
+    const trimmed = line.replace(/^[•\-\*]\s*/, '');
     const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase();
     if (firstWord && /^[a-z]+$/.test(firstWord)) {
-      firstVerbs.push(firstWord);
-      // Find the actual match location
-      const regex = new RegExp(`(^|\\n)[•\\-*]\\s*${firstWord}\\b`, 'gi');
-      const match = regex.exec(text);
-      if (match) {
-        verbMatches.push(match);
-      }
+      firstVerbs.push({ verb: firstWord, line, index });
     }
-  });
+  }
+
   const verbCounts: Record<string, number> = {};
-  firstVerbs.forEach(v => { verbCounts[v] = (verbCounts[v] || 0) + 1; });
-  const repeatedVerbs = Object.entries(verbCounts).filter(([, count]) => count > 1).map(([verb]) => verb);
+  firstVerbs.forEach(v => { verbCounts[v.verb] = (verbCounts[v.verb] || 0) + 1; });
+  // Only flag verbs that open two or more bullets — never unique opening words.
+  const repeatedVerbs = Object.entries(verbCounts).filter(([, count]) => count >= 2).map(([verb]) => verb);
+
   if (repeatedVerbs.length > 0) {
+    const repeatedSet = new Set(repeatedVerbs);
     const locations: number[] = [];
     const matches: RegExpMatchArray[] = [];
-    repeatedVerbs.forEach((verb) => {
-      const regex = new RegExp(`(^|\\n)[•\\-*]?\\s*${verb}\\b`, 'gi');
-      let match;
-      while ((match = regex.exec(text)) !== null) {
-        locations.push(match.index);
-        matches.push(match);
-      }
-    });
-    signals.push({ type: 'repeated-verbs', message: `Repeated opening verbs: ${repeatedVerbs.join(', ')}`, count: repeatedVerbs.length, locations, matchedPhrases: repeatedVerbs, strongerAlternatives: ['Vary your action verbs: led, built, created, improved, reduced, increased, delivered, launched, optimized, designed'], contextLines: extractContextLines(text, matches) });
+    const matchedPhrases: string[] = [];
+    const contextLines: string[] = [];
+    for (const { verb, line, index } of firstVerbs) {
+      if (!repeatedSet.has(verb)) continue;
+      // Location = character offset of the verb within its own bullet line.
+      const trimmed = line.replace(/^[•\-\*]\s*/, '');
+      const verbOffset = index + trimmed.indexOf(verb);
+      locations.push(verbOffset);
+      matches.push({ index: verbOffset, [0]: verb, input: text, groups: undefined } as unknown as RegExpMatchArray);
+      matchedPhrases.push(verb);
+      contextLines.push(line);
+    }
+    signals.push({ type: 'repeated-verbs', message: `Repeated opening verbs: ${repeatedVerbs.join(', ')}`, count: repeatedVerbs.length, locations, matchedPhrases, strongerAlternatives: ['Vary your action verbs: led, built, created, improved, reduced, increased, delivered, launched, optimized, designed'], contextLines });
   }
 
   return signals;

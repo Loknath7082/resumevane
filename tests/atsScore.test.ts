@@ -564,6 +564,59 @@ describe('atsScore - garbage font / replacement char detection', () => {
   });
 });
 
+// ============================================================================
+// Bug 1 - PDF hyperlink annotation URLs feed contact essentials
+// ============================================================================
+
+describe('atsScore - Bug 1 PDF link-annotation contact detection', () => {
+  const jobKeywords = { role: 'Engineer', required_skills: [], preferred_skills: [], keywords: [] };
+  const baseResume = {
+    personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210', location: '', linkedin: '', github: '', website: '' },
+    workExperience: [{ title: 'Engineer', company: 'C', years: 'Jan 2020 - Mar 2023', description: [] }],
+    education: [],
+    additional: { technicalSkills: [] },
+    sectionMeta: [],
+  };
+
+  it('detects LinkedIn from PDF link-annotation URL even when absent from plain text', () => {
+    const result = computeATSScore(
+      { ...baseResume, personalInfo: { ...baseResume.personalInfo, linkedin: '' } },
+      jobKeywords,
+      null, [], [],
+      undefined,
+      ['https://linkedin.com/in/ravi'],
+    );
+    expect(result.breakdown.contact_essentials.hasLinkedIn).toBe(true);
+    expect(result.sub_scores.contact_essentials).toBeGreaterThan(0);
+  });
+
+  it('detects GitHub and Portfolio from PDF link-annotation URLs', () => {
+    const result = computeATSScore(
+      baseResume,
+      jobKeywords,
+      null, [], [],
+      undefined,
+      ['https://github.com/ravi', 'https://ravi-portfolio.vercel.app'],
+    );
+    expect(result.breakdown.contact_essentials.hasGitHub).toBe(true);
+    expect(result.breakdown.contact_essentials.hasPortfolio).toBe(true);
+  });
+
+  it('two same-format right-aligned dates yield valid Date Consistency (not null / "Needs 2+ dates")', () => {
+    const resumeWithTwoDates = {
+      ...baseResume,
+      workExperience: [
+        { title: 'Engineer', company: 'A', years: 'Mar 2026 – Present', description: [] },
+        { title: 'Senior Engineer', company: 'B', years: 'Jun 2023 – Mar 2026', description: [] },
+      ],
+    };
+    const result = computeATSScore(resumeWithTwoDates, jobKeywords, null, [], [], undefined, []);
+    expect(result.sub_scores.date_consistency).not.toBeNull();
+    expect(result.sub_scores.date_consistency).toBe(100); // both named_year format -> consistent
+    expect(result.breakdown.date_issues.missingDates.length).toBe(0);
+  });
+});
+
 // Helper used by the "does not mangle normal multi-word phrases" test.
 function normalizeSectionNameViaParse(heading: string): string {
   const text = `John Doe

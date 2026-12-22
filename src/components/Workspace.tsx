@@ -32,6 +32,14 @@ import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftS
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { HoverFillButton } from '@/components/ui/HoverFillButton';
 
+// Strip stray leading/trailing table pipes from quoted lines so "| |" artifacts
+// never render in Missing Dates / date-issue callouts.
+function stripTablePipes(text: string): string {
+  return text
+    .replace(/^\s*(\|\s*)+/, '')
+    .replace(/(\s*\|)+\s*$/, '');
+}
+
 interface SectionCheckItemProps {
   label: string;
   detected: boolean;
@@ -73,6 +81,8 @@ export function Workspace() {
   const [resumeFileName, setResumeFileName] = useState<string | null>(null);
   const [pageData, setPageData] = useState<PageData[]>([]);
   const [pdfItems, setPdfItems] = useState<PdfTextItem[]>([]);
+  // Clickable hyperlink annotation URLs extracted from the PDF (LinkedIn / GitHub / Portfolio).
+  const [resumeLinkUrls, setResumeLinkUrls] = useState<string[]>([]);
 
   // JD state
   const [jdText, setJdText] = useState('');
@@ -126,11 +136,12 @@ export function Workspace() {
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Handle PDF text extraction - DO NOT auto-switch tabs or scroll away
-  const handleTextExtracted = useCallback((text: string, pages: PageData[], fileName?: string, extractedPdfItems?: PdfTextItem[]) => {
+  const handleTextExtracted = useCallback((text: string, pages: PageData[], fileName?: string, extractedPdfItems?: PdfTextItem[], pdfLinkUrls?: string[]) => {
     setResumeText(text);
     setPageData(pages);
     setResumeFileName(fileName ?? null);
     setPdfItems(extractedPdfItems ?? []);
+    setResumeLinkUrls(pdfLinkUrls ?? []);
     // Stay on input screen - show green "Resume loaded" confirmation in Step 1
     // User optionally pastes JD in Step 2 and clicks "Check My Resume Free"
   }, []);
@@ -141,6 +152,7 @@ export function Workspace() {
     setResumeFileName(null);
     setPageData([]);
     setPdfItems([]);
+    setResumeLinkUrls([]);
     setShowResults(false);
     setSubmitWarning(false);
   }, []);
@@ -176,6 +188,7 @@ export function Workspace() {
   const handleResumeTextChange = useCallback((text: string) => {
     setResumeText(text);
     setPdfItems([]);
+    setResumeLinkUrls([]);
   }, []);
 
   // Process keywords when resume or JD changes
@@ -275,13 +288,24 @@ export function Workspace() {
     // Map parseResume output to the scoring input format expected by
     // computeATSScore, preserving personalInfo.location, workExperience[].description
     // bullets, education, skills, and projects.
+    // Derive LinkedIn / GitHub / Portfolio from parsed profile URL first, then from
+    // clickable PDF link annotations (hyperlinked text that may not appear as plain text).
+    const linkUrlLinkedin = resumeLinkUrls.find(u => /linkedin\.com/i.test(u)) ?? '';
+    const linkUrlGithub = resumeLinkUrls.find(u => /github\.com/i.test(u)) ?? '';
+    const linkUrlPortfolio = resumeLinkUrls.find(u => !/linkedin\.com|github\.com/i.test(u)) ?? '';
     const personalInfo = {
       email: parsed.profile.email,
       phone: parsed.profile.phone,
       location: parsed.profile.location,
-      linkedin: parsed.profile.url && /linkedin\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
-      github: parsed.profile.url && /github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
-      website: parsed.profile.url && !/linkedin\.com|github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '',
+      linkedin:
+        (parsed.profile.url && /linkedin\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
+        linkUrlLinkedin,
+      github:
+        (parsed.profile.url && /github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
+        linkUrlGithub,
+      website:
+        (parsed.profile.url && !/linkedin\.com|github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
+        linkUrlPortfolio,
     };
 
     const refinedResume = {
@@ -305,9 +329,10 @@ export function Workspace() {
         : null,
       missingKeywords,
       [], // injectable keywords - would come from master resume
-      resumeText // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
+      resumeText, // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
+      resumeLinkUrls // clickable PDF link-annotation URLs for LinkedIn / GitHub / Portfolio contact detection
     );
-  }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords]);
+  }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords, resumeLinkUrls]);
 
   // Generate smart prompt
   const handleGeneratePrompt = useCallback(() => {
@@ -922,7 +947,7 @@ export function Workspace() {
                       <div className="mt-3 space-y-2 text-sm">
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
-                            <p className="text-xs text-[var(--rv-ink-muted)]">Word Count</p>
+                            <p className="text-xs text-[var(--rv-ink-muted)]">Word Count <span className="text-[10px] text-[var(--rv-ink-muted)] font-normal ml-1">(Ideal: 400–800)</span></p>
                             <p className="font-medium text-[var(--rv-ink)]">{atsScore.breakdown.parseability_readability.wordCount}</p>
                           </div>
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
@@ -1012,7 +1037,7 @@ export function Workspace() {
                               <ul className="space-y-1">
                                 {atsScore.breakdown.date_issues!.invertedRanges.slice(0, 5).map((issue, i) => (
                                   <li key={i} className="text-[var(--rv-ink-muted)] font-mono text-xs bg-white/10 dark:bg-[var(--rv-card-elevated)]/50 p-1.5 rounded border border-current/20">
-                                    {issue.contextLine}
+                                    {stripTablePipes(issue.contextLine)}
                                   </li>
                                 ))}
                               </ul>
@@ -1024,7 +1049,7 @@ export function Workspace() {
                               <ul className="space-y-1">
                                 {atsScore.breakdown.date_issues!.implausibleFutureDates.slice(0, 5).map((issue, i) => (
                                   <li key={i} className="text-[var(--rv-ink-muted)] font-mono text-xs bg-white/10 dark:bg-[var(--rv-card-elevated)]/50 p-1.5 rounded border border-current/20">
-                                    {issue.contextLine}
+                                    {stripTablePipes(issue.contextLine)}
                                   </li>
                                 ))}
                               </ul>
@@ -1033,10 +1058,11 @@ export function Workspace() {
                           {atsScore.breakdown.date_issues!.missingDates.length > 0 && (
                             <div className="p-3 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)] border border-[var(--rv-border)]">
                               <p className="font-medium text-[var(--rv-ink-muted)] mb-2">Missing Dates:</p>
+                              <p className="text-xs text-[var(--rv-ink-muted)] mb-2">ATS parsers need start & end dates (e.g., Jan 2025 – Jan 2026) instead of durations like "1 YEAR".</p>
                               <ul className="space-y-1">
                                 {atsScore.breakdown.date_issues!.missingDates.slice(0, 5).map((issue, i) => (
                                   <li key={i} className="text-[var(--rv-ink-muted)] font-mono text-xs bg-white/10 dark:bg-[var(--rv-card-elevated)]/50 p-1.5 rounded border border-current/20">
-                                    {issue.contextLine}
+                                    {stripTablePipes(issue.contextLine)}
                                   </li>
                                 ))}
                               </ul>

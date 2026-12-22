@@ -872,6 +872,12 @@ const DATE_FEATURE_SETS: FeatureSet[] = [
   [hasPresent, 1],
 ];
 
+// Matches date ranges such as "Mar 2026 – Present", "Jun 2023 – Mar 2026",
+// "2023 - 2026", "Jan 2025 – Jan 2026" (en-dash, hyphen, or em-dash separators).
+// Used to pull right-aligned dates off role/company lines in both positional
+// (pdfItems x-coordinate) and plain-text (line-end) modes.
+const DATE_RANGE_RE = /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}|(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing)/i;
+
 // ============================================================================
 // Feature Sets for Education (from OpenResume's extract-education + Indian degrees)
 // ============================================================================
@@ -1212,14 +1218,39 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
       .slice(0, descriptionsLineIdx)
       .flatMap(l => l.items);
     
-    const [date] = getTextWithHighestFeatureScore(subsectionInfoTextItems, DATE_FEATURE_SETS);
+    // --- Right-aligned date extraction (Bug 2 fix) ---
+    // In positional (pdfItems) mode, a right-aligned date sits at the largest x on
+    // the same visual line as role/company. In plain-text mode, items carry no x,
+    // so we fall back to line position. Extract the matched date substring only
+    // (never the whole role/company line) so .date holds just the date range.
+    const dateCandidates: Array<{ text: string; x: number; lineIndex: number }> = [];
+    for (const item of subsectionInfoTextItems) {
+      const match = item.text.match(DATE_RANGE_RE);
+      if (match) {
+        dateCandidates.push({ text: match[0]!, x: item.x ?? 0, lineIndex: item.lineIndex ?? 0 });
+      }
+    }
+    let date = '';
+    if (dateCandidates.length > 0) {
+      // Right-most date-range match wins (dates are right-aligned). Break ties by
+      // later line index so a date at the end of a multi-line info block is kept.
+      dateCandidates.sort((a, b) => b.x - a.x || b.lineIndex - a.lineIndex);
+      date = dateCandidates[0]!.text;
+    }
+    // Fallback to feature-scored date when no regex match exists.
+    if (!date) {
+      const [featureDate] = getTextWithHighestFeatureScore(subsectionInfoTextItems, DATE_FEATURE_SETS);
+      date = featureDate;
+    }
+    
     const [jobTitle] = getTextWithHighestFeatureScore(subsectionInfoTextItems, JOB_TITLE_FEATURE_SET);
     
-    const COMPANY_FEATURE_SET: FeatureSet[] = [
-      [(item) => item.isBold, 2],
-      [getHasText(date), -4],
-      [getHasText(jobTitle), -4],
-    ];
+    const COMPANY_FEATURE_SET: FeatureSet[] = [[(item) => item.isBold, 2]];
+    // Penalize items that hold the detected date so it is not double-counted
+    // as company text. Skip the penalty when date is empty (includes('') is
+    // always true and would penalize every item).
+    if (date) COMPANY_FEATURE_SET.push([getHasText(date), -4]);
+    if (jobTitle) COMPANY_FEATURE_SET.push([getHasText(jobTitle), -4]);
     const [company] = getTextWithHighestFeatureScore(subsectionInfoTextItems, COMPANY_FEATURE_SET, false);
     
     const descriptionsLines = subsectionLines.slice(descriptionsLineIdx);
@@ -1263,7 +1294,25 @@ function extractEducation(sections: Section[]): Education[] {
     const [school] = getTextWithHighestFeatureScore(textItems, SCHOOL_FEATURE_SETS);
     const [degree] = getTextWithHighestFeatureScore(textItems, DEGREE_FEATURE_SETS);
     const [gpa] = getTextWithHighestFeatureScore(textItems, GPA_FEATURE_SETS);
-    const [date] = getTextWithHighestFeatureScore(textItems, DATE_FEATURE_SETS);
+    
+    // Right-aligned date extraction for education (Bug 2 fix): same right-side
+    // date-range matching as work experience.
+    const eduDateCandidates: Array<{ text: string; x: number }> = [];
+    for (const item of textItems) {
+      const match = item.text.match(DATE_RANGE_RE);
+      if (match) {
+        eduDateCandidates.push({ text: match[0]!, x: item.x ?? 0 });
+      }
+    }
+    let date = '';
+    if (eduDateCandidates.length > 0) {
+      eduDateCandidates.sort((a, b) => b.x - a.x);
+      date = eduDateCandidates[0]!.text;
+    }
+    if (!date) {
+      const [featureDate] = getTextWithHighestFeatureScore(textItems, DATE_FEATURE_SETS);
+      date = featureDate;
+    }
     
     let descriptions: string[] = [];
     const descriptionsLineIdx = getDescriptionsLineIdx(subsectionLines);

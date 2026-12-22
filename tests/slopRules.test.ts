@@ -9,13 +9,12 @@ describe('slopRules - detectSlop', () => {
 
   it('detects multiple signals in sample resume fixture', () => {
     const signals = detectSlop(cleanResume);
-    // Sample resume has: inflated verbs (implemented, deployed), ai-cliché (proven track record),
-    // missing-metrics (9 of 17 bullets), repeated-verbs (built, implemented, worked)
+    // ai-cliché (proven track record) and missing-metrics fire; standard strong
+    // verbs (implemented/deployed) are no longer false-flagged as inflated verbs.
     const types = signals.map(s => s.type);
-    expect(types).toContain('inflated-verb');
     expect(types).toContain('ai-cliche');
     expect(types).toContain('missing-metrics');
-    expect(types).toContain('repeated-verbs');
+    expect(types).not.toContain('inflated-verb');
   });
 
   it('returns 7 signals for sloppy resume', () => {
@@ -92,20 +91,27 @@ describe('slopRules - detectSlop', () => {
   });
 
   it('detects sentence structure issues - avg length', () => {
-    // Create a text with very long sentences (>25 words each)
+    // Create a text with very long sentences (>28 words each)
     const longSentence = 'This is a very long sentence that contains many words and keeps going on and on without stopping for a period because it just continues and continues without any end in sight. '.repeat(3);
     const signals = detectSlop(longSentence);
-    const structureSignal = signals.find((s) => s.type === 'sentence-structure' && s.message.includes('Avg sentence length'));
+    const structureSignal = signals.find((s) => s.type === 'sentence-structure');
     expect(structureSignal).toBeDefined();
-    expect(structureSignal!.count).toBeGreaterThan(25);
+    // count = number of offending sentences (never avgLen), locations/contextLines populated
+    expect(structureSignal!.count).toBe(3);
+    expect(structureSignal!.message).toContain('long/passive sentence(s)');
+    expect(structureSignal!.locations.length).toBe(3);
+    expect(structureSignal!.contextLines.length).toBe(3);
   });
 
   it('detects sentence structure issues - passive voice', () => {
     const text = 'The project was completed by me. The code was reviewed by the team. The deployment was approved by management. The feature was tested by QA.';
     const signals = detectSlop(text);
-    const structureSignal = signals.find((s) => s.type === 'sentence-structure' && s.message.includes('passive voice'));
+    const structureSignal = signals.find((s) => s.type === 'sentence-structure');
     expect(structureSignal).toBeDefined();
-    expect(structureSignal!.count).toBeGreaterThan(30);
+    // All 4 sentences are passive → count = 4 (never passiveRatio * 100)
+    expect(structureSignal!.count).toBe(4);
+    expect(structureSignal!.locations.length).toBe(4);
+    expect(structureSignal!.contextLines.length).toBe(4);
   });
 
   it('returns locations for em-dash', () => {
@@ -216,5 +222,118 @@ describe('slopRules - no self-replacements', () => {
     expect(INFLATED_VERB_REPLACEMENTS['directed']).not.toBe('directed');
     expect(INFLATED_VERB_REPLACEMENTS['guided']).not.toBe('guided');
     expect(INFLATED_VERB_REPLACEMENTS['oversaw']).not.toBe('oversaw');
+  });
+});
+
+// ============================================================================
+// Bug 5 & Bug 7 regression tests
+// ============================================================================
+
+describe('Bug 5 - Repeated Opening Verbs (no off-by-one, count>=2 only)', () => {
+  it('flags only verbs opening >= 2 bullets, never unique opening words', () => {
+    const text = `John Doe
+
+EXPERIENCE
+- Built REST APIs handling 1M requests per day.
+- Designed a new checkout flow.
+- Built internal tooling for the support team.
+- Optimized database queries.
+- Deployed the frontend to Vercel.
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'repeated-verbs');
+    expect(sig).toBeDefined();
+    // 'built' opens 2 bullets -> flagged; designed/optimized/deployed are unique -> NOT flagged
+    // matchedPhrases has one entry per matching bullet (1-to-1 with contextLines)
+    expect(sig!.matchedPhrases).toEqual(['built', 'built']);
+    expect(sig!.count).toBe(1); // one distinct repeated verb
+    // locations and contextLines are 1-to-1 with the exact bullet lines
+    expect(sig!.locations.length).toBe(2);
+    expect(sig!.contextLines.length).toBe(2);
+    for (const cl of sig!.contextLines) {
+      expect(cl.trim().startsWith('- Built')).toBe(true);
+    }
+  });
+
+  it('does not flag non-bullet lines or wrapped continuation lines', () => {
+    const text = `John Doe
+
+Built a thing.
+- Built REST APIs.
+- Built internal tools.
+project quality norms.
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'repeated-verbs');
+    expect(sig).toBeDefined();
+    // 'built' opens 2 bullets -> flagged once per matching bullet (2)
+    expect(sig!.count).toBe(1); // one distinct repeated verb
+    expect(sig!.matchedPhrases).toEqual(['built', 'built']);
+    expect(sig!.contextLines.length).toBe(2);
+    // The "Flagged" badge sits under its own exact bullet line (no off-by-one shift)
+    expect(sig!.contextLines[0]).toContain('REST APIs');
+    expect(sig!.contextLines[1]).toContain('internal tools');
+    expect(sig!.matchedPhrases[0]).toBe('built');
+    expect(sig!.matchedPhrases[1]).toBe('built');
+  });
+});
+
+describe('Bug 7 - No false-positive slop rules', () => {
+  it('does not flag "managed" as an inflated verb', () => {
+    const text = `John Doe
+
+EXPERIENCE
+- Managed a team of 12 engineers.
+- Managed the production budget.
+`;
+    const signals = detectSlop(text);
+    const inflated = signals.find((s) => s.type === 'inflated-verb');
+    expect(inflated).toBeUndefined();
+    // repeated-verbs: 'managed' opens 2 bullets but is a strong verb, NOT inflated;
+    // repeated-verbs still flags repeated openers regardless of inflated list
+    const repeated = signals.find((s) => s.type === 'repeated-verbs');
+    expect(repeated).toBeDefined();
+    expect(repeated!.matchedPhrases).toEqual(['managed', 'managed']);
+  });
+
+  it('does not flag normal technical/skill lists of three as forced triads', () => {
+    const text = `John Doe
+
+SKILLS
+CSP, HSTS, and OWASP
+Astro 5, React, and Tailwind
+Cloudflare Workers, D1, and KV
+`;
+    const signals = detectSlop(text);
+    const triad = signals.find((s) => s.type === 'forced-triad');
+    expect(triad).toBeUndefined();
+  });
+
+  it('still flags genuine forced triads (AI-style)', () => {
+    const text = `I am dynamic, proactive, and results-oriented. Also creative, innovative, and strategic. Plus fast, reliable, and scalable.`;
+    const signals = detectSlop(text);
+    const triad = signals.find((s) => s.type === 'forced-triad');
+    expect(triad).toBeDefined();
+    expect(triad!.count).toBe(3);
+  });
+
+  it('truncates missing-metrics phrases at word boundary (no mid-word cut)', () => {
+    const text = `John Doe
+
+EXPERIENCE
+- Built REST APIs handling 1M requests per day.
+- Wrote a data extraction pipeline that processed terabytes of information across many nodes.
+`;
+    const signals = detectSlop(text);
+    const sig = signals.find((s) => s.type === 'missing-metrics');
+    expect(sig).toBeDefined();
+    // No phrase should end mid-word; every matchedPhrase ends at a space or '…'
+    for (const phrase of sig!.matchedPhrases) {
+      expect(phrase).not.toMatch(/[a-zA-Z0-9]$/); // ends with '…' or space-boundary
+    }
+    // The long pipeline bullet is truncated at a word boundary, never "...extraction in P"
+    const longPhrase = sig!.matchedPhrases.find((p) => p.includes('extraction'));
+    expect(longPhrase).toBeDefined();
+    expect(longPhrase!).not.toContain('extraction in P');
   });
 });

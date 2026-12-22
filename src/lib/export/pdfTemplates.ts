@@ -796,7 +796,7 @@ export function parseResumeForTemplates(text: string): ParsedResumeSections {
   return {
     profile: {
       name: parsed.profile.name || 'Your Name',
-      contact: [parsed.profile.email, parsed.profile.phone, parsed.profile.location, parsed.profile.url].filter(Boolean).join(' | ') || 'email@example.com | +91-XXXXXXXXXX',
+      contact: [parsed.profile.email, parsed.profile.phone, parsed.profile.location, parsed.profile.url].filter((s) => Boolean(s && s.trim())).join(' | ') || 'email@example.com | +91-XXXXXXXXXX',
       summary: parsed.profile.summary || '',
     },
     experience: parsed.workExperience.map(exp => ({

@@ -12,6 +12,7 @@ interface PDFExtractorProps {
     pageData: PageData[],
     fileName?: string,
     pdfItems?: PdfTextItem[],
+    pdfLinkUrls?: string[],
   ) => void;
   onReset?: () => void;
   initialText?: string;
@@ -417,6 +418,9 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         let fullText = '';
         const pageData: PageData[] = [];
         const pdfItems: PdfTextItem[] = [];
+        // Collect clickable hyperlink annotation URLs (LinkedIn / GitHub / Portfolio / etc.)
+        // so contact-essentials scoring can detect them without polluting visible prose or word count.
+        const pdfLinkUrls: string[] = [];
 
         for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
           // F-07: Guard each page extraction with the 25s timeout; destroy pdf
@@ -446,6 +450,27 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
           const commonObjs = (page as unknown as {
             commonObjs?: { get: (name: string) => unknown };
           }).commonObjs;
+
+          // Extract clickable Link annotation URLs from this page (pdfjs-dist).
+          // Only http(s) URLs are kept; javascript:// and other schemes are ignored.
+          try {
+            const annotations = await withTimeout(page.getAnnotations?.(), PDF_TIMEOUT_MS);
+            if (Array.isArray(annotations)) {
+              for (const annot of annotations) {
+                if (
+                  annot &&
+                  typeof annot === 'object' &&
+                  (annot as any).subtype === 'Link' &&
+                  typeof (annot as any).url === 'string' &&
+                  /^https?:\/\//i.test((annot as any).url)
+                ) {
+                  pdfLinkUrls.push((annot as any).url);
+                }
+              }
+            }
+          } catch {
+            // Annotations unsupported on this page; continue without them.
+          }
 
           // Filter for TextItem only (has 'str' property), resolve each item's
           // original font name, compute isBold, and collect positional pdfItems.
@@ -545,7 +570,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
         setText(fullText);
         setFileName(file.name);
-        onTextExtracted(fullText, pageData, file.name, pdfItems);
+        onTextExtracted(fullText, pageData, file.name, pdfItems, pdfLinkUrls);
       } else if (isDocx) {
         // Handle DOCX using mammoth (browser-only) - load on demand
         const mammoth = await loadMammoth();
@@ -611,7 +636,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
     setFontWarning(false);
     setText(pasteText);
     setFileName(null);
-    onTextExtracted(pasteText, []);
+    onTextExtracted(pasteText, [], undefined, [], []);
   };
 
   const resetResume = () => {

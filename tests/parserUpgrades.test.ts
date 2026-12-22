@@ -415,3 +415,59 @@ describe('2e. Experience Duration Helper', () => {
     expect(result.totalMonths).toBe(36);
   });
 });
+
+// ============================================================================
+// Bug 2 - Right-aligned experience & education dates (resumeParser)
+// ============================================================================
+
+import { parseResume, type PdfTextItem } from '../src/lib/analysis/resumeParser';
+
+const pdfItem = (str: string, x: number, y: number, page = 1): PdfTextItem => ({
+  text: str,
+  x,
+  y,
+  width: Math.max(str.length * 6, 40),
+  height: 12,
+  fontName: 'Arial',
+  isBold: false,
+  hasEOL: false,
+  page,
+});
+
+describe('Bug 2 - Right-aligned dates', () => {
+  const basePdfItems: PdfTextItem[] = [
+    pdfItem('John Doe', 50, 260, 1), // name (lineIndex 0)
+    pdfItem('email@domain.com | +91-XXXXXXXXXX', 50, 240, 1), // contact (lineIndex 1)
+    pdfItem('EXPERIENCE', 50, 220, 1), // section heading (lineIndex 2 -> detected as title)
+  ];
+
+  it('extracts right-aligned date into workExperience[].date (positional pdfItems mode)', () => {
+    const pdfItems: PdfTextItem[] = [
+      ...basePdfItems,
+      pdfItem('Senior Full-Stack Developer | Remote Co', 50, 180, 1), // role text ends ~x=260
+      pdfItem('Mar 2026 – Present', 400, 180, 1), // right-aligned date, clear gap -> not merged
+    ];
+    const parsed = parseResume('', pdfItems);
+    const exps = parsed.workExperience;
+    expect(exps.length).toBe(1);
+    expect(exps[0].date).toBe('Mar 2026 – Present');
+    // Date stripped from jobTitle
+    expect(exps[0].jobTitle).not.toContain('Mar 2026');
+    expect(exps[0].jobTitle).not.toContain('Present');
+    expect(exps[0].jobTitle).toContain('Full-Stack');
+  });
+
+  it('extracts right-aligned education date in positional mode', () => {
+    const pdfItems: PdfTextItem[] = [
+      ...basePdfItems,
+      pdfItem('EDUCATION', 50, 200, 1),
+      pdfItem('State University', 50, 160, 1), // school name, ends ~x=130
+      pdfItem('2020 - 2024', 400, 160, 1), // right-aligned date, clear gap -> not merged
+    ];
+    const parsed = parseResume('', pdfItems);
+    const edus = parsed.education;
+    expect(edus.length).toBe(1);
+    expect(edus[0].date).toBe('2020 - 2024');
+    expect(edus[0].school).toContain('State University');
+  });
+});

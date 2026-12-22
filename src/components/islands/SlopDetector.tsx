@@ -50,6 +50,14 @@ const SIGNAL_EXPLANATIONS: Record<SlopSignal['type'], string> = {
   'repeated-verbs': 'Starting multiple bullets with the same verb reads as templated. Vary your action verbs.',
 };
 
+// Strip stray leading/trailing table pipes from quoted lines so "| |" artifacts
+// never render in Missing Dates / SlopDetector callouts.
+function stripTablePipes(text: string): string {
+  return text
+    .replace(/^\s*(\|\s*)+/, '')
+    .replace(/(\s*\|)+\s*$/, '');
+}
+
 export function SlopDetector({ text }: SlopDetectorProps) {
   const [signals, setSignals] = useState<SlopSignal[]>([]);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
@@ -111,10 +119,10 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                     {signal.contextLines.slice(0, 10).map((contextLine, i) => (
                       <li key={i} className="font-mono text-xs rounded px-2 py-1.5 border border-current/20 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50 break-words whitespace-normal max-w-full">
                         <div className="flex flex-col gap-1.5">
-                          <span className="break-words whitespace-normal">{contextLine}</span>
+                          <span className="break-words whitespace-normal">{stripTablePipes(contextLine)}</span>
                           {signal.matchedPhrases && signal.matchedPhrases[i] && (
                             <span className="inline-block text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-md bg-current/10 text-current border border-current/20 break-words whitespace-normal max-w-full">
-                              Flagged: "{signal.matchedPhrases[i]}"
+                              Flagged: "{stripTablePipes(signal.matchedPhrases[i])}"
                             </span>
                           )}
                         </div>
@@ -133,7 +141,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                   <ul className="space-y-1.5">
                     {signal.matchedPhrases.slice(0, 10).map((phrase, i) => (
                       <li key={i} className="font-mono text-xs rounded px-2 py-1 border border-current/20 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
-                        {phrase.length > 100 ? phrase.slice(0, 100) + '…' : phrase}
+                        {stripTablePipes(phrase.length > 100 ? phrase.slice(0, 100) + '…' : phrase)}
                       </li>
                     ))}
                     {signal.matchedPhrases.length > 10 && (

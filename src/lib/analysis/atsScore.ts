@@ -566,9 +566,12 @@ function computeSectionCompleteness(resume: Record<string, any>, rawResumeText?:
  * structured fields, so Indian location fallbacks like "Chhatarpur M.P. , India."
  * are always detected from the complete document text.
  */
-function computeContactEssentials(resume: Record<string, any>, rawText?: string): number {
+function computeContactEssentials(resume: Record<string, any>, rawText?: string, pdfLinkUrls?: string[]): number {
   const personalInfo = resume['personalInfo'] || {};
   const text = (rawText ? normalizeResumeText(rawText) : extractAllText(resume)).toLowerCase();
+  // Link-annotation URLs extracted from the PDF (clickable LinkedIn / GitHub / Portfolio text
+  // that may not appear as plain text). Lowercased for case-insensitive matching.
+  const linkUrlsText = (pdfLinkUrls || []).map(u => u.toLowerCase()).join(' ');
   
   const checks = [
     { name: 'email', check: () => EMAIL_RE.test(personalInfo.email || '') || EMAIL_RE.test(text) },
@@ -582,9 +585,9 @@ function computeContactEssentials(resume: Record<string, any>, rawText?: string)
         INDIA_RE.test(text) ||
         CURRENT_LOCATION_RE.test(text),
     },
-    { name: 'linkedin', check: () => Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(text) },
-    { name: 'github', check: () => Boolean(personalInfo.github) || GITHUB_RE.test(text) },
-    { name: 'portfolio', check: () => Boolean(personalInfo.website) || PORTFOLIO_RE.test(text) },
+    { name: 'linkedin', check: () => Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(text) || LINKEDIN_RE.test(linkUrlsText) },
+    { name: 'github', check: () => Boolean(personalInfo.github) || GITHUB_RE.test(text) || GITHUB_RE.test(linkUrlsText) },
+    { name: 'portfolio', check: () => Boolean(personalInfo.website) || PORTFOLIO_RE.test(text) || PORTFOLIO_RE.test(linkUrlsText) },
   ];
   
   const passed = checks.filter(c => c.check()).length;
@@ -1210,7 +1213,8 @@ export function computeATSScore(
   keywordMatchPercentage: number | null,
   missingKeywords: string[],
   injectableKeywords: string[],
-  rawResumeText?: string // raw normalized text — stats functions always evaluate full text in addition to structured fields
+  rawResumeText?: string, // raw normalized text — stats functions always evaluate full text in addition to structured fields
+  pdfLinkUrls?: string[] // clickable hyperlink annotation URLs extracted from the PDF (contact detection)
 ): ATSScoreResult {
   // Validate resume first
   const personalInfo = refinedResume['personalInfo'] || {};
@@ -1246,7 +1250,7 @@ export function computeATSScore(
     title_match: computeTitleMatch(refinedResume, jobKeywords),
     section_completeness: computeSectionCompleteness(refinedResume, rawResumeText),
     date_consistency: computeDateConsistency(refinedResume),
-    contact_essentials: computeContactEssentials(refinedResume, rawResumeText),
+    contact_essentials: computeContactEssentials(refinedResume, rawResumeText, pdfLinkUrls),
     parseability_readability: computeParseabilityReadability(refinedResume, rawResumeText),
     impact_language_quality: computeImpactLanguageQuality(refinedResume, rawResumeText),
   };
@@ -1255,6 +1259,9 @@ export function computeATSScore(
   // so Indian location fallbacks like "Chhatarpur M.P. , India." are detected
   // from the complete document text, not just structured fields.
   const fullText = (rawResumeText ? normalizeResumeText(rawResumeText) : extractAllText(refinedResume)).toLowerCase();
+  // Link-annotation URLs extracted from the PDF (clickable LinkedIn / GitHub / Portfolio text
+  // that may not appear as plain text). Lowercased for case-insensitive matching.
+  const linkUrlsText = (pdfLinkUrls || []).map(u => u.toLowerCase()).join(' ');
 
   // Compute detailed breakdown for UI
   const breakdown: ATSBreakdown = {
@@ -1268,9 +1275,9 @@ export function computeATSScore(
         INDIAN_STATE_ABBR_RE.test(fullText) ||
         INDIA_RE.test(fullText) ||
         CURRENT_LOCATION_RE.test(fullText),
-      hasLinkedIn: Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(fullText),
-      hasGitHub: Boolean(personalInfo.github) || GITHUB_RE.test(fullText),
-      hasPortfolio: Boolean(personalInfo.website) || PORTFOLIO_RE.test(fullText),
+      hasLinkedIn: Boolean(personalInfo.linkedin) || LINKEDIN_RE.test(fullText) || LINKEDIN_RE.test(linkUrlsText),
+      hasGitHub: Boolean(personalInfo.github) || GITHUB_RE.test(fullText) || GITHUB_RE.test(linkUrlsText),
+      hasPortfolio: Boolean(personalInfo.website) || PORTFOLIO_RE.test(fullText) || PORTFOLIO_RE.test(linkUrlsText),
       details: [],
     },
     section_structure: {

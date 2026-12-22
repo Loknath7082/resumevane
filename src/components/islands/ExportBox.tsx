@@ -319,24 +319,22 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         aria-pressed={isSelected}
         aria-label={`Select ${template.name} template — ${bestFor}`}
       >
-        {/* Mini Preview Thumbnail — distinct per-template document */}
+        {/* Mini Preview Thumbnail — realistic miniature resume skeleton */}
         <div className="mb-2 rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] overflow-hidden" style={{ aspectRatio: '210/297' }}>
-          {/* Header area */}
+          {/* Header area: name + contact bar */}
           <div className={headerBg}>
-            {preview.headerStyle === 'band' && (
-              <div className="text-white text-[7px] font-bold tracking-wider px-2 py-1 min-w-0 truncate">NAME</div>
-            )}
-            {preview.headerStyle === 'centered' && (
-              <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
-            )}
-            {preview.headerStyle === 'left' && (
-              <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
-            )}
+            <div className="px-1.5 py-1">
+              {preview.headerStyle === 'band' ? (
+                <div className="text-white text-[7px] font-bold tracking-wider w-full truncate px-1.5">NAME</div>
+              ) : (
+                <div className={`text-[7px] ${fontClass} font-bold tracking-wider w-full truncate px-1.5`}>NAME</div>
+              )}
+              {preview.headerStyle !== 'split' && (
+                <div className="text-[5px] text-current/40 min-w-0 truncate">email@domain.com | +91-XXXXXXXXXX</div>
+              )}
+            </div>
             {preview.headerStyle === 'split' && (
-              <>
-                <div className={`text-[7px] ${fontClass} font-bold tracking-wider min-w-0 truncate`}>NAME</div>
-                <div className="text-[6px] text-[var(--rv-ink-muted)] min-w-0 truncate">email | phone</div>
-              </>
+              <div className="px-1.5 text-[6px] text-[var(--rv-ink-muted)] min-w-0 truncate">email@domain.com | +91-XXXXXXXXXX</div>
             )}
           </div>
           
@@ -345,39 +343,52 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
             <div className="h-0.5 w-full" style={accentStyle} />
           )}
           
-          {/* Section headers preview — distinct per template */}
+          {/* Body: Experience / Skills / Education miniature skeleton (no caption overlap) */}
           <div className="p-1.5 space-y-1.5">
             {dividerStyle === 'pill' ? (
               <>
-                <div className="flex items-center gap-1.5">
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate ${dividerClass}`}>EXPERIENCE</span>
-                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
+                <div className="space-y-0.5">
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mb-0.5 ${dividerClass}`}>EXPERIENCE</span>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0">
+                    <div className="pl-1">• Software Engineer, TechCorp — Jan 2023</div>
+                    <div className="pl-2">• Built REST APIs handling 1M req…</div>
+                    <div className="pl-2">• Reduced latency 40% via cach…</div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate ${dividerClass}`}>SKILLS</span>
+                <div className="mt-1 space-y-0.5">
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mb-0.5 ${dividerClass}`}>SKILLS</span>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">React · TypeScript · Node · AWS</div>
+                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mt-0.5 mb-0.5 ${dividerClass}`}>EDUCATION</span>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">B.Tech Computer Science · 2022</div>
                 </div>
               </>
             ) : (
               <>
-                <div className={`flex items-end justify-between ${dividerClass}`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>EXPERIENCE</span>
-                  {preview.dateAlignment === 'right' && <span className="text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
+                <div className="space-y-0.5">
+                  <div className={`flex items-center gap-1.5 ${dividerClass}`}>
+                    <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>EXPERIENCE</span>
+                  </div>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0">
+                    <div className="pl-1">• Software Engineer, TechCorp — Jan 2023</div>
+                    <div className="pl-2">• Built REST APIs handling 1M req…</div>
+                    <div className="pl-2">• Reduced latency 40% via cach…</div>
+                  </div>
                 </div>
-                <div className={`flex items-end justify-between ${dividerClass} mt-1`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>SKILLS</span>
-                  {preview.dateAlignment === 'right' && <span className="ml-auto text-[5px] text-current/40 font-mono min-w-0 truncate">Jan 2023</span>}
+                <div className="mt-1 space-y-0.5">
+                  <div className={`flex items-center gap-1.5 ${dividerClass}`}>
+                    <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>SKILLS</span>
+                  </div>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">React · TypeScript · Node · AWS</div>
+                </div>
+                <div className="mt-1 space-y-0.5">
+                  <div className={`flex items-center gap-1.5 ${dividerClass}`}>
+                    <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>EDUCATION</span>
+                  </div>
+                  <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">B.Tech Computer Science · 2022</div>
                 </div>
               </>
             )}
           </div>
-          
-          {/* Date alignment indicator (inline for left-aligned templates) */}
-          {preview.dateAlignment === 'left' && (
-            <div className="absolute bottom-1 left-1 right-1 flex items-end justify-between px-1">
-              <div className="text-[5px] text-current/40 font-mono">Jan 2023</div>
-              <div className="text-[5px] text-current/40 font-mono">Present</div>
-            </div>
-          )}
         </div>
         
         {/* Template Info */}
@@ -437,7 +448,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
 
   return (
     <section className="card-3d p-6" aria-live="polite" aria-atomic="true" aria-labelledby="export-heading">
-      <h2 id="export-heading" className="text-xl font-semibold text-gray-900 mb-4">Export Your Resume</h2>
+      <h2 id="export-heading" className="text-xl font-semibold text-[var(--rv-text)] mb-4">Export Your Resume</h2>
       
       {/* AI Output Textarea — collapsed behind a toggle when a resume is already loaded */}
       {(!resumeData && !rawResumeText?.trim() && !aiOutput.trim()) ? (
@@ -539,12 +550,14 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         />
       </div>
 
-      {/* Export Buttons */}
-      <div className="flex flex-col sm:flex-row gap-3" role="group" aria-label="Export options">
+      {/* Export Buttons — uniform grid, no clipping, all buttons same height/radius */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full" role="group" aria-label="Export options">
+        {/* Download PDF — primary, solid teal accent */}
         <HoverFillButton
           onClick={handlePDFDownload}
           disabled={isDisabled || downloadStatus === 'pdf'}
-          className="flex-1"
+          className="w-full min-h-[44px] rounded-lg text-sm font-medium border border-[var(--rv-brand-solid)] bg-[var(--rv-brand-solid)] text-white"
+          style={{ borderRadius: '8px' }}
           aria-live="polite"
         >
           {downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
@@ -552,7 +565,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         <button
           onClick={handleDOCXDownload}
           disabled={isDisabled || downloadStatus === 'docx'}
-          className="btn-secondary flex-1"
+          className="btn-secondary w-full min-h-[44px] rounded-lg text-sm font-medium border border-[var(--rv-border)] bg-[var(--rv-card)] text-[var(--rv-ink-secondary)]"
           aria-live="polite"
         >
           <span>{downloadStatus === 'docx' ? 'Generating DOCX...' : 'Download DOCX'}</span>
@@ -560,7 +573,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         <button
           onClick={handleMarkdownDownload}
           disabled={isDisabled || downloadStatus === 'md'}
-          className="btn-secondary flex-1"
+          className="btn-secondary w-full min-h-[44px] rounded-lg text-sm font-medium border border-[var(--rv-border)] bg-[var(--rv-card)] text-[var(--rv-ink-secondary)]"
           aria-live="polite"
         >
           <span>{downloadStatus === 'md' ? 'Generating...' : 'Download Markdown'}</span>
@@ -568,7 +581,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         <button
           onClick={handleJSONDownload}
           disabled={isDisabled || downloadStatus === 'json'}
-          className="btn-secondary flex-1"
+          className="btn-secondary w-full min-h-[44px] rounded-lg text-sm font-medium border border-[var(--rv-border)] bg-[var(--rv-card)] text-[var(--rv-ink-secondary)]"
           aria-live="polite"
         >
           <span>{downloadStatus === 'json' ? 'Generating...' : 'Download JSON'}</span>
