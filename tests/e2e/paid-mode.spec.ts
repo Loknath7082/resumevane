@@ -20,7 +20,7 @@ test.describe('Full Paid Flow E2E', () => {
     // instead of the "Upgrade to Paid Mode" button (keys not provisioned).
     const unconfiguredMsg = page.locator('.bg-amber-50.border-amber-200').first();
     await expect(unconfiguredMsg).toBeVisible({ timeout: 10000 });
-    await expect(unconfiguredMsg).toContainText('Razorpay and/or Turnstile keys are not provisioned yet');
+    await expect(unconfiguredMsg).toContainText('AI Tailor Pass is coming soon');
     
     // Do NOT click through to Razorpay (payment credentials are not configured in
     // the test environment). Just verify the checkout component is present.
@@ -111,10 +111,8 @@ test.describe('Full Paid Flow E2E', () => {
     const criticalViolations = accessibilityScanResults.violations.filter(v => v.impact === 'critical');
     expect(criticalViolations).toHaveLength(0);
     
-    // Note: Serious violations exist due to pre-existing color contrast issues in the codebase
-    // These are documented and tracked separately
     const seriousViolations = accessibilityScanResults.violations.filter(v => v.impact === 'serious');
-    console.log(`Serious violations found: ${seriousViolations.length} (pre-existing color contrast issues)`);
+    expect(seriousViolations).toEqual([]);
   });
 
   test('Console has 0 errors during full flow', async ({ page }) => {

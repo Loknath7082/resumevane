@@ -9,6 +9,7 @@ build/
 security-report.md
 
 # Playwright / test artifacts
+tests/fixtures/resumes/Loknath*
 playwright-report/
 test-results/
 *.local

@@ -80,11 +80,17 @@ export function TurnstileWidget({
     return scriptLoadPromise.current;
   }, [scriptLoaded, scriptError, onError]);
 
+  useEffect(() => {
+    if (!isVisible || scriptLoaded || scriptError) return;
+    if (window.turnstile) setScriptLoaded(true);
+    else void ensureScriptLoaded().catch(() => setScriptError(true));
+  }, [isVisible, scriptLoaded, scriptError, ensureScriptLoaded]);
+
   // Render Turnstile widget when script is loaded and visible
   useEffect(() => {
     if (!scriptLoaded || !containerRef.current || widgetId || !isVisible) return;
 
-    const sitekey = import.meta.env['TURNSTILE_SITEKEY'];
+    const sitekey = import.meta.env['PUBLIC_TURNSTILE_SITEKEY'];
     if (!sitekey) {
       onError?.('Turnstile sitekey not configured');
       return;
@@ -102,6 +108,7 @@ export function TurnstileWidget({
         onError?.('Turnstile challenge failed. Please try again.');
       },
       'expired-callback': () => {
+        onSuccess?.('');
         onError?.('Turnstile token expired. Please complete the challenge again.');
       },
       tabIndex,

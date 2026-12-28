@@ -20,12 +20,8 @@ export interface ResumeValidationResult {
 // A document matching these is rejected UNLESS strong real-resume structure overrides it.
 const NON_RESUME_SIGNALS: Array<{ re: RegExp; label: string }> = [
   { re: /^\s*##\s*Prompt\b/im, label: 'a prompt/agenda section ("## Prompt")' },
-  { re: /^\s*##\s*Summary\b/im, label: 'a handoff summary section ("## Summary")' },
-  { re: /git\s+commit\b/i, label: 'a git commit reference' },
-  { re: /npm\s+run\b/i, label: 'an npm run command' },
   { re: /\bAGENTS\.md\b/i, label: 'an AGENTS.md reference' },
-  { re: /\bMilestone\b/i, label: 'a Milestone reference' },
-  { re: /```/g, label: 'a code fence' },
+  { re: /```/, label: 'a code fence' },
   { re: /^\s*#\s*(API|Design|Spec|Architecture)\b/im, label: 'an API/design/spec heading' },
 ];
 
@@ -71,7 +67,7 @@ export function validateResume(text: string, pdfItems?: PdfTextItem[]): ResumeVa
 
   if (!text || text.trim().length < 50) {
     return emptyResult(
-      "This file doesn't look like a resume — it's too short or empty. Please upload your resume (PDF, DOCX, or plain text) with Contact Info, Work Experience, Education, and Skills sections.",
+      "This file doesn't look like a resume. It's too short or empty. Please upload your resume (PDF, DOCX, or plain text) with Contact Info, Work Experience, Education, and Skills sections.",
     );
   }
 
@@ -162,17 +158,17 @@ export function validateResume(text: string, pdfItems?: PdfTextItem[]): ResumeVa
   if (!hasIdentitySignal) {
     isValidResume = false;
     warningMessage =
-      "This file doesn't look like a resume — no contact or identity information (name, email, phone, or location) was found. Please upload a proper resume with Contact Info, Work Experience, Education, and Skills sections.";
+      "This file doesn't look like a resume. No contact or identity information (name, email, phone, or location) was found. Please upload a proper resume with Contact Info, Work Experience, Education, and Skills sections.";
   } else if (hasNonResumeSignal && !resumeStructureOverrides) {
     const label = nonResumeSignalLabel(text);
     isValidResume = false;
     warningMessage =
-      `This file doesn't look like a resume — it contains ${label ?? 'non-resume content'}, which is typical of handoff, spec, or documentation files. ` +
+      `This file doesn't look like a resume. It contains ${label ?? 'non-resume content'}, which is typical of handoff, spec, or documentation files. ` +
       'Please upload a real resume with Work Experience, Education, and Skills sections.';
   } else if (!hasRealResumeStructure) {
     isValidResume = false;
     warningMessage =
-      `This file doesn't look like a resume — it's missing core resume structure. A real resume combines contact details with sections such as Work Experience/Education and Skills. ` +
+      `This file doesn't look like a resume. It's missing core resume structure. A real resume combines contact details with sections such as Work Experience/Education and Skills. ` +
       `Missing: ${missingSections.slice(0, 4).join(', ')}.`;
   } else {
     isValidResume = true;

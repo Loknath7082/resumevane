@@ -2,20 +2,19 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { generateResumePDF } from '../../lib/export/pdfmake';
-import { generateResumeDOCX } from '../../lib/export/docx';
+import { generateResumeDOCX, type ResumeWithProjects } from '../../lib/export/docx';
 import { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates } from '../../lib/export/pdfTemplates';
-import type { TemplateId, TemplateOptions } from '../../lib/export/pdfTemplates';
+import type { ParsedResumeSections, TemplateId, TemplateOptions } from '../../lib/export/pdfTemplates';
 import { exportToMarkdown, exportToJSON, generateExportFilename } from '../../lib/export/textExporters';
 import fileSaver from 'file-saver';
 import { generateFilename } from '../../lib/utils/filename';
-import type { ExportResumeData } from '../../types';
 import { loadPdfjs } from '../../lib/export/pdfExtractor';
 import { HoverFillButton } from '@/components/ui/HoverFillButton';
 
 const { saveAs } = fileSaver;
 
 interface ExportBoxProps {
-  resumeData: ExportResumeData | null;
+  resumeData: ResumeWithProjects | null;
   role: string;
   rawResumeText?: string;
 }
@@ -26,6 +25,47 @@ interface PDFVerificationResult {
   textLength?: number;
   message?: string;
   hint?: string;
+}
+
+export function isCompleteExport(text: string, data: ResumeWithProjects): boolean {
+  if (data.name === 'Your Name' || data.contact === 'email@example.com | +91-XXXXXXXXXX') return false;
+  const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const [header = '', ...sections] = text.split(/\b(PROFESSIONAL\s+SUMMARY|EXPERIENCE|EDUCATION|SKILLS|PROJECTS)\b/);
+  const identity = normalize(header);
+  if (![data.name, data.contact].every(s => s.trim() && identity.includes(normalize(s)))) return false;
+
+  const expected = [
+    ['PROFESSIONAL SUMMARY', [data.summary]],
+    ['EXPERIENCE', data.experience.flatMap(j => [j.title, j.company, j.start, j.end, ...j.bullets])],
+    ['EDUCATION', data.education.flatMap(e => [e.degree, e.school, e.year, ...(e.descriptions ?? [])])],
+    ['SKILLS', data.skills],
+    ['PROJECTS', (data.projects ?? []).flatMap(p => [p.name, p.date, ...p.descriptions])],
+  ] as const;
+  let hasCore = false;
+  for (const [heading, fields] of expected) {
+    if (!fields.some(s => s.trim())) continue;
+    const index = sections.findIndex((s, i) => i % 2 === 0 && normalize(s) === normalize(heading));
+    if (index < 0) return false;
+    const body = normalize(sections[index + 1] ?? '');
+    if (!fields.every(s => body.includes(normalize(s)))) return false;
+    if (heading !== 'PROFESSIONAL SUMMARY') hasCore = true;
+  }
+  return hasCore;
+}
+
+function exportData(data: ResumeWithProjects | null, parsed?: ParsedResumeSections): ResumeWithProjects {
+  // TemplateBuilder supplies a text preview with empty arrays until the raw resume is parsed.
+  if (data && (!parsed || data.experience.length || data.education.length || data.skills.length || data.projects?.length)) {
+    return { ...data, projects: data.projects ?? parsed?.projects };
+  }
+  if (!parsed) throw new Error('Missing resume sections');
+  return {
+    ...parsed.profile,
+    experience: parsed.experience,
+    education: parsed.education,
+    skills: [...parsed.skills.featuredSkills, ...parsed.skills.descriptions],
+    projects: parsed.projects,
+  };
 }
 
 export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
@@ -63,11 +103,12 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
 
   // Parse raw resume text for richer sections (projects, certifications, etc.)
   const parsedSections = useMemo(() => {
-    if (rawResumeText?.trim()) {
-      return parseResumeForTemplates(rawResumeText);
+    if (rawResumeText?.trim() || resumeData?.projects?.length) {
+      const parsed = parseResumeForTemplates(rawResumeText ?? '');
+      return { ...parsed, projects: resumeData?.projects ?? parsed.projects };
     }
     return undefined;
-  }, [rawResumeText]);
+  }, [rawResumeText, resumeData]);
 
   // Build template options from UI state
   const templateOptions: TemplateOptions = useMemo(() => ({
@@ -87,66 +128,26 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
     setPdfVerification({ status: 'idle' });
     
     try {
-      let pdf;
-      
-      if (sourceData) {
-        // Use template-based PDF generation
-        const context = {
-          data: sourceData,
-          options: templateOptions,
-          templateId: selectedTemplate,
-          parsedSections,
-        };
-        const docDefinition = buildResumeDocDefinition(context);
-        
-        const pdfMake = (await import('pdfmake/build/pdfmake')).default;
-        const pdfFonts = await import('pdfmake/build/vfs_fonts');
-        (pdfMake as any).vfs = (pdfFonts as any).vfs;
-        
-        pdf = pdfMake.createPdf(docDefinition);
-      } else if (sourceText) {
-        // Fallback: parse text and generate
-        const parsed = parseResumeForTemplates(sourceText);
-        const fallbackData: ExportResumeData = {
-          name: parsed.profile.name,
-          contact: parsed.profile.contact,
-          summary: parsed.profile.summary,
-          experience: parsed.experience,
-          education: parsed.education,
-          skills: [...parsed.skills.featuredSkills, ...parsed.skills.descriptions].slice(0, 20),
-        };
-        
-        const context = {
-          data: fallbackData,
-          options: templateOptions,
-          templateId: selectedTemplate,
-          parsedSections: parsed,
-        };
-        const docDefinition = buildResumeDocDefinition(context);
-        
-        const pdfMake = (await import('pdfmake/build/pdfmake')).default;
-        const pdfFonts = await import('pdfmake/build/vfs_fonts');
-        (pdfMake as any).vfs = (pdfFonts as any).vfs;
-        
-        pdf = pdfMake.createPdf(docDefinition);
-      }
+      // The installed pdfmake 0.2 runtime uses callbacks; the 0.3 typings use promises.
+      const sections = sourceData ? parsedSections : parseResumeForTemplates(sourceText);
+      const expected = exportData(sourceData, sections);
+      const context = {
+        data: expected,
+        options: templateOptions,
+        templateId: selectedTemplate,
+        parsedSections: sections,
+      };
+      const docDefinition = buildResumeDocDefinition(context);
+      const pdfMake = (await import('pdfmake/build/pdfmake')).default;
+      const pdfFonts = await import('pdfmake/build/vfs_fonts');
+      (pdfMake as any).vfs = (pdfFonts as any).vfs;
+      const pdf: { getBlob: (callback: (blob: Blob) => void) => void } = pdfMake.createPdf(docDefinition);
       
       if (!pdf) throw new Error('Failed to create PDF');
       
       const filename = generateFilename(role, 'pdf');
       
-      // Get blob for both download AND verification
-      // pdfmake v0.2.x getBlob() may require a callback; support both patterns.
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        try {
-          pdf.getBlob((b: Blob) => resolve(b));
-        } catch (err) {
-          reject(err);
-        }
-      });
-      saveAs(blob, filename);
-      setDownloadStatus('complete');
-      setTimeout(() => setDownloadStatus('idle'), 2000);
+      const blob = await new Promise<Blob>(resolve => pdf.getBlob(resolve));
       
       // --- PDF Self-Check (Reactive Resume UX) ---
       setPdfVerification({ status: 'verifying' });
@@ -170,8 +171,8 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         const textLength = fullText.trim().length;
         const pageCount = pdfDoc.numPages;
         
-        if (textLength > 100) {
-          let message = `Verified: Your exported PDF is 100% ATS-readable (${pageCount} page${pageCount !== 1 ? 's' : ''})`;
+        if (isCompleteExport(fullText, expected)) {
+          const message = `Verified: Name, contact details and core resume sections were extracted (${pageCount} page${pageCount !== 1 ? 's' : ''})`;
           let hint: string | undefined;
           
           if (pageCount > 1 && density !== 'compact') {
@@ -190,8 +191,10 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
             status: 'warning', 
             pageCount, 
             textLength,
-            message: 'PDF generated but text extraction yielded minimal content. Please verify manually.',
+            message: 'Download stopped: the PDF check could not confirm your name, contact details or all expected sections.',
           });
+          setDownloadStatus('idle');
+          return;
         }
       } catch (verifyError) {
         console.warn('PDF self-check failed:', verifyError);
@@ -200,6 +203,9 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
           message: 'PDF downloaded successfully. Self-check unavailable.',
         });
       }
+      saveAs(blob, filename);
+      setDownloadStatus('complete');
+      setTimeout(() => setDownloadStatus('idle'), 2000);
     } catch (error) {
       console.error('PDF generation failed:', error);
       setDownloadError('Failed to generate PDF. Please try again.');
@@ -214,15 +220,8 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
     setDownloadStatus('docx');
     setDownloadError(null);
     try {
-      const data = resumeData || {
-        name: 'Your Name',
-        contact: 'email@example.com | +91-XXXXXXXXXX',
-        summary: sourceText.substring(0, 500),
-        experience: [],
-        education: [],
-        skills: [],
-      };
-      const blob = await generateResumeDOCX(data);
+      const sections = resumeData ? parsedSections : parseResumeForTemplates(sourceText);
+      const blob = await generateResumeDOCX(exportData(resumeData, sections));
       const filename = generateFilename(role, 'docx');
       saveAs(blob, filename);
       setDownloadStatus('complete');
@@ -232,7 +231,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
       setDownloadStatus('error');
     }
     setTimeout(() => setDownloadStatus('idle'), 2000);
-  }, [resumeData, aiOutput, role]);
+  }, [resumeData, aiOutput, role, parsedSections]);
 
   const handleMarkdownDownload = useCallback(() => {
     const sourceText = capExportText(aiOutput.trim());
@@ -303,7 +302,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
                          'bg-current/10 rounded px-1.5 py-0.5 inline-block';
     
     // Header background treatment
-    const headerBg = preview.headerStyle === 'band' ? 'bg-[var(--rv-brand)] text-white' :
+    const headerBg = preview.headerStyle === 'band' ? 'bg-[var(--rv-action)] text-white' :
                      preview.headerStyle === 'centered' ? 'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center justify-center' :
                      preview.headerStyle === 'split' ? 'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center justify-between px-2' :
                      'bg-[var(--rv-subtle)] text-[var(--rv-ink-muted)] flex items-center pl-2';
@@ -317,7 +316,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         onClick={() => setSelectedTemplate(template.id)}
         className={`relative cursor-pointer transition-all ${isSelected ? 'ring-2 ring-[var(--rv-brand)] ring-offset-2' : 'border-2 border-[var(--rv-border)] hover:border-brand/50'} rounded-xl p-3 text-left group`}
         aria-pressed={isSelected}
-        aria-label={`Select ${template.name} template — ${bestFor}`}
+        aria-label={`Select ${template.name} template - ${bestFor}`}
       >
         {/* Mini Preview Thumbnail — realistic miniature resume skeleton */}
         <div className="mb-2 rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] overflow-hidden" style={{ aspectRatio: '210/297' }}>
@@ -350,7 +349,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
                 <div className="space-y-0.5">
                   <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mb-0.5 ${dividerClass}`}>EXPERIENCE</span>
                   <div className="text-[5px] text-current/50 leading-tight min-w-0">
-                    <div className="pl-1">• Software Engineer, TechCorp — Jan 2023</div>
+                    <div className="pl-1">• Software Engineer, TechCorp - Jan 2023</div>
                     <div className="pl-2">• Built REST APIs handling 1M req…</div>
                     <div className="pl-2">• Reduced latency 40% via cach…</div>
                   </div>
@@ -369,7 +368,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
                     <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>EXPERIENCE</span>
                   </div>
                   <div className="text-[5px] text-current/50 leading-tight min-w-0">
-                    <div className="pl-1">• Software Engineer, TechCorp — Jan 2023</div>
+                    <div className="pl-1">• Software Engineer, TechCorp - Jan 2023</div>
                     <div className="pl-2">• Built REST APIs handling 1M req…</div>
                     <div className="pl-2">• Reduced latency 40% via cach…</div>
                   </div>
@@ -400,7 +399,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         
         {/* Selection indicator */}
         {isSelected && (
-          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--rv-brand)] flex items-center justify-center">
+          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--rv-action)] flex items-center justify-center">
             <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
             </svg>
@@ -432,7 +431,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
             onClick={() => onChange(opt.value)}
             className={`px-3 py-1.5 min-h-[36px] rounded-full text-sm font-medium transition-all cursor-pointer ${
               value === opt.value
-                ? 'bg-[var(--rv-brand-solid)] text-white shadow-sm'
+                ? 'bg-[var(--rv-action)] text-white shadow-sm'
                 : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)]'
             }`}
             role="radio"
@@ -473,7 +472,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
       ) : (
         <details className="mb-6 group border border-[var(--rv-border)] rounded-lg">
           <summary className="flex items-center justify-between p-3 bg-[var(--rv-subtle)] rounded-lg cursor-pointer list-none hover:bg-[var(--rv-card)] transition-colors font-medium text-[var(--rv-ink)]">
-            <span>✓ Using your uploaded resume — Edit or paste custom text instead</span>
+            <span>✓ Using your uploaded resume - Edit or paste custom text instead</span>
             <svg className="w-4 h-4 text-[var(--rv-ink-muted)] transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
@@ -556,7 +555,7 @@ export function ExportBox({ resumeData, role, rawResumeText }: ExportBoxProps) {
         <HoverFillButton
           onClick={handlePDFDownload}
           disabled={isDisabled || downloadStatus === 'pdf'}
-          className="w-full min-h-[44px] rounded-lg text-sm font-medium border border-[var(--rv-brand-solid)] bg-[var(--rv-brand-solid)] text-white"
+          className="w-full min-h-[44px] rounded-lg text-sm font-medium bg-[var(--rv-action)] text-white"
           style={{ borderRadius: '8px' }}
           aria-live="polite"
         >

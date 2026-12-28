@@ -2,16 +2,13 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { TurnstileWidget, useTurnstileLazy } from './TurnstileWidget';
-
-interface RazorpayPaymentResponse {
-  razorpay_payment_id: string;
-  razorpay_order_id: string;
-  razorpay_signature: string;
-}
+import { generateMagicPass, hashPass } from '../../lib/crypto/magicPass';
+import { dbPromise, getMagicPass, saveMagicPass } from '../../lib/storage/idb';
+import { MagicPassModal } from './MagicPassModal';
 
 interface RazorpayCheckoutProps {
   email?: string;
-  onSuccess?: (pass: RazorpayPaymentResponse, credits: number) => void;
+  onSuccess?: (pass: string, credits: number) => void;
 }
 
 interface RazorpayOptions {
@@ -64,9 +61,59 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   // Graceful unconfigured state: when Razorpay key or Turnstile sitekey are
   // not configured yet, show a friendly user-facing message instead of a raw
   // technical error. Checkout stays unavailable until keys are provisioned.
-  const razorpayKeyId = import.meta.env['RAZORPAY_KEY_ID'];
-  const turnstileSitekey = import.meta.env['TURNSTILE_SITEKEY'];
+  const razorpayKeyId = import.meta.env['PUBLIC_RAZORPAY_KEY_ID'];
+  const turnstileSitekey = import.meta.env['PUBLIC_TURNSTILE_SITEKEY'];
   const isCheckoutConfigured = Boolean(razorpayKeyId && turnstileSitekey);
+  const [pending, setPending] = useState('');
+  const [restore, setRestore] = useState('');
+  const [active, setActive] = useState<{ pass: string; hash: string; credits: number }>();
+  const [showPass, setShowPass] = useState(false);
+  const [challenge, setChallenge] = useState(0);
+
+  useEffect(() => {
+    if (!isCheckoutConfigured) return;
+    void (async () => {
+      const db = await dbPromise;
+      const saved = await getMagicPass();
+      if (saved && saved.credits > 0) {
+        setActive(saved);
+        onSuccess?.(saved.pass, saved.credits);
+      }
+      setPending((await db.get('magicPass', 'pending'))?.pass ?? '');
+    })().catch(() => setError('Browser storage is unavailable. Enable it before paying.'));
+  }, [isCheckoutConfigured]);
+
+  async function activate(pass: string) {
+    if (!turnstileToken) {
+      showTurnstile();
+      setTurnstileError('Complete verification, then check your pass again.');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setTurnstileError(null);
+    setTurnstileToken('');
+    setChallenge(n => n + 1);
+    try {
+      const res = await fetch('/api/pass/status', { headers: {
+        Authorization: `Bearer ${pass}`, 'cf-turnstile-response': turnstileToken,
+      }, cache: 'no-store' });
+      if (!res.ok) throw new Error('Pass inactive or expired. If you just paid, wait for confirmation and check again. Do not pay twice.');
+      const { credits } = await res.json() as { credits: number };
+      const hash = await hashPass(pass);
+      await saveMagicPass(pass, hash, credits);
+      if (pending === pass) await (await dbPromise).delete('magicPass', 'pending');
+      setPending('');
+      setRestore('');
+      setActive({ pass, hash, credits });
+      setShowPass(true);
+      onSuccess?.(pass, credits);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify pass. Retry without paying again.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // Load Razorpay Checkout script on demand (when user clicks)
   const ensureScriptLoaded = useCallback((): Promise<void> => {
@@ -112,10 +159,12 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
         return;
       }
 
-      // Load script on first click
-      await ensureScriptLoaded();
-
       setLoading(true);
+      await ensureScriptLoaded();
+      const token = await generateMagicPass();
+      const db = await dbPromise;
+      setTurnstileToken('');
+      setChallenge(n => n + 1);
 
       // Call our backend to create order, sending the Turnstile token
       const response = await fetch('/api/payment/create-order', {
@@ -124,31 +173,18 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
           'Content-Type': 'application/json',
           'cf-turnstile-response': turnstileToken,
         },
+        body: JSON.stringify({ passHash: token.hash }),
       });
 
       if (!response.ok) {
         const errorData: { error?: string } = await response.json();
-        // If Turnstile is not configured server-side (500), retry without token
-        if (response.status === 500 && errorData.error?.includes('Turnstile not configured')) {
-          setTurnstileToken('');
-          const retryResponse = await fetch('/api/payment/create-order', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-          });
-          if (!retryResponse.ok) {
-            const retryData: { error?: string } = await retryResponse.json();
-            throw new Error(retryData.error || 'Failed to create order');
-          }
-          const { order_id, amount, currency } = await retryResponse.json() as CreateOrderResponse;
-          proceedToRazorpay(order_id, amount, currency);
-          return;
-        }
         throw new Error(errorData.error || 'Failed to create order');
       }
 
       const { order_id, amount, currency } = await response.json() as CreateOrderResponse;
+      // add (not put) also prevents two tabs from overwriting an unclaimed pass.
+      await db.add('magicPass', { ...token, credits: 0, createdAt: Date.now() }, 'pending');
+      setPending(token.pass);
       proceedToRazorpay(order_id, amount, currency);
     } catch (err) {
       setLoading(false);
@@ -159,7 +195,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
 
   const proceedToRazorpay = (order_id: string, amount: number, currency: string) => {
     // Get Razorpay key from environment (injected at build time)
-    const keyId = import.meta.env['RAZORPAY_KEY_ID'];
+    const keyId = razorpayKeyId;
 
     if (!keyId) {
       setLoading(false);
@@ -179,10 +215,9 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       theme: {
         color: '#2563eb',
       },
-      handler: (response) => {
-        // Payment successful - notify parent, then the webhook handles pass issuance
-        onSuccess?.(response, amount);
-        window.location.href = `/payment/success?payment_id=${response.razorpay_payment_id}`;
+      handler: () => {
+        setLoading(false);
+        setTurnstileError(null);
       },
       modal: {
         ondismiss: () => {
@@ -217,17 +252,14 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
     );
   }
 
-  // When checkout keys are not configured yet, show a friendly user-facing
-  // message instead of a raw technical error or a broken payment button.
+  // When checkout keys are not configured yet, show a clean user-facing
+  // banner instead of a raw technical error or a broken payment button.
   if (!isCheckoutConfigured) {
     return (
       <div className="space-y-3" role="status">
         <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg">
           <p className="font-medium text-amber-900">
-            Paid AI Tailor checkout is currently being finalized — Free ATS Checks and Free AI Prompts are 100% available.
-          </p>
-          <p className="text-sm text-amber-700 mt-1">
-            Razorpay and/or Turnstile keys are not provisioned yet. The paid AI Tailor pack will be available once checkout is configured.
+            AI Tailor Pass is coming soon. Free ATS checks and clean PDF/DOCX exports are ready to use now.
           </p>
         </div>
       </div>
@@ -236,6 +268,20 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
 
   return (
     <div className="space-y-4">
+      {active && <>
+        <button type="button" className="underline" onClick={() => setShowPass(true)}>Show saved Magic Pass</button>
+        <MagicPassModal {...active} isOpen={showPass} onClose={() => setShowPass(false)} />
+      </>}
+      {pending ? <div className="space-y-3">
+        <p role="status">Your pass is saved on this device. After payment, verify activation here. Keep this code private.</p>
+        <details><summary>Show recovery code</summary><code className="break-all">{pending}</code></details>
+        <button type="button" disabled={loading} className="btn-primary" onClick={() => activate(pending)}>Check payment and activate</button>
+        <button type="button" disabled={loading} className="underline" onClick={async () => {
+          if (!window.confirm('Only cancel an unpaid order. Save the recovery code first. Remove this pending pass?')) return;
+          await (await dbPromise).delete('magicPass', 'pending');
+          setPending('');
+        }}>Cancel unpaid order</button>
+      </div> : !active?.credits && (
       <button
         type="button"
         onClick={handlePayment}
@@ -252,9 +298,21 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
             Processing...
           </span>
         ) : (
-          `Upgrade to Paid Mode — ₹${import.meta.env['PUBLIC_SITE_PRICE_INR'] || 49}`
+          `Upgrade to Paid Mode - ₹${import.meta.env['PUBLIC_SITE_PRICE_INR'] || 49}`
         )}
       </button>
+      )}
+      <details>
+        <summary>Restore a Magic Pass</summary>
+        <label>Private pass code<input type="password" className="input" value={restore} onChange={e => setRestore(e.target.value.trim())} /></label>
+        <button type="button" disabled={loading || !restore} onClick={() => activate(restore)}>Verify and restore</button>
+      </details>
+      {active && <button type="button" className="underline" onClick={async () => {
+        if (!window.confirm('Save your pass code first. Remove it from this browser to use another pass?')) return;
+        await (await dbPromise).delete('magicPass', 'current');
+        setActive(undefined);
+        onSuccess?.('', 0);
+      }}>Remove saved pass</button>}
 
       {turnstileError && (
         <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg" role="alert">
@@ -265,11 +323,12 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       {/* Turnstile widget — rendered when the payment flow starts and Turnstile is active */}
       <div style={{ display: turnstileToken ? 'none' : 'block' }}>
         <TurnstileWidget
+          key={challenge}
           onSuccess={setTurnstileToken}
           onError={(err) => setTurnstileError(`Turnstile: ${err}`)}
           theme="auto"
           size="normal"
-          isVisible={turnstileVisible || !!turnstileError}
+          isVisible={turnstileVisible || !!turnstileError || !!pending}
         />
       </div>
 
@@ -282,7 +341,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       <p className="text-sm text-center text-gray-500">
         Secure payment via Razorpay. Supports UPI, Cards, NetBanking, Wallets.
         <br />
-        One-time payment. No subscription. 7 credits. No expiry.
+        One-time payment. No subscription. 7 credits valid for one year.
       </p>
 
       <p className="text-xs text-center text-gray-400">

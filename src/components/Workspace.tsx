@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { siteConfig } from '@/config/site';
+import { buildFreePrompt } from '@/lib/ai/promptTemplates';
+import { compareSkills, phraseFixes, priorities, type PriorityItem } from '@/lib/analysis/diagnostics';
 import { PDFExtractor } from './islands/PDFExtractor';
 import { ATSXRay, type ATSXRayRef } from './islands/ATSXRay';
 import { KeywordMatcher } from './islands/KeywordMatcher';
@@ -15,12 +17,12 @@ import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState'
 import { InlineError } from '@/components/ui/ErrorState';
 import type { PageData, ExportResumeData, SlopSignal } from '../types';
 import type { PdfTextItem } from './islands/PDFExtractor';
-import { extractKeywords } from '../lib/algorithms/tfidf';
+import { extractJobSkills, extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
 import { detectSlop } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
 import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
-import { parseResume } from '../lib/analysis/resumeParser';
+import type { ParsedResume } from '../lib/analysis/resumeParser';
 import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
 import {
   normalizeResumeDates,
@@ -75,6 +77,55 @@ interface JobFitItem {
   explanation: string;
 }
 
+// Plain-English labels for score breakdown rows (zero dev jargon).
+const SUB_SCORE_LABELS: Record<string, string> = {
+  contact_essentials: 'Contact & Essentials',
+  section_completeness: 'Section Structure',
+  date_consistency: 'Date Consistency',
+  parseability_readability: 'Formatting & Readability',
+  impact_language_quality: 'Impact & Language Quality',
+  keyword_match: 'Keyword Match',
+  skills_coverage: 'Skills Coverage',
+  title_match: 'Title Match',
+};
+
+export function buildWorkspaceResume(parsed: ParsedResume, rawResumeText: string, links: string[] = []) {
+  const { profile, workExperience, education, projects } = parsed;
+  const urls = [...new Set([profile.url, ...links].filter(Boolean))];
+  const skills = [...new Set([...parsed.skills.featuredSkills, ...parsed.skills.descriptions])];
+  const resumeData = {
+    name: profile.name,
+    contact: [profile.email, profile.phone, profile.location, ...urls].filter(Boolean).join(' | '),
+    summary: profile.summary,
+    experience: workExperience.map(({ jobTitle, company, date, descriptions }) => {
+      const [start = '', end = ''] = date.trim().split(/\s+to\s+|\s*[–—]\s*|\s+-\s+|(?<=\d{4})\s*-\s*(?=\d{4}|[a-z])/i, 2);
+      return { title: jobTitle, company, start, end, bullets: descriptions };
+    }),
+    education: education.map(({ degree, school, date, descriptions }) => ({ degree, school, year: date, descriptions })),
+    projects,
+    skills,
+  } satisfies ExportResumeData & { projects: ParsedResume['projects'] };
+
+  // Look for a role in the header only; mentions in the summary score separately.
+  const header = rawResumeText.trim().split(/\r?\n\s*#*\s*(?:(?:professional|career|work|technical) )?(?:summary|objective|profile|experience|skills|education|projects)\b/i, 1)[0] ?? '';
+  const title = header.split(/\r?\n/).slice(0, 5)
+    .flatMap(line => line.split('|'))
+    .map(line => line.trim())
+    .find(line => line.length < 90 && !/@|https?:/.test(line) && /\b(engineer|developer|designer|manager|analyst|scientist|specialist|architect|consultant|lead|intern|director|writer|accountant|coordinator|administrator|executive|recruiter|sre)\b/i.test(line));
+  const refinedResume = {
+    personalInfo: {
+      email: profile.email, phone: profile.phone, location: profile.location, title,
+      linkedin: urls.find(url => /linkedin\.com/i.test(url)),
+      github: urls.find(url => /github\.com/i.test(url)),
+      website: urls.find(url => !/linkedin\.com|github\.com/i.test(url)),
+    },
+    workExperience, education, personalProjects: projects,
+    additional: { technicalSkills: skills },
+    summary: profile.summary,
+  };
+  return { resumeData, rawResumeText, refinedResume };
+}
+
 export function Workspace() {
   // Core resume state
   const [resumeText, setResumeText] = useState('');
@@ -91,6 +142,22 @@ export function Workspace() {
   // Keyword matching state
   const [matchedKeywords, setMatchedKeywords] = useState<MatchedKeyword[]>([]);
   const [missingKeywords, setMissingKeywords] = useState<string[]>([]);
+  const [skillRows, setSkillRows] = useState<Awaited<ReturnType<typeof compareSkills>>>([]);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const fixes = useMemo(() => phraseFixes(resumeText), [resumeText]);
+
+  // Unquantified bullets (actual text) for the missing-metrics priority fix snippet.
+  const unquantifiedBullets = useMemo(() => {
+    return resumeText
+      .split('\n')
+      .filter((line) => /^[\s]*[•\-\*]\s/.test(line.trim()) && !/\d/.test(line))
+      .map((line) => line.trim().replace(/^[•\-\*]\s*/, '').slice(0, 90));
+  }, [resumeText]);
+  const outputText = confirmed.length ? `${resumeText}\n\nSkills\n${confirmed.join(', ')}` : resumeText;
+  useEffect(() => {
+    setConfirmed([]);
+    setSkillRows([]);
+  }, [resumeText, jdText, jdInputForKeywords]);
   const [isKeywordProcessing, setIsKeywordProcessing] = useState(false);
   const [keywordError, setKeywordError] = useState<string | null>(null);
 
@@ -99,12 +166,12 @@ export function Workspace() {
 
   // Smart prompt state
   const [generatedPrompt, setGeneratedPrompt] = useState('');
+  useEffect(() => setGeneratedPrompt(''), [outputText, jdText, jdInputForKeywords]);
   const [experienceLevel] = useState<'fresher' | 'junior' | 'senior'>('junior');
   const [promptCopied, setPromptCopied] = useState(false);
 
   // Export state
   const [exportRole, setExportRole] = useState('Software Engineer');
-  const [aiOutput, setAiOutput] = useState('');
 
   // UI state
   const [showResults, setShowResults] = useState(false);
@@ -133,6 +200,7 @@ export function Workspace() {
   // Refs for scrolling to highlights
   const atsXRayRef = useRef<ATSXRayRef>(null);
   const lastHighlightedKeyword = useRef<string | null>(null);
+  const keywordRequest = useRef(0);
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Handle PDF text extraction - DO NOT auto-switch tabs or scroll away
@@ -193,18 +261,22 @@ export function Workspace() {
 
   // Process keywords when resume or JD changes
   const processKeywords = useCallback(async () => {
+    const request = ++keywordRequest.current;
     const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
     if (!effectiveJdText || !resumeText.trim()) {
       setMatchedKeywords([]);
       setMissingKeywords([]);
       setKeywordError(null);
+      setIsKeywordProcessing(false);
       return;
     }
     setIsKeywordProcessing(true);
     setKeywordError(null);
     try {
       const keywords = await extractKeywords(effectiveJdText, 30);
-      const matches = await findMatches(resumeText, keywords);
+      const [matches, rows] = await Promise.all([findMatches(resumeText, keywords), compareSkills(resumeText, effectiveJdText)]);
+      if (request !== keywordRequest.current) return;
+      setSkillRows(rows);
 
       const matched: MatchedKeyword[] = [];
       const missing: string[] = [];
@@ -221,12 +293,13 @@ export function Workspace() {
       setMatchedKeywords(matched);
       setMissingKeywords(missing);
     } catch (error) {
+      if (request !== keywordRequest.current) return;
       const message = error instanceof Error ? error.message : 'Keyword matching failed';
       setKeywordError(message);
       setMatchedKeywords([]);
       setMissingKeywords([]);
     } finally {
-      setIsKeywordProcessing(false);
+      if (request === keywordRequest.current) setIsKeywordProcessing(false);
     }
   }, [resumeText, jdText, jdInputForKeywords]);
 
@@ -246,81 +319,29 @@ export function Workspace() {
     }
   }, [generatedPrompt]);
 
-  // Build export resume data from ACTUAL resume text or pasted tailored text
-  // NO hardcoded dummy data - if both empty, exports will be disabled in ExportBox
-  const exportResumeData = useMemo((): ExportResumeData | null => {
-    const sourceText = aiOutput.trim() || resumeText.trim();
-    if (!sourceText) return null;
-
-    const lines = sourceText.split('\n').map(l => l.trim()).filter(Boolean);
-    const name = lines[0] || 'Your Name';
-    const contact = lines.slice(1, 3).join(' | ') || 'email@example.com | +91-XXXXXXXXXX';
-
-    return {
-      name,
-      contact,
-      summary: sourceText.substring(0, 500) + (sourceText.length > 500 ? '...' : ''),
-      experience: [],
-      education: [],
-      skills: [...matchedKeywords.map(m => m.keyword), ...missingKeywords].slice(0, 15)
-    };
-  }, [resumeText, aiOutput, matchedKeywords, missingKeywords]);
+  const workspaceResume = useMemo(() => resumeValidation.parsedData
+    ? buildWorkspaceResume(resumeValidation.parsedData, resumeText, resumeLinkUrls)
+    : null, [resumeValidation.parsedData, resumeText, resumeLinkUrls]);
 
   // ATS Score computation (deterministic, runs client-side)
   // Single source of truth: parseResume() from resumeParser.ts — never the
   // removed/broken parseResumeForScoring().
   const effectiveJdTextForScore = useMemo(() => jdText.trim() || jdInputForKeywords.trim(), [jdText, jdInputForKeywords]);
   const atsScore = useMemo(() => {
-    if (!resumeText.trim()) return null;
+    if (!workspaceResume) return null;
 
     const hasJd = effectiveJdTextForScore.length > 0;
 
-    const jobKeywords: Record<string, any> = {
-      role: '',
-      required_skills: [],
-      preferred_skills: [],
-      keywords: [],
-    };
-
-    // Parse once via the single source of truth
-    const parsed = parseResume(resumeText, pdfItems.length > 0 ? pdfItems : undefined);
-
-    // Map parseResume output to the scoring input format expected by
-    // computeATSScore, preserving personalInfo.location, workExperience[].description
-    // bullets, education, skills, and projects.
-    // Derive LinkedIn / GitHub / Portfolio from parsed profile URL first, then from
-    // clickable PDF link annotations (hyperlinked text that may not appear as plain text).
-    const linkUrlLinkedin = resumeLinkUrls.find(u => /linkedin\.com/i.test(u)) ?? '';
-    const linkUrlGithub = resumeLinkUrls.find(u => /github\.com/i.test(u)) ?? '';
-    const linkUrlPortfolio = resumeLinkUrls.find(u => !/linkedin\.com|github\.com/i.test(u)) ?? '';
-    const personalInfo = {
-      email: parsed.profile.email,
-      phone: parsed.profile.phone,
-      location: parsed.profile.location,
-      linkedin:
-        (parsed.profile.url && /linkedin\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
-        linkUrlLinkedin,
-      github:
-        (parsed.profile.url && /github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
-        linkUrlGithub,
-      website:
-        (parsed.profile.url && !/linkedin\.com|github\.com/i.test(parsed.profile.url) ? parsed.profile.url : '') ||
-        linkUrlPortfolio,
-    };
-
-    const refinedResume = {
-      personalInfo,
-      workExperience: parsed.workExperience,
-      education: parsed.education,
-      personalProjects: parsed.projects,
-      additional: { technicalSkills: parsed.skills.featuredSkills },
-      summary: parsed.profile.summary,
-    };
+    const jobKeywords = hasJd ? {
+      role: jdMetadata.role,
+      ...extractJobSkills(effectiveJdTextForScore),
+      keywords: [...matchedKeywords.map(m => m.keyword), ...missingKeywords],
+    } : {};
 
     // When no JD is provided, keyword_match is null (N/A) so ATS_WEIGHTS
     // redistributes its weight across the resume-only dimensions.
     return computeATSScore(
-      refinedResume,
+      workspaceResume.refinedResume,
       jobKeywords,
       hasJd
         ? matchedKeywords.length > 0
@@ -332,7 +353,7 @@ export function Workspace() {
       resumeText, // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
       resumeLinkUrls // clickable PDF link-annotation URLs for LinkedIn / GitHub / Portfolio contact detection
     );
-  }, [resumeText, effectiveJdTextForScore, matchedKeywords, missingKeywords, resumeLinkUrls]);
+  }, [workspaceResume, resumeText, effectiveJdTextForScore, jdMetadata.role, matchedKeywords, missingKeywords, resumeLinkUrls]);
 
   // Generate smart prompt
   const handleGeneratePrompt = useCallback(() => {
@@ -340,29 +361,11 @@ export function Workspace() {
 
     const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
-    if (effectiveJdText) {
-      // Tailored prompt with JD
-      const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description:\n${effectiveJdText}\n\nMatched Keywords: ${matchedKeywords.map(m => m.keyword).join(', ')}\nMissing Keywords: ${missingKeywords.join(', ')}\nBuzzword & Cliché Signals: ${slopSignals.map(s => `${s.type} (${s.count}x)`).join(', ')}`;
-      setGeneratedPrompt(prompt);
-    } else {
-      // No-JD mode: "Fix Resume Flaws" prompt using detected resume issues
-      const missingSections: string[] = [];
-      if (!resumeValidation.hasContactInfo) missingSections.push('contact details (email, phone, location)');
-      if (!resumeValidation.hasExperience) missingSections.push('work experience');
-      if (!resumeValidation.hasEducation) missingSections.push('education');
-      if (!resumeValidation.hasSkills) missingSections.push('skills');
-
-      const slopSummary = slopSignals.length > 0
-        ? slopSignals.map(s => `- ${s.type}: ${s.count} occurrence${s.count > 1 ? 's' : ''}`).join('\n')
-        : 'No major robotic phrases or clichés detected.';
-
-      const bulletsWithoutMetrics = atsScore?.breakdown?.parseability_readability?.bulletsWithMetrics ?? 'unknown';
-
-      const prompt = `Experience Level: ${experienceLevel}\n\nResume:\n${resumeText}\n\nJob Description: (none provided — general resume improvement)\n\nDetected Resume Issues:\n- Missing sections: ${missingSections.length > 0 ? missingSections.join(', ') : 'None'}\n- Bullets without metrics: ${bulletsWithoutMetrics}\n- Weak/robotic phrases:\n${slopSummary}\n\nPlease rewrite this resume to fix the issues above. Use strong action verbs, add measurable metrics (numbers, percentages, outcomes) to every bullet, fill in any missing sections, and remove generic AI clichés. Keep it ATS-safe and honest.`;
-      setGeneratedPrompt(prompt);
-    }
+    setGeneratedPrompt(buildFreePrompt(outputText, effectiveJdText, experienceLevel,
+      matchedKeywords.map(m => m.keyword), slopSignals,
+      atsScore?.breakdown?.parseability_readability.bulletsWithMetrics));
     setPromptCopied(false);
-  }, [resumeText, jdText, jdInputForKeywords, matchedKeywords, missingKeywords, slopSignals, experienceLevel, resumeValidation, atsScore]);
+  }, [resumeText, outputText, jdText, jdInputForKeywords, matchedKeywords, slopSignals, experienceLevel, atsScore]);
 
   // Run effects
   useEffect(() => {
@@ -471,7 +474,7 @@ export function Workspace() {
                 explanation = 'Your experience meets or exceeds the requirement.';
               } else if (maxResume >= maxJd - 1 && maxJd > 0) {
                 status = 'close';
-                explanation = `You have ${maxResume} year(s) vs ${maxJd} required. This is often negotiable — worth applying.`;
+                explanation = `You have ${maxResume} year(s) vs ${maxJd} required. This is often negotiable, worth applying.`;
               } else {
                 status = 'mismatch';
                 explanation = `Role asks for ${maxJd}+ years; your resume shows ${maxResume || 'no clear match'}. Consider highlighting relevant projects or internships.`;
@@ -484,7 +487,7 @@ export function Workspace() {
             } else {
               status = resumeMatches ? 'good' : 'mismatch';
               explanation = resumeMatches
-                ? 'Entry-level language found — good match for junior roles.'
+                ? 'Entry-level language found, a good match for junior roles.'
                 : 'Role may target entry-level candidates. If you have experience, clarify your level in the resume.';
             }
 
@@ -510,10 +513,10 @@ export function Workspace() {
               const hasImmediate = resumeMatches.some(m => /immediate|now|0/.test(m));
               if (hasImmediate) {
                 status = 'good';
-                explanation = 'You\'re available immediately — matches the requirement.';
+                explanation = 'You are available immediately, which matches the requirement.';
               } else {
                 status = 'close';
-                explanation = 'Notice period mentioned. Often negotiable — mention flexibility in your cover letter.';
+                explanation = 'Notice period mentioned. It is often negotiable, so mention flexibility in your cover letter.';
               }
             } else {
               status = 'close';
@@ -550,7 +553,7 @@ export function Workspace() {
               let explanation = '';
               if (resumeMatches) {
                 status = 'good';
-                explanation = 'Work authorization mentioned — good match.';
+                explanation = 'Work authorization is mentioned, which is a good match.';
               } else {
                 status = 'mismatch';
                 explanation = 'Role may require visa sponsorship. Clarify your work authorization status.';
@@ -679,7 +682,7 @@ export function Workspace() {
                 </svg>
                 ATS Section Check
               </h3>
-              <p className="text-sm text-[var(--rv-ink-muted)] mb-4">Core sections detected by ATS parser (OpenResume algorithm)</p>
+              <p className="text-sm text-[var(--rv-ink-muted)] mb-4">Core sections detected by the resume parser.</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
                 <SectionCheckItem
                   label="Contact Info"
@@ -779,8 +782,14 @@ export function Workspace() {
                 <div className={`card p-4 border-2 ${getScoreColor(atsScore.overall_score) === 'green' ? 'border-emerald-500 dark:border-emerald-400' : getScoreColor(atsScore.overall_score) === 'amber' ? 'border-amber-500 dark:border-amber-400' : 'border-red-500 dark:border-red-400'}`}>
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="font-medium text-[var(--rv-ink)]">ATS Readability Score</h3>
-                      <p className="text-sm text-[var(--rv-ink-muted)] mt-1">How well an ATS can parse and rank your resume</p>
+                      <h3 className="font-medium text-[var(--rv-ink)]">
+                        {effectiveJdText ? 'Job Match & ATS Score' : 'Resume Readiness Score'}
+                      </h3>
+                      <p className="text-sm text-[var(--rv-ink-muted)] mt-1">
+                        {effectiveJdText
+                          ? 'How well your resume matches this job description and ATS checks'
+                          : 'How clear, complete, and ATS-friendly your resume is'}
+                      </p>
                     </div>
                     <div className="text-right">
                       <div className={`text-4xl font-bold ${getScoreColor(atsScore.overall_score) === 'green' ? 'text-emerald-600 dark:text-emerald-400' : getScoreColor(atsScore.overall_score) === 'amber' ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
@@ -794,21 +803,13 @@ export function Workspace() {
                 {/* Sub-score Breakdown Grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   {Object.entries(atsScore.sub_scores).map(([key, value]) => {
-                    const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                    const label = SUB_SCORE_LABELS[key];
                     const color = getScoreColor(value);
                     const isNa = value === null;
                     return (
                       <div
                         key={key}
-                        className={`p-3 rounded-lg border border-[var(--rv-border)] ${
-                          color === 'green'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/35'
-                            : color === 'amber'
-                              ? 'bg-amber-50 dark:bg-amber-950/35'
-                              : color === 'red'
-                                ? 'bg-red-50 dark:bg-red-950/35'
-                                : 'bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]'
-                        }`}
+                        className="py-3 border-t border-[var(--rv-border)] tabular-nums"
                       >
                         <p className="text-xs font-medium text-[var(--rv-ink-muted)] mb-1">{label}</p>
                         <div className="flex items-baseline gap-1">
@@ -818,7 +819,7 @@ export function Workspace() {
                             color === 'red' ? 'text-red-600 dark:text-red-400' :
                             'text-[var(--rv-ink-muted)]'
                           }`}>
-                            {isNa ? '—' : value}
+                            {isNa ? 'N/A' : value}
                           </span>
                           <span className="text-sm text-[var(--rv-ink-muted)]">/100</span>
                         </div>
@@ -935,7 +936,7 @@ export function Workspace() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                           </svg>
-                          <span className="font-medium text-[var(--rv-ink)]">Parseability & Readability</span>
+                          <span className="font-medium text-[var(--rv-ink)]">Formatting & Readability</span>
                           <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.parseability_readability.score) === 'green' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : getScoreColor(atsScore.breakdown.parseability_readability.score) === 'amber' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'}`}>
                             {atsScore.breakdown.parseability_readability.score}/100
                           </span>
@@ -947,7 +948,7 @@ export function Workspace() {
                       <div className="mt-3 space-y-2 text-sm">
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
-                            <p className="text-xs text-[var(--rv-ink-muted)]">Word Count <span className="text-[10px] text-[var(--rv-ink-muted)] font-normal ml-1">(Ideal: 400–800)</span></p>
+                            <p className="text-xs text-[var(--rv-ink-muted)]">Word Count <span className="text-[10px] text-[var(--rv-ink-muted)] font-normal ml-1">(Ideal: 400-800)</span></p>
                             <p className="font-medium text-[var(--rv-ink)]">{atsScore.breakdown.parseability_readability.wordCount}</p>
                           </div>
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
@@ -995,7 +996,7 @@ export function Workspace() {
                           </div>
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
                             <p className="text-xs text-[var(--rv-ink-muted)]">Strong Action Verbs</p>
-                            <p className="font-medium text-[var(--rv-ink)]">{atsScore.breakdown.impact_language_quality.strongActionVerbs}</p>
+                            <p className="font-medium text-[var(--rv-ink)]">{atsScore.breakdown.impact_language_quality.strongActionVerbs} / {atsScore.breakdown.impact_language_quality.totalBullets} bullets</p>
                           </div>
                           <div className="p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
                             <p className="text-xs text-[var(--rv-ink-muted)]">Clichés Found</p>
@@ -1008,9 +1009,45 @@ export function Workspace() {
                         </div>
                         {atsScore.breakdown.impact_language_quality.repeatedVerbCount > 0 && (
                           <p className="text-xs text-amber-600 dark:text-amber-400">
-                            ⚠ {atsScore.breakdown.impact_language_quality.repeatedVerbCount} repeated opening verb(s) — vary your action verbs
+                            ⚠ {atsScore.breakdown.impact_language_quality.repeatedVerbCount} repeated opening verb(s), vary your action verbs
                           </p>
                         )}
+                      </div>
+                    </details>
+
+                    {/* Date Consistency */}
+                    <details className="card p-4 group">
+                      <summary className="flex items-center justify-between cursor-pointer list-none">
+                        <div className="flex items-center gap-2">
+                          <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <span className="font-medium text-[var(--rv-ink)]">Date Consistency</span>
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.date_consistency.score) === 'green' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : getScoreColor(atsScore.breakdown.date_consistency.score) === 'amber' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'}`}>
+                            {atsScore.breakdown.date_consistency.score}/100
+                          </span>
+                        </div>
+                        <svg className="w-5 h-5 text-[var(--rv-ink-muted)] group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </summary>
+                      <div className="mt-3 space-y-2 text-sm">
+                        <p className="text-xs text-[var(--rv-ink-muted)]">
+                          {atsScore.breakdown.date_consistency.details.join(' ')}
+                        </p>
+                        {atsScore.breakdown.date_consistency.detectedDates.length > 0 && (
+                          <div className="mt-1 p-2 rounded bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)]">
+                            <p className="text-xs text-[var(--rv-ink-muted)] mb-1">Work-experience dates detected</p>
+                            <p className="text-xs font-mono text-[var(--rv-ink)] break-all">
+                              {atsScore.breakdown.date_consistency.detectedDates.join(', ')}
+                            </p>
+                          </div>
+                        )}
+                        <p className={`text-xs font-medium ${atsScore.breakdown.date_consistency.consistent ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                          {atsScore.breakdown.date_consistency.consistent
+                            ? 'Dates are consistent across your work experience. Year-only graduation dates in Education are not penalized.'
+                            : 'Work-experience dates use mixed formats. Standardize to a single format (e.g., "Mar 2026 - Present").'}
+                        </p>
                       </div>
                     </details>
 
@@ -1111,6 +1148,36 @@ export function Workspace() {
       case 'keywords':
         return (
           <div className="space-y-6">
+            {effectiveJdText && <>
+              <h2 className="text-xl font-semibold">Skill comparison</h2>
+              <p>Counts reflect the original resume. Confirm a missing skill only if you have used it. Checked skills go into exports and tailoring.</p>
+              {[false, true].map(soft => (
+                <div key={String(soft)} className="overflow-x-auto">
+                  <table className="skill-comparison w-full text-left">
+                    <caption className="text-left font-semibold">{soft ? 'Soft skills' : 'Hard skills'}</caption>
+                    <thead><tr>{['Keyword', 'JD Count', 'Resume Count', 'Status'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+                    <tbody>
+                      {skillRows.filter(row => row.soft === soft).map(row => (
+                        <tr key={row.keyword}>
+                          <th scope="row">{row.keyword}</th><td>{row.jd}</td><td>{row.resume}</td>
+                          <td>{row.resume ? 'Matched' : <>
+                            {confirmed.includes(row.keyword) ? 'Confirmed' : 'Missing'}
+                            <label className="flex gap-2 items-center cursor-pointer min-h-11">
+                              <input type="checkbox" checked={confirmed.includes(row.keyword)}
+                                onChange={e => setConfirmed(e.target.checked ? [...confirmed, row.keyword] : confirmed.filter(k => k !== row.keyword))} />
+                              I have this<span className="sr-only">: {row.keyword}</span>
+                            </label>
+                          </>}</td>
+                        </tr>
+                      ))}
+                      {!skillRows.some(row => row.soft === soft) && <tr><td colSpan={4}>{isKeywordProcessing ? 'Checking…' : 'No skills identified in this group.'}</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </>}
+            <details open={!effectiveJdText}>
+              <summary>All job keywords</summary>
             <KeywordMatcher
               resumeText={resumeText}
               jdText={effectiveJdText}
@@ -1119,6 +1186,7 @@ export function Workspace() {
               isProcessing={isKeywordProcessing}
               onHighlightKeyword={handleHighlightKeyword}
             />
+            </details>
 
             {/* Feature 2: JD Metadata Badge */}
             {effectiveJdText && (jdMetadata.role || jdMetadata.company || jdMetadata.jobId) && (
@@ -1222,7 +1290,19 @@ export function Workspace() {
         );
       case 'phrases':
         return (
+          <>
+          {fixes.length > 0 && <section className="mb-8">
+            <h2 className="text-xl font-semibold">Stronger wording</h2>
+            <p>Choose a verb that describes your part. What time, cost or volume changed? Use only figures you can verify.</p>
+            <ul>{fixes.map(({ sentence, phrase, index, verb }, i) => (
+              <li className="py-3 border-b border-[var(--rv-border)]" key={i}>
+                <p>{sentence.slice(0, index)}<mark>{phrase}</mark>{sentence.slice(index + phrase.length)}</p>
+                Try: <strong>{verb}</strong>{/worked on|responsible for/i.test(phrase) && ' or Automated, if you replaced manual work.'}
+              </li>
+            ))}</ul>
+          </section>}
           <SlopDetector text={resumeText} />
+          </>
         );
       case 'extra':
         return (
@@ -1378,7 +1458,7 @@ export function Workspace() {
                   <svg className="w-5 h-5 text-[var(--rv-ink-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                   </svg>
-                  Knockout Quiz — 5 Filter Questions (Optional)
+                  Knockout Quiz - 5 Filter Questions (Optional)
                 </span>
                 <svg
                   className={`w-5 h-5 text-[var(--rv-ink-muted)] transition-transform ${showKnockoutQuiz ? 'rotate-180' : ''}`}
@@ -1489,7 +1569,7 @@ export function Workspace() {
                       value={generatedPrompt}
                       readOnly
                       className="textarea font-mono text-sm min-h-[200px]"
-                      aria-label="Generated prompt — copy to use with your AI tool"
+                      aria-label="Generated prompt - copy to use with your AI tool"
                     />
                     <p className="text-xs text-[var(--rv-ink-muted)]">
                       Paste this into your preferred AI tool (ChatGPT, Claude, Gemini) to get tailored resume bullets.
@@ -1503,8 +1583,8 @@ export function Workspace() {
 
                 <div className="border-t border-[var(--rv-border)] pt-4 mt-6">
                   <h4 className="font-medium text-[var(--rv-ink)] mb-3">Download ATS-Optimized Resume</h4>
-                  {exportResumeData ? (
-                    <ExportBox resumeData={exportResumeData} role={exportRole} />
+                  {workspaceResume ? (
+                    <ExportBox resumeData={{ ...workspaceResume.resumeData, skills: [...workspaceResume.resumeData.skills, ...confirmed] }} role={exportRole} rawResumeText={outputText} />
                   ) : (
                     <div className="p-4 bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)] border border-[var(--rv-border)] rounded-lg text-center">
                       <p className="text-[var(--rv-ink-muted)] text-sm">Upload a resume or paste tailored text above to download.</p>
@@ -1516,7 +1596,7 @@ export function Workspace() {
 
               {/* Right card: AI Tailor Pack — 7 Resumes for ₹49 */}
               <section className="card p-6 border-brand/20 bg-brand/5 lg:sticky lg:top-24" aria-labelledby="ai-tailor-heading">
-                <h2 id="ai-tailor-heading" className="text-xl font-semibold text-[var(--rv-ink)] mb-4">AI Tailor Pack — 7 Resumes for ₹49</h2>
+                <h2 id="ai-tailor-heading" className="text-xl font-semibold text-[var(--rv-ink)] mb-4">AI Tailor Pack - 7 Resumes for ₹49</h2>
                 
                 <p className="text-[var(--rv-ink-muted)] text-sm mb-6">
                   Get 7 AI-tailored resumes with evidence-based rewrites, humanizer pass, side-by-side diffs, and a complete application pack. One-time payment, no subscription.
@@ -1525,7 +1605,7 @@ export function Workspace() {
                 <div className="space-y-4">
                   <RazorpayCheckout
                     onSuccess={(pass, credits) => {
-                      setIsPaidMode(true);
+                      setIsPaidMode(credits > 0);
                     }}
                   />
                 </div>
@@ -1535,7 +1615,7 @@ export function Workspace() {
                   <div className="mt-6">
                     <AITailorUI
                       isPaidMode={isPaidMode}
-                      resumeText={resumeText}
+                      resumeText={outputText}
                       jdText={jdText.trim() || jdInputForKeywords.trim()}
                     />
                   </div>
@@ -1546,10 +1626,10 @@ export function Workspace() {
                     <h4 className="font-medium text-[var(--rv-ink)] mb-2">What you get (7 credits):</h4>
                     <ul className="space-y-1 text-sm text-[var(--rv-ink-muted)]">
                       <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Evidence-based rewrite using your actual achievements</li>
-                      <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Humanizer pass — removes AI tells & clichés</li>
+                      <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Humanizer pass - removes AI tells & clichés</li>
                       <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Side-by-side diff to review every change</li>
                       <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> Complete application pack (resume + cover letter + interview prep)</li>
-                      <li className="flex items-center gap-2"><svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg> No expiry on credits — use anytime</li>
+                      <li className="flex items-center gap-2">Credits are valid for one year from purchase</li>
                     </ul>
                   </div>
                 )}
@@ -1570,23 +1650,23 @@ export function Workspace() {
       <ErrorBoundary>
         <div className="min-h-screen">
           {/* Hero Section */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20" aria-labelledby="hero-heading">
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12" aria-labelledby="hero-heading">
             <div className="max-w-3xl mx-auto text-center">
               <span className="hero-badge mb-6">FREE CHECKS RUN 100% IN YOUR BROWSER</span>
               <h1 id="hero-heading" className="text-3xl sm:text-5xl font-bold tracking-tight leading-tight">
-                Check your resume for ATS <span className="text-[var(--rv-brand-solid)]">— and see what to fix</span>
+                Check your resume for ATS and see what to fix
               </h1>
               <p className="mt-5 text-body-lg text-[var(--rv-ink-secondary)] max-w-2xl mx-auto leading-relaxed">
-                Upload your resume to find missing keywords and formatting issues in seconds — free, private, and no sign-up.
+                Upload your resume to find missing keywords and formatting issues in seconds. Free, private, and no sign-up.
               </p>
             </div>
           </section>
 
           {/* Input Workspace */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16" aria-labelledby="workspace-heading">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div className="resume-inputs">
               {/* Step 1: Upload Resume */}
-              <div className="card-3d p-6 flex flex-col lg:self-stretch">
+              <div className="flex flex-col">
                 <h2 id="workspace-heading" className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 1: Upload Resume</h2>
                 <PDFExtractor
                   onTextExtracted={handleTextExtracted}
@@ -1598,7 +1678,7 @@ export function Workspace() {
               </div>
 
               {/* Step 2: Job Description (Optional) */}
-              <div className="card-3d p-6 flex flex-col lg:self-stretch">
+              <div className="flex flex-col">
                 <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Paste Job Description (Optional)</h2>
 
                 <div className="flex flex-1 flex-col">
@@ -1613,7 +1693,7 @@ export function Workspace() {
                     aria-describedby="jd-hint"
                   />
                   <p id="jd-hint" className="mt-1.5 text-xs text-[var(--rv-ink-muted)]">
-                    Optional — adds keyword matching and job-fit insights alongside your ATS check.
+                    Optional - adds keyword matching and job-fit insights alongside your ATS check.
                   </p>
                 </div>
               </div>
@@ -1632,7 +1712,7 @@ export function Workspace() {
                 type="button"
                 onClick={handleCheckResume}
                 aria-disabled={!resumeText.trim()}
-                className={`px-7 py-3 text-base ${!resumeText.trim() ? 'opacity-60' : ''}`}
+                className="check-resume px-8 py-4 text-base font-semibold"
               >
                 <span>Check My Resume Free</span>
               </HoverFillButton>
@@ -1652,7 +1732,7 @@ export function Workspace() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen">
-        <main id="main-content">
+        <div>
           {/* Context Bar (shows when resume is loaded) */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4" aria-label="Resume status">
             {/* Feature 1: Draft Restore Bar */}
@@ -1693,7 +1773,7 @@ export function Workspace() {
                   <div className="w-2 h-2 bg-[#D97706] rounded-full" aria-hidden="true" />
                 )}
                 <span className="font-medium text-[var(--rv-ink)]">
-                  {resumeValidation.isValidResume ? 'Resume loaded' : 'Document loaded — not a valid resume'}
+                  {resumeValidation.isValidResume ? 'Resume loaded' : 'Document loaded - not a valid resume'}
                 </span>
                 <span className="text-sm text-[var(--rv-ink-muted)]">
                   ({resumeText.trim().split(/\s+/).filter(Boolean).length} words, {pageData.length} page{pageData.length !== 1 ? 's' : ''})
@@ -1724,7 +1804,33 @@ export function Workspace() {
 
           {/* Results Tabs */}
           <section id="results-tabs" ref={tabsRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8" aria-labelledby="results-heading">
-            <h2 id="results-heading" className="sr-only">Analysis Results</h2>
+            <h1 id="results-heading" className="text-2xl font-bold">Priority fixes</h1>
+            <ol aria-label="Priority fixes" className="priority-list mb-8">
+              {priorities(resumeValidation, skillRows.filter(r => !r.resume && !confirmed.includes(r.keyword)).map(r => r.keyword),
+                fixes[0]?.phrase, atsScore?.breakdown?.parseability_readability, unquantifiedBullets).map(({ level, action, tab, snippet }) => (
+                <li key={action} className="flex gap-3 py-3 border-b border-[var(--rv-border)]" role="listitem">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab);
+                      // Scroll to the matching tab section after a tick so the DOM is ready.
+                      setTimeout(() => {
+                        const anchor = document.getElementById(`tab-${tab}`);
+                        if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 0);
+                    }}
+                    className="flex w-full items-start gap-3 text-left bg-transparent border-none p-0 hover:bg-[var(--rv-subtle)] rounded transition-colors cursor-pointer"
+                    aria-label={`Priority fix: ${action}`}
+                  >
+                    <strong className="min-w-20 shrink-0" data-level={level}>{level}</strong>
+                    <span className="text-[var(--rv-ink-secondary)]">{action}</span>
+                    {snippet && (
+                      <span className="ml-2 text-xs text-[var(--rv-ink-muted)] italic">(“{snippet}”)</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ol>
 
             {/* Tab Navigation — wraps on mobile, single row on desktop */}
             <nav className="tab-list mb-6 flex flex-wrap gap-1.5 sm:gap-1 lg:flex-nowrap overflow-x-auto no-scrollbar" role="tablist" aria-label="Analysis results">
@@ -1797,7 +1903,7 @@ export function Workspace() {
               {activeTab === 'ai-tailor' && renderTabContent()}
             </div>
           </section>
-        </main>
+        </div>
 
         {/* Smooth scroll for navbar CTA and checkout links */}
         <script

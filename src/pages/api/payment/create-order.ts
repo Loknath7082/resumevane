@@ -20,17 +20,21 @@ interface PaymentEnv {
   RAZORPAY_WEBHOOK_SECRET: string;
 }
 
-export const POST: APIRoute = async ({ locals }) => {
+export const POST: APIRoute = async ({ locals, request }) => {
   const env = locals.runtime?.env as PaymentEnv;
   
-  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+  if (!env?.DB || !env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET) {
     return new Response(JSON.stringify({ error: 'Payment not configured' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
   }
   
-  // Generate unique receipt ID
+  const body = await request.json().catch(() => null) as { passHash?: string } | null;
+  const hash = body?.passHash;
+  if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+    return Response.json({ error: 'Missing pass hash' }, { status: 400 });
+  }
   const receipt = `rcpt_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
   
   try {
@@ -38,10 +42,10 @@ export const POST: APIRoute = async ({ locals }) => {
     
     // Persist the local order for atomic validation in the webhook
     const insertStmt = env.DB.prepare(`
-      INSERT INTO payment_orders (order_id, amount, currency, status, created_at)
-      VALUES (?, ?, ?, 'created', datetime('now'))
+      INSERT INTO payment_orders (order_id, amount, currency, pass_hash)
+      VALUES (?, ?, ?, ?)
     `);
-    await insertStmt.bind(order.id, order.amount, order.currency).run();
+    await insertStmt.bind(order.id, order.amount, order.currency, hash).run();
     
     return new Response(JSON.stringify({
       order_id: order.id,

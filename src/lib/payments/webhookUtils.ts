@@ -60,7 +60,7 @@ export async function verifyWebhook(payload: string, signature: string, env: Env
  * @returns true if already processed
  */
 export async function isPaymentProcessed(db: any, paymentId: string): Promise<boolean> {
-  const stmt = db.prepare('SELECT 1 FROM payments WHERE razorpay_payment_id = ?');
+  const stmt = db.prepare("SELECT 1 FROM payments WHERE razorpay_payment_id = ? AND status = 'captured'");
   const result = await stmt.bind(paymentId).first();
   return !!result;
 }
@@ -82,7 +82,7 @@ export async function recordPayment(
   rawPayload: string
 ): Promise<void> {
   const stmt = db.prepare(`
-    INSERT INTO payments (razorpay_payment_id, razorpay_order_id, status, raw_payload)
+    INSERT OR IGNORE INTO payments (razorpay_payment_id, razorpay_order_id, status, raw_payload)
     VALUES (?, ?, ?, ?)
   `);
   await stmt.bind(paymentId, orderId, status, rawPayload).run();

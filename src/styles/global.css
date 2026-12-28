@@ -13,16 +13,16 @@
   --color-ink-muted: var(--rv-ink-muted);
   --color-border: var(--rv-border);
 
-  /* Brand — Deep Teal (Monochrome Ink + Deep Teal palette) */
+  /* Cobalt links adapt to the surface; filled controls keep white ink. */
   --color-brand: var(--rv-brand);
-  --color-brand-hover: var(--rv-brand-solid);
+  --color-brand-hover: #143899;
 
   /* Semantic state colors (kept on crisp ink-aligned values) */
-  --color-success: #059669;
+  --color-success: var(--rv-success);
   --color-success-bg: rgba(5, 150, 105, 0.10);
-  --color-warning: #D97706;
+  --color-warning: var(--rv-warning);
   --color-warning-bg: rgba(217, 119, 6, 0.10);
-  --color-error: #DC2626;
+  --color-error: var(--rv-danger);
   --color-error-bg: rgba(220, 38, 38, 0.10);
 
   --font-sans: 'Inter', ui-sans-serif, system-ui;
@@ -31,33 +31,34 @@
 }
 
 /* ─────────────────────────────────────────────
-   Design tokens: Monochrome Ink + Deep Teal
+   Design tokens: Ink + Cobalt
    Light (default) on :root, Dark on html.dark
    ───────────────────────────────────────────── */
 :root {
   /* Surfaces */
-  --rv-bg: #F8F9FA;
+  --rv-bg: #FFFFFF;
   --rv-card: #FFFFFF;
   --rv-card-elevated: #FFFFFF;
   --rv-subtle: #F1F5F9;
   /* Ink */
-  --rv-ink: #0F172A;
+  --rv-ink: #10131A;
   --rv-ink-secondary: #334155;
   --rv-ink-muted: #475569;
   /* Border / brand */
-  --rv-border: rgba(15, 23, 42, 0.12);
-  --rv-border-strong: rgba(15, 23, 42, 0.24);
+  --rv-border: #CFD5DF;
+  --rv-border-strong: #717D90;
   --rv-bevel: rgba(15, 23, 42, 0.16);
   --rv-input-bg: #F8FAFC;
-  --rv-brand: #0D9488;
-  --rv-brand-solid: #0F766E;
-  --rv-brand-tint: rgba(13, 148, 136, 0.10);
+  --rv-brand: #1746C5;
+  --rv-brand-solid: #163CAD;
+  --rv-brand-tint: #E9F0FF;
+  --rv-action: #1947CB;
   /* Semantic */
-  --rv-success: #059669;
+  --rv-success: #096044;
   --rv-success-bg: rgba(5, 150, 105, 0.10);
-  --rv-warning: #D97706;
+  --rv-warning: #844100;
   --rv-warning-bg: rgba(217, 119, 6, 0.10);
-  --rv-danger: #DC2626;
+  --rv-danger: #A21B28;
   --rv-danger-bg: rgba(220, 38, 38, 0.10);
 }
 
@@ -70,21 +71,21 @@ html.dark {
   /* Ink */
   --rv-ink: #F8FAFC;
   --rv-ink-secondary: #CBD5E1;
-  --rv-ink-muted: #94A3B8;
+  --rv-ink-muted: #B4C0D1;
   /* Border / brand */
   --rv-border: rgba(255, 255, 255, 0.14);
-  --rv-border-strong: rgba(255, 255, 255, 0.24);
+  --rv-border-strong: #8492A8;
   --rv-bevel: rgba(255, 255, 255, 0.18);
   --rv-input-bg: #0D121D;
-  --rv-brand: #0D9488;
-  --rv-brand-solid: #0F766E;
-  --rv-brand-tint: rgba(13, 148, 136, 0.10);
+  --rv-brand: #A3C0FF;
+  --rv-brand-solid: #C1D3FF;
+  --rv-brand-tint: #162749;
   /* Semantic */
-  --rv-success: #10B981;
+  --rv-success: #73E5BC;
   --rv-success-bg: rgba(16, 185, 129, 0.14);
-  --rv-warning: #F59E0B;
+  --rv-warning: #FFCA79;
   --rv-warning-bg: rgba(245, 158, 11, 0.14);
-  --rv-danger: #EF4444;
+  --rv-danger: #FFA6AB;
   --rv-danger-bg: rgba(239, 68, 68, 0.14);
 }
 
@@ -155,13 +156,13 @@ html.dark {
   /* ─── Buttons ─── */
   .btn-primary {
     @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-full overflow-hidden;
-    background-color: var(--color-brand);
+    background-color: var(--rv-action);
     transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
   }
   .btn-primary::before {
     content: '';
     @apply absolute inset-0;
-    background: linear-gradient(90deg, var(--color-brand-hover), var(--color-brand));
+    background: var(--color-brand-hover);
     transform: translateX(-100%);
     transition: transform 0.3s ease;
   }
@@ -228,8 +229,8 @@ html.dark {
   }
   .hover-fill:not(:disabled):hover,
   .hover-fill:focus-visible {
-    background-color: #0D9488; /* Deep Teal fill on hover */
-    color: #FFFFFF; /* crisp white text + arrow (currentColor) on teal in both modes */
+    background-color: var(--rv-action);
+    color: #FFFFFF;
   }
   .hover-fill span {
     @apply relative z-10;
@@ -238,7 +239,7 @@ html.dark {
   .hover-fill::before {
     content: '';
     @apply absolute inset-0 rounded-full;
-    background-color: #0D9488;
+    background-color: var(--color-brand-hover);
     transform: translate(-50%, -50%) scale(0);
     transform-origin: var(--rv-fill-x, 50%) var(--rv-fill-y, 50%);
     transition: transform 0.45s ease;
@@ -282,28 +283,27 @@ html.dark {
     background-color: var(--rv-card);
     border-color: var(--rv-border);
   }
-  .card-3d {
-    @apply border rounded-xl;
-    background-color: var(--rv-card);
-    border: 1px solid var(--rv-border);
-    border-bottom: 3px solid var(--rv-bevel);
-    border-radius: 12px;
-    box-shadow: 0 1px 2px rgba(2, 6, 23, 0.06), 0 12px 26px -20px rgba(2, 6, 23, 0.45);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  .resume-inputs {
+    @apply grid grid-cols-1 lg:grid-cols-2 gap-8 py-7;
+    border-block: 1px solid var(--rv-border);
   }
-  .card-3d:hover,
-  .card-3d:focus-within {
-    border-color: var(--color-brand);
-    box-shadow: 0 1px 2px rgba(2, 6, 23, 0.06), 0 12px 26px -20px rgba(2, 6, 23, 0.45), 0 0 0 1px var(--rv-brand);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .card-3d {
-      transition: none;
-    }
-    .card-3d:hover,
-    .card-3d:focus-within {
-      transform: none;
-    }
+  .resume-inputs > * { min-width: 0; }
+  .resume-inputs [role="button"] { border-color: var(--rv-border-strong); }
+  .resume-inputs h2 { letter-spacing: -.02em; }
+  .priority-list [data-level="Critical"] { color: var(--rv-danger); }
+  .priority-list [data-level="Improve"] { color: var(--rv-brand); }
+  .priority-list [data-level="Good"] { color: var(--rv-success); }
+  .skill-comparison :is(th, td, caption) { padding: .7rem .5rem; }
+  .skill-comparison tr { border-bottom: 1px solid var(--rv-border); }
+  .skill-comparison thead { background: var(--rv-subtle); }
+  .skill-comparison { font-variant-numeric: tabular-nums; }
+  .skill-comparison input { accent-color: var(--rv-action); width: 1.1rem; height: 1.1rem; }
+  #results-tabs .card {
+    border: 0;
+    border-top: 1px solid var(--rv-border);
+    border-radius: 0;
+    padding-inline: 0;
+    background: transparent;
   }
 
   /* ─── Inputs & Textarea ─── */
@@ -349,22 +349,21 @@ html.dark {
     border-color: var(--rv-border);
   }
 
-  /* ─── Tab pills ─── */
+  /* ─── Analysis navigation ─── */
   .tab-list {
-    @apply flex flex-wrap gap-1 p-1 rounded-lg;
-    background-color: var(--rv-subtle);
-    border-color: var(--rv-border);
+    @apply flex flex-wrap gap-1;
+    border-bottom: 1px solid var(--rv-border);
   }
   .tab {
-    @apply px-4 py-2.5 text-sm font-medium rounded-md whitespace-nowrap;
+    @apply px-4 py-2.5 min-h-11 text-sm font-semibold whitespace-nowrap;
+    border-bottom: 3px solid transparent;
     color: var(--rv-ink-secondary);
     transition: color 0.15s ease, background-color 0.15s ease;
   }
   .tab-active {
-    background-color: var(--rv-card);
-    border-color: var(--rv-border);
-    color: var(--rv-ink);
-    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08);
+    background-color: var(--rv-brand-tint);
+    border-color: var(--rv-brand);
+    color: var(--rv-brand);
   }
   .tab-inactive:hover {
     background-color: var(--rv-subtle);
@@ -410,15 +409,8 @@ html.dark {
 
   /* ─── Hero badge ─── */
   .hero-badge {
-    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full;
-    background-color: rgba(255, 255, 255, 0.9);
-    backdrop-blur: sm;
-    border-color: var(--rv-border);
-    color: var(--rv-ink-secondary);
-  }
-  html.dark .hero-badge {
-    background-color: rgba(15, 23, 42, 0.8);
-    border-color: var(--rv-border);
+    @apply inline-flex text-xs font-bold tracking-widest;
+    color: var(--rv-brand);
   }
 
   /* ─── Dialog modals: prevent Tailwind preflight pinning to top-left ─── */
@@ -460,6 +452,16 @@ html.dark {
    causing spurious horizontal overflow at narrow viewports. This override keeps
    the content clipped without shifting the layout. */
 @layer utilities {
+  .switching-theme * { transition: none !important; }
+  .bg-brand.text-white { background-color: var(--rv-action); }
+  .text-amber-600 { color: var(--rv-warning); }
+  .text-emerald-600, .text-green-600 { color: var(--rv-success); }
+  .text-red-600 { color: var(--rv-danger); }
+  .text-gray-400, .text-gray-500 { color: var(--rv-ink-muted); }
+  .check-resume.hover-fill { color: white; background: var(--rv-action); border-radius: .55rem; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
   .sr-only {
     margin: 0;
   }

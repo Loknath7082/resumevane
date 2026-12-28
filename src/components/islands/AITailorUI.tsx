@@ -8,7 +8,7 @@ import { PackDownloader } from './PackDownloader';
 import { TurnstileWidget, useTurnstileLazy } from './TurnstileWidget';
 import { MagicPassModal } from './MagicPassModal';
 import { LiveRegion } from '../ui/LiveRegion';
-import { getMagicPass } from '../../lib/storage/idb.js';
+import { getMagicPass, saveMagicPass } from '../../lib/storage/idb.js';
 import { downloadCoverLetterPdf } from '../../lib/export/coverLetterPdf.js';
 import type { 
   InterviewQuestion, 
@@ -93,6 +93,8 @@ const KIT_TABS: KitTab[] = [
 
 export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdText = '' }: AITailorUIProps) {
   const [step, setStep] = useState<Step>('tone');
+  const [workflowId] = useState(() => crypto.randomUUID());
+  const [challenge, setChallenge] = useState(0);
   const [tone, setTone] = useState<'fresher' | 'junior' | 'senior'>('junior');
   const [interviewQuestions, setInterviewQuestions] = useState<InterviewQuestion[]>([]);
   const [extractedFacts, setExtractedFacts] = useState<ExtractedFact[]>([]);
@@ -156,6 +158,9 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     const passData = await getMagicPass();
     if (!passData) throw new Error('No Magic Pass found');
 
+    if (!body.turnstileToken) throw new Error('Complete verification before continuing.');
+    setTurnstileToken('');
+    setChallenge(n => n + 1);
     const response = await fetch('/api/ai/tailor', {
       method: 'POST',
       headers: {
@@ -163,7 +168,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
         'Authorization': `Bearer ${passData.pass}`,
         'cf-turnstile-response': body.turnstileToken || '',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, workflowId, turnstileToken: undefined }),
     });
 
     if (!response.ok) {
@@ -171,8 +176,13 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       throw new Error(errorData.error || 'API call failed');
     }
 
-    return response.json() as Promise<TailorAPIResponse>;
-  }, []);
+    const result = await response.json() as TailorAPIResponse;
+    if (result.credits !== undefined) {
+      await saveMagicPass(passData.pass, passData.hash, result.credits)
+        .catch(() => setError('Could not save the updated balance on this device.'));
+    }
+    return result;
+  }, [workflowId]);
 
   // Step 1: Tone Selection
   const handleToneSelect = useCallback(async (selectedTone: 'fresher' | 'junior' | 'senior') => {
@@ -190,10 +200,10 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
         turnstileToken: turnstileToken || '',
       });
 
-      if (result.interviewQuestions) {
-        setInterviewQuestions(result.interviewQuestions);
-      }
+      if (!result.interviewQuestions?.length) throw new Error('No interview questions received.');
+      setInterviewQuestions(result.interviewQuestions);
     } catch (err) {
+      setStep('tone');
       setError(err instanceof Error ? err.message : 'Failed to get interview questions');
     } finally {
       setLoading(false);
@@ -217,9 +227,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
         turnstileToken: turnstileToken || '',
       });
 
-      if (result.interviewFacts) {
-        setExtractedFacts(result.interviewFacts);
-      }
+      setExtractedFacts(answers.map(a => ({ questionId: a.questionId, fact: a.answer, confidence: 1 })));
       // If we get tailored bullets back, move to diff step
       if (result.tailoredBullets && result.tailoredBullets.length > 0) {
         setTailoredBullets(result.tailoredBullets);
@@ -315,7 +323,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
             <LiveRegion message="Step 1: Select experience level" />
             <ToneSelector 
               onSelect={handleToneSelect} 
-              disabled={loading}
+              disabled={loading || !turnstileToken}
               selected={tone}
             />
           </div>
@@ -357,7 +365,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
               <div className="mt-4 text-center">
                 <button
                   onClick={handleDiffComplete}
-                  disabled={loading}
+                  disabled={loading || !turnstileToken}
                   className="px-6 py-3 bg-brand text-white rounded-lg font-medium hover:bg-brand-hover disabled:opacity-50 transition-colors"
                 >
                   {loading ? 'Generating Application Kit...' : 'Generate Full Application Kit'}
@@ -376,7 +384,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
               <div className="flex flex-wrap gap-2 border-b border-[var(--rv-border)]" role="tablist">
                 {KIT_TABS.map((tab) => {
                   const hasContent = 
-                    (tab.id === 'resume' && tailoredBullets.length > 0) ||
+                    (tab.id === 'resume' && !!humanizedVersion) ||
                     (tab.id === 'coverLetter' && coverLetter) ||
                     (tab.id === 'interviewPrep' && interviewPrep && interviewPrep.length > 0) ||
                     (tab.id === 'hrEmail' && applicationEmail);
@@ -422,7 +430,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
                 {applicationPack && (
                   <PackDownloader pack={applicationPack} role="Tailored Resume" />
                 )}
-                {!applicationPack && tailoredBullets.length > 0 && (
+                {!applicationPack && humanizedVersion && (
                   <div className="bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl p-6">
                     <h3 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Tailored Resume Bullets</h3>
                     <div className="space-y-3 max-h-96 overflow-y-auto">
@@ -661,7 +669,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     <div className="space-y-6" role="region" aria-label="AI Tailor paid mode">
       {/* Privacy disclosure shown above the paid AI Tailor action */}
       <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-sm" role="note">
-        <span className="font-semibold">How AI Tailor works:</span> Paid AI Tailor sends your resume and job description to our AI provider to generate tailored suggestions. Nothing is stored on ResumeVane servers — free checks and free prompts run entirely in your browser.
+        <span className="font-semibold">How AI Tailor works:</span> Paid AI Tailor sends your resume and job description to our AI provider to generate tailored suggestions. Nothing is stored on ResumeVane servers. Free checks and free prompts run entirely in your browser.
       </div>
 
       {/* Feature Description - Updated for Full Application Kit */}
@@ -670,17 +678,17 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
           <svg className="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
-          Full Job Application Kit — 1 Credit = 4 Artifacts
+          Full Job Application Kit - 1 Credit = 4 Artifacts
         </h3>
         <p className="text-[var(--rv-ink-secondary)] text-sm mb-4">
           Each ₹49 AI credit generates a complete application kit in a single request:
         </p>
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-[var(--rv-ink-secondary)]">
           {[
-            'Tailored Resume — evidence-based rewrites with side-by-side diffs',
-            'Cover Letter — professional, resume-grounded, ready to send',
-            'Interview Prep — 5-6 questions with resume-grounded talking points',
-            'HR Email — concise cold-email ready for Gmail',
+            'Tailored Resume - evidence-based rewrites with side-by-side diffs',
+            'Cover Letter - professional, resume-grounded, ready to send',
+            'Interview Prep - 5-6 questions with resume-grounded talking points',
+            'HR Email - concise cold-email ready for Gmail',
           ].map((item, index) => (
             <li key={index} className="flex items-center gap-2">
               <svg className="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -749,16 +757,16 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       {/* Main Content */}
       {renderStep()}
 
-      {/* Turnstile Widget (hidden, used for token) - lazy loaded when paid mode activates */}
-      <div style={{ display: 'none' }}>
+      {step !== 'kit' && !loading && (
         <TurnstileWidget
+          key={challenge}
           onSuccess={setTurnstileToken}
           onError={(err) => setError(`Turnstile: ${err}`)}
           theme="auto"
           size="normal"
           isVisible={turnstileVisible}
         />
-      </div>
+      )}
 
       {/* Magic Pass Modal */}
       <MagicPassModal

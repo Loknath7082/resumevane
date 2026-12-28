@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 test.describe('Accessibility audit with axe-core', () => {
   const pages = [
     { path: '/', name: 'Home page' },
+    { path: '/templates', name: 'Templates page' },
     { path: '/about', name: 'About page' },
     { path: '/contact', name: 'Contact page' },
     { path: '/pricing', name: 'Pricing page' },
@@ -25,6 +26,12 @@ test.describe('Accessibility audit with axe-core', () => {
         .analyze();
       
       expect(accessibilityScanResults.violations).toEqual([]);
+      await playwrightPage.getByRole('button', { name: 'Switch to dark mode' }).click();
+      await expect(playwrightPage.locator('html')).toHaveClass(/dark/);
+      const dark = await new AxeBuilder({ page: playwrightPage })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
+        .analyze();
+      expect(dark.violations).toEqual([]);
     });
   }
 });

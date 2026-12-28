@@ -27,7 +27,7 @@ export type ToneProfile = keyof typeof TONE_PROFILES;
  * These rules are embedded in every AI tailor prompt to prevent fabrication
  */
 export const CRITICAL_TRUTHFULNESS_RULES = `
-CRITICAL TRUTHFULNESS RULES — VIOLATION CAUSES IMMEDIATE REJECTION:
+CRITICAL TRUTHFULNESS RULES: VIOLATION CAUSES IMMEDIATE REJECTION:
 1. NEVER invent any employer, company name, or organization not explicitly in the resume
 2. NEVER invent any job title, role, or position not explicitly in the resume
 3. NEVER invent any employment date, start/end month, or year not explicitly in the resume
@@ -36,15 +36,15 @@ CRITICAL TRUTHFULNESS RULES — VIOLATION CAUSES IMMEDIATE REJECTION:
 6. NEVER invent any metric, number, percentage, dollar amount, or count not explicitly in the resume or verified facts
 7. NEVER invent any project name, product name, or feature name not explicitly in the resume
 8. NEVER upgrade experience level (e.g., "Junior" → "Senior", "Intern" → "Full-time")
-9. NEVER extend employment dates or change timelines — copy date ranges exactly as they appear
+9. NEVER extend employment dates or change timelines. Copy date ranges exactly as they appear
 10. NEVER add new bullet points describing responsibilities not in the original resume
 11. ONLY rephrase existing content using the job description's terminology where evidence exists
 12. PRESERVE all proper nouns (names, companies, locations, degrees) exactly as written
-13. If a job requirement is not evidenced by the resume, OMIT it — do not fabricate alignment
+13. If a job requirement is not evidenced by the resume, OMIT it. Do not fabricate alignment
 14. Use ONLY the verified facts from <verified_facts> for quantification; never hallucinate numbers
-15. NEVER change company names, employer names, or organization names — preserve exactly
-16. NEVER change degree names, institution names, or certification names — preserve exactly
-17. NEVER add technologies/tools not in the resume — even if they are "similar" or "related"
+15. NEVER change company names, employer names, or organization names. Preserve exactly
+16. NEVER change degree names, institution names, or certification names. Preserve exactly
+17. NEVER add technologies/tools not in the resume. Even if they are "similar" or "related"
 18. NEVER inflate scope (team size, budget, revenue) beyond what is explicitly stated
 19. NEVER convert "contributed to" into "led" or "owned" without explicit evidence
 20. If uncertain about ANY fact, OMIT it rather than guess
@@ -63,7 +63,8 @@ export function buildTailorPrompt(
   jd?: string,
   tone?: ToneProfile,
   facts?: Array<{ questionId: string; fact: string }>,
-  jdMetadata?: { role?: string; company?: string; detectedFromJD?: boolean }
+  jdMetadata?: { role?: string; company?: string; detectedFromJD?: boolean },
+  acceptedBullets?: TailorOutput['tailoredBullets']
 ): string {
   // Handle both calling conventions:
   // 1. Positional: buildTailorPrompt(resume, jd, tone, facts, jdMetadata)
@@ -101,8 +102,9 @@ You are an expert resume writer for the Indian job market (Tech and Non-Tech rol
 ${CRITICAL_TRUTHFULNESS_RULES}
 Constraints:
 - Output format: JSON matching TailorOutputSchema exactly (includes tailoredBullets, toneProfile, humanizedVersion, credits, plus optional coverLetter, interviewPrep, applicationEmail)
-- Every bullet MUST follow: Action Verb + Metric + Context + Outcome
-- BANNED: em-dashes (—), buzzwords (spearheaded, leveraged, synergized, orchestrated, pioneered, revolutionized, transformed, disrupted), reveal bridges, staged openers, forced triads, inflated verbs
+- Copy each original line exactly. Reuse its vocabulary; only change the opening verb and connecting words.
+- Use Action Verb + Metric + Context + Outcome where supported. Preserve numbers exactly. Each field must be an exact excerpt of the rewrite or an empty string.
+- BANNED: em-dashes (long dash), buzzwords (spearheaded, leveraged, synergized, orchestrated, pioneered, revolutionized, transformed, disrupted), reveal bridges, staged openers, forced triads, inflated verbs
 - Use Indian English conventions: LPA/CTC, notice period, relieving letter, joining bonus, variable pay, ESOPs
 - ${toneGuidance}
 - CRITICAL: The 20 Truthfulness Rules above apply to ALL 4 outputs (Tailored Resume, Cover Letter, Interview Prep, HR Email)
@@ -150,7 +152,9 @@ Analyze the resume against the job description. Generate a complete Full Job App
    - Tone: Crisp, natural, suitable for Indian recruiters across Tech and Non-Tech roles
 
 Return ONLY valid JSON matching the schema. If any section cannot be generated truthfully, omit it rather than fabricate.
-</instructions>`;
+</instructions>
+${acceptedBullets === undefined ? 'For review return only the requested bullet fields.' : `Final kit: use ONLY these approved rewrites. Keep every other source line unchanged.
+<accepted_bullets>${escapeXml(JSON.stringify(acceptedBullets.map(b => b.tailored)))}</accepted_bullets>`}`;
 }
 
 /**
@@ -229,7 +233,8 @@ export function buildFreePrompt(
   jd: string,
   experienceLevel: 'fresher' | 'junior' | 'senior',
   matchedKeywords: string[],
-  slopSignals: Array<{ type: string; count: number }>
+  slopSignals: Array<{ type: string; count: number }>,
+  bulletsWithMetrics?: number
 ): string {
   const toneGuidance = TONE_PROFILES[experienceLevel];
   
@@ -247,12 +252,14 @@ export function buildFreePrompt(
     resume,
     '',
     'Job Description:',
-    jd,
+    jd.trim() || '(none provided, general resume improvement)',
     '',
+    'Detected Resume Issues & Checks:',
     keywordsSection,
     'Missing Keywords: N/A (free mode)',
   ];
   
+  if (bulletsWithMetrics !== undefined) sections.push(`Bullets with metrics: ${bulletsWithMetrics}`);
   if (slopSection) {
     sections.push(slopSection);
   }
@@ -272,7 +279,8 @@ export function buildFreePrompt(
     '- Never inflate scope (team size, budget, revenue) beyond what is stated',
     '- If uncertain about ANY fact, OMIT it rather than guess',
     '',
-    'Please generate tailored resume bullets that match the job description. Each bullet should follow: Action Verb + Metric + Context + Outcome.'
+    '- Never fill missing sections. Ask the candidate for missing details separately.',
+    'Rewrite existing bullets. Use Action Verb + Metric + Context + Outcome only where supported. Preserve existing numbers and omit unsupported metrics.'
   );
   
   return sections.join('\n');

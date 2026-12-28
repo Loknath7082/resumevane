@@ -47,7 +47,7 @@ describe('ATSXRay Integration', () => {
   it('renders extracted text in textarea', () => {
     render(<ATSXRay text="Extracted resume text" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
 
-    const textarea = screen.getByLabelText('ATS X-Ray view — extracted resume text');
+    const textarea = screen.getByLabelText('ATS X-Ray view - extracted resume text');
     expect(textarea).toHaveValue('Extracted resume text');
   });
 
@@ -77,7 +77,7 @@ describe('ATSXRay Integration', () => {
   it('updates text when user types in textarea', () => {
     render(<ATSXRay text="Original" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
 
-    const textarea = screen.getByLabelText('ATS X-Ray view — extracted resume text');
+    const textarea = screen.getByLabelText('ATS X-Ray view - extracted resume text');
     fireEvent.change(textarea, { target: { value: 'Modified text' } });
 
     expect(mockOnTextChange).toHaveBeenCalledWith('Modified text');
@@ -128,7 +128,7 @@ describe('ATSXRay Integration', () => {
   it('syncs localText with parent text prop changes', () => {
     const { rerender } = render(<ATSXRay text="Initial" pageData={singleColPageData} onTextChange={mockOnTextChange} />);
 
-    const textarea = screen.getByLabelText('ATS X-Ray view — extracted resume text');
+    const textarea = screen.getByLabelText('ATS X-Ray view - extracted resume text');
     expect(textarea).toHaveValue('Initial');
 
     rerender(<ATSXRay text="Updated from parent" pageData={singleColPageData} onTextChange={mockOnTextChange} />);

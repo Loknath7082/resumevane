@@ -29,7 +29,10 @@ export function ThemeToggle() {
   const toggle = useCallback(() => {
     const root = document.documentElement;
     const next = !isDark;
+    // Swap text and surfaces in the same frame to preserve contrast.
+    root.classList.add('switching-theme');
     root.classList.toggle('dark', next);
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('switching-theme')));
     localStorage.setItem('theme', next ? 'dark' : 'light');
     setIsDark(next);
   }, [isDark]);

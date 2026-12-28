@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useCallback } from 'react';
-import { saveMagicPass, getMagicPass } from '../../lib/storage/idb.js';
 
 interface MagicPassModalProps {
   isOpen: boolean;
@@ -16,30 +15,6 @@ export function MagicPassModal({ isOpen, onClose, pass, hash, credits }: MagicPa
   const previousActiveElement = useRef<HTMLElement | null>(null);
   const focusableElementsRef = useRef<HTMLElement[]>([]);
 
-  // Save to IndexedDB on mount
-  useEffect(() => {
-    if (isOpen) {
-      saveMagicPass(pass, hash, credits);
-    }
-  }, [isOpen, pass, hash, credits]);
-
-  // Cross-tab sync
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'resumevane_magic_pass' && e.newValue) {
-        try {
-          const data = JSON.parse(e.newValue);
-          // Could trigger a re-fetch or update local state
-          console.log('Magic pass updated in another tab:', data);
-        } catch {
-          // Ignore parse errors
-        }
-      }
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
 
   // Focus trap
   useEffect(() => {
@@ -129,7 +104,7 @@ export function MagicPassModal({ isOpen, onClose, pass, hash, credits }: MagicPa
             Your Magic Pass
           </h2>
           <p className="text-sm text-gray-600 mb-4">
-            Shown once — copy now and save securely. This pass will never be shown again.
+            Save this private code securely to restore your pass on another device.
           </p>
 
           {/* Pass Display */}
@@ -161,14 +136,14 @@ export function MagicPassModal({ isOpen, onClose, pass, hash, credits }: MagicPa
               Credits: <span className="font-mono">{credits}</span> / 7
             </p>
             <p className="text-xs text-green-700 mt-1">
-              Each AI tailoring uses 1 credit. No expiry.
+              Each completed kit uses 1 credit. Valid for one year from purchase.
             </p>
           </div>
 
           {/* Warning */}
           <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-sm text-amber-800">
-              ⚠️ <strong>This pass will never be shown again.</strong> Copy it now and save it securely.
+              Anyone with this code can spend your credits.
               You'll need it to access paid mode features.
             </p>
           </div>

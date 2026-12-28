@@ -60,7 +60,7 @@ export function KnockoutQuiz() {
 
   return (
     <section id="knockout-quiz" className="space-y-4" aria-live="polite">
-      <p className="text-sm text-[var(--rv-ink-secondary)]">
+      <p id="knockout-heading" className="text-sm text-[var(--rv-ink-secondary)]">
         Answer these 5 questions to filter out roles that don't match your requirements.
       </p>
 

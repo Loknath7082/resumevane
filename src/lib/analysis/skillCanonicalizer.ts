@@ -61,7 +61,7 @@ function normalizeSkill(skill: string): string {
   return skill
     .toLowerCase()
     .trim()
-    .replace(/[._]/g, '') // remove dots/underscores (node.js -> nodejs)
+    .replace(/\.$/, '')
     .replace(/\s+/g, ' ')
     .replace(/[,\-]/g, ' ') // commas/hyphens become spaces
     .replace(/\s+/g, ' ')
@@ -74,7 +74,24 @@ function normalizeSkill(skill: string): string {
  */
 export function canonicalizeSkill(skill: string): string {
   const normalized = normalizeSkill(skill);
-  return SKILL_ALIASES[normalized] ?? normalized;
+  return Object.prototype.hasOwnProperty.call(SKILL_ALIASES, normalized) ? SKILL_ALIASES[normalized]! : normalized;
+}
+
+// Match longer aliases first so "REST API" is consumed before "REST".
+const phrases = Object.keys(SKILL_ALIASES).filter(key => key.includes(' '));
+const skillToken = new RegExp(`\\b(?:${phrases.join('|')}|ci/cd)\\b|\\.?[a-z0-9_+#]+(?:\\.[a-z0-9_+#]+)*`, 'gi');
+
+export function canonicalizeSkillText(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').replace(skillToken, token => canonicalizeSkill(token));
+}
+
+export function isSkillBoundary(text: string, start: number, length: number): boolean {
+  const end = start + length;
+  return !/[\p{L}\p{N}_+#.]/u.test(text[start - 1] ?? '')
+    && !/[\p{L}\p{N}_+#]/u.test(text[end] ?? '')
+    && !(text[end] === '.' && /\w/.test(text[end + 1] ?? ''))
+    && !(text[start - 1] === '/' && text.slice(start - 3, start) === 'ci/')
+    && !(text[end] === '/' && text.slice(end, end + 3) === '/cd');
 }
 
 /**

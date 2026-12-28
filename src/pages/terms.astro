@@ -20,7 +20,8 @@ import '@/styles/global.css';
 
     <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="terms-heading" class="mb-12">
-        <h2 id="terms-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Terms of Service</h2>
+        <h1 id="terms-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Terms of Service</h1>
+        <h2 class="sr-only">Terms of use</h2>
         <p class="text-sm text-[var(--rv-ink-muted)] mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
 
         <div class="prose prose-gray max-w-none space-y-8">
@@ -49,7 +50,7 @@ import '@/styles/global.css';
             <h3 id="paid-credits-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Magic Pass Credits</h3>
             <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>₹{siteConfig.priceInr} for {siteConfig.creditsPerPack} credits</li>
-              <li>Credits never expire</li>
+              <li>Credits expire one year after purchase</li>
               <li>Stored locally in your browser (IndexedDB)</li>
               <li>No subscription, no auto-renewal</li>
               <li>Non-transferable between browsers/devices</li>
@@ -69,7 +70,7 @@ import '@/styles/global.css';
           <section aria-labelledby="disclaimer-heading">
             <h3 id="disclaimer-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Disclaimers</h3>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
-              The service is provided "as is" without warranties. We don't guarantee job interviews, ATS pass rates, or specific outcomes. Analysis results are algorithmic estimates — use your judgment.
+              The service is provided "as is" without warranties. We don't guarantee job interviews, ATS pass rates, or specific outcomes. Analysis results are algorithmic estimates; use your judgment.
             </p>
           </section>
 

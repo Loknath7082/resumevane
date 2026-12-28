@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </svg>
           <h2 className="error-fallback-title">Something went wrong</h2>
           <p className="error-fallback-message">
-            We ran into an unexpected issue. Your data is safe — this is just a display problem.
+            We ran into an unexpected issue. Your data is safe, this is just a display problem.
           </p>
           <button
             onClick={this.handleRetry}

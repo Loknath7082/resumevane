@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 interface FAQItem {
   id: string;
@@ -13,7 +13,7 @@ const FAQS: FAQItem[] = [
     id: 'data-storage',
     question: 'Is my data stored?',
     answer:
-      'Free ATS checks run 100% locally in your browser — your resume text never leaves your device. The optional paid AI Tailor transmits your resume and job description only to generate tailored bullets, and ResumeVane stores nothing on its servers.',
+      'Free checks run locally and drafts stay in your browser. Paid tailoring sends submitted resume text, job details and confirmed facts to an AI provider. ResumeVane keeps payment and credit records.',
   },
   {
     id: 'cookies-tracking',
@@ -25,58 +25,38 @@ const FAQS: FAQItem[] = [
     id: 'magic-pass',
     question: 'How does Magic Pass work?',
     answer:
-      'Magic Pass is a 7-credit pack (₹49) with no signup and no expiry. Credits are stored locally in your browser via IndexedDB.',
+      'Magic Pass includes 7 credits for ₹49, valid for one year. Save your private code to restore your pass.',
   },
   {
     id: 'free-features',
     question: 'Can I use this for free?',
     answer:
-      'Yes. All core features — PDF extraction, ATS X-Ray, keyword matching, buzzword & cliché detection, consistency check, smart prompts, and ATS-safe export — are free forever.',
+      'Yes. All core features, including PDF extraction, ATS X-Ray, keyword matching, buzzword & cliché detection, consistency check, smart prompts, and ATS-safe export, are free forever.',
   },
 ];
 
 export function FaqConsole() {
   const [activeId, setActiveId] = useState<string | null>(FAQS.length > 0 ? FAQS[0]!.id : null);
-  const [focusIndex, setFocusIndex] = useState<number>(0);
   const [isMobile, setIsMobile] = useState<boolean>(false);
-
-  // Keep focus index in sync with active item on desktop
-  useEffect(() => {
-    const idx = FAQS.findIndex((f) => f.id === activeId);
-    if (idx >= 0) setFocusIndex(idx);
-  }, [activeId]);
 
   // Detect mobile after mount to avoid SSR/client hydration mismatch
   useEffect(() => {
-    setIsMobile(typeof window !== 'undefined' && window.innerWidth < 768);
+    const update = () => setIsMobile(window.innerWidth < 768);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, []);
 
   const handleItemClick = useCallback((id: string) => {
     setActiveId((prev) => (prev === id ? null : id));
   }, []);
 
-  const handleKeydown = useCallback(
-    (e: React.KeyboardEvent, index: number) => {
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault();
-          setFocusIndex((prev) => Math.min(prev + 1, FAQS.length - 1));
-          break;
-        case 'ArrowUp':
-          e.preventDefault();
-          setFocusIndex((prev) => Math.max(prev - 1, 0));
-          break;
-        case 'Enter':
-        case ' ':
-          e.preventDefault();
-          handleItemClick(FAQS[index]!.id);
-          break;
-        default:
-          break;
-      }
-    },
-    [handleItemClick]
-  );
+  function handleKeydown(e: React.KeyboardEvent, index: number) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const next = FAQS[index + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) document.getElementById(`faq-tab-${next.id}`)?.focus();
+  }
 
   const isActive = (id: string) => activeId === id;
   const activeItem = FAQS.find((f) => f.id === activeId);
@@ -93,7 +73,7 @@ export function FaqConsole() {
       </div>
 
       {isMobile ? (
-        <div className="space-y-2" role="tablist" aria-label="FAQ accordion">
+        <div className="space-y-2" role="group" aria-label="FAQ accordion">
           {FAQS.map((item, index) => {
             const expanded = isActive(item.id);
             return (
@@ -103,7 +83,6 @@ export function FaqConsole() {
               >
                 <button
                   type="button"
-                  role="tab"
                   aria-expanded={expanded}
                   aria-controls={`faq-panel-${item.id}`}
                   id={`faq-tab-${item.id}`}
@@ -114,7 +93,6 @@ export function FaqConsole() {
                   }`}
                   onClick={() => handleItemClick(item.id)}
                   onKeyDown={(e) => handleKeydown(e, index)}
-                  tabIndex={focusIndex === index ? 0 : -1}
                 >
                   <span className="relative z-10">{item.question}</span>
                   <svg
@@ -129,8 +107,8 @@ export function FaqConsole() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                   </svg>
                 </button>
-                {expanded && (
                   <div
+                    hidden={!expanded}
                     id={`faq-panel-${item.id}`}
                     role="region"
                     aria-labelledby={`faq-tab-${item.id}`}
@@ -138,7 +116,6 @@ export function FaqConsole() {
                   >
                     <p>{item.answer}</p>
                   </div>
-                )}
               </div>
             );
           })}
@@ -146,15 +123,14 @@ export function FaqConsole() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-8">
           {/* Left: question buttons */}
-          <div className="space-y-2 lg:space-y-3" role="tablist" aria-label="FAQ questions">
+          <div className="space-y-2 lg:space-y-3" role="group" aria-label="FAQ questions">
             {FAQS.map((item, index) => {
               const expanded = isActive(item.id);
               return (
                 <button
                   type="button"
-                  role="tab"
                   aria-expanded={expanded}
-                  aria-controls={`faq-panel-${item.id}`}
+                  aria-controls="faq-answer"
                   id={`faq-tab-${item.id}`}
                   className={`w-full flex items-center justify-between px-4 py-3.5 text-left font-medium rounded-lg transition-all min-h-[44px] ${
                     expanded
@@ -163,7 +139,6 @@ export function FaqConsole() {
                   }`}
                   onClick={() => handleItemClick(item.id)}
                   onKeyDown={(e) => handleKeydown(e, index)}
-                  tabIndex={focusIndex === index ? 0 : -1}
                 >
                   <span className="relative z-10 truncate">{item.question}</span>
                   <svg
@@ -183,7 +158,7 @@ export function FaqConsole() {
           </div>
 
           {/* Right: elevated answer panel */}
-          <div className="lg:col-start-2">
+          <div id="faq-answer" className="lg:col-start-2">
             {activeId ? (
               <div
                 className="card-3d p-6 lg:p-8 h-full"

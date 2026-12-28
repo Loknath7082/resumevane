@@ -323,7 +323,7 @@ describe('atsScore - computeATSScore', () => {
     // Remaining: section_completeness 0.15 + date_consistency 0.10 + contact_essentials 0.10 +
     //   parseability_readability 0.10 + impact_language_quality 0.05 = 0.50
     // validResume: section_completeness=100, contact_essentials=100, parseability_readability=?, impact=?, date_consistency: 2 dates both 'named_year' format → 100
-    expect(result.sub_scores.date_consistency).toBe(50); // named_year vs bare-year mix
+    expect(result.sub_scores.date_consistency).toBe(50); // named_year vs numeric-range mix
     expect(result.sub_scores.section_completeness).toBe(100);
     // Fixture provides email+phone only → 2/6 = 33.3 (portfolio no longer
     // matches email domains per the tightened PORTFOLIO_RE).
@@ -364,7 +364,7 @@ describe('atsScore - getSubScoreLabel', () => {
     expect(getSubScoreLabel('section_completeness')).toBe('Section Completeness');
     expect(getSubScoreLabel('date_consistency')).toBe('Date Consistency');
     expect(getSubScoreLabel('contact_essentials')).toBe('Contact & Essentials');
-    expect(getSubScoreLabel('parseability_readability')).toBe('Parseability & Readability');
+    expect(getSubScoreLabel('parseability_readability')).toBe('Formatting & Readability');
     expect(getSubScoreLabel('impact_language_quality')).toBe('Impact & Language Quality');
   });
 });

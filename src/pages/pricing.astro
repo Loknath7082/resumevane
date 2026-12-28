@@ -21,9 +21,9 @@ import '@/styles/global.css';
 
     <main class="w-full max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="pricing-heading" class="mb-12">
-        <h2 id="pricing-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4 text-center">Simple, Transparent Pricing</h2>
-        <p class="text-center text-[var(--rv-ink-secondary)] max-w-2xl mx-auto mb-8">
-          All core features are free forever. Pay only for AI-powered tailoring and advanced evidence tools.
+        <h1 id="pricing-heading" class="text-3xl sm:text-5xl font-bold tracking-tight mb-4">Pricing &amp; Credits</h1>
+        <p class="text-[var(--rv-ink-secondary)] max-w-2xl mb-8">
+          Check and export your resume for free. <strong class="text-brand">₹{siteConfig.priceInr}</strong> buys {siteConfig.creditsPerPack} AI application kits. Each completed kit uses one credit.
         </p>
 
         <div class="overflow-x-auto">
@@ -35,28 +35,21 @@ import '@/styles/global.css';
                 <th class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 font-semibold text-brand">Paid (₹{siteConfig.priceInr} / {siteConfig.creditsPerPack} credits)</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200">
-              {siteConfig.freeFeatures.map((feature, index) => (
-                <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
-                  <td class="px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-secondary)]">{feature}</td>
-                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
-                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
-                </tr>
-              ))}
-              {siteConfig.paidFeatures.map((feature, index) => (
-                <tr class={index % 2 === 0 ? 'bg-[var(--rv-card)]' : 'bg-[var(--rv-subtle)]'}>
-                  <td class="px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-secondary)]">{feature}</td>
-                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-[var(--rv-ink-muted)]">—</td>
-                  <td class="text-center px-2.5 py-2.5 text-xs sm:text-sm sm:px-4 text-green-700 font-medium">✓ Included</td>
+            <tbody class="divide-y divide-[var(--rv-border)]">
+              {[...siteConfig.freeFeatures, ...siteConfig.paidFeatures].map((feature, index) => (
+                <tr class="text-sm">
+                  <th scope="row" class="text-left p-3 font-medium">{feature}</th>
+                  <td class="text-center p-2">{index < siteConfig.freeFeatures.length ? '✓ Included' : '-'}</td>
+                  <td class="text-center p-2 text-brand font-semibold">✓ Included</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <div class="mt-8 text-center">
+        <div class="mt-8 py-6 border-t-2 border-brand text-center">
           <p class="text-sm text-[var(--rv-ink-muted)] mb-4">
-            Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. No expiry. Stored locally in your browser.
+            Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. Valid for one year. Save your private code for recovery.
           </p>
           <div class="max-w-md mx-auto text-center pricing-cta">
             <RazorpayCheckout client:load />

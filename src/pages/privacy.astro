@@ -20,7 +20,8 @@ import '@/styles/global.css';
 
     <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
       <section aria-labelledby="privacy-heading" class="mb-12">
-        <h2 id="privacy-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Privacy Policy</h2>
+        <h1 id="privacy-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Privacy Policy</h1>
+        <h2 class="sr-only">Your data and rights</h2>
         <p class="text-sm text-[var(--rv-ink-muted)] mb-8">Last updated: {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
 
         <div class="prose prose-gray max-w-none space-y-8">
@@ -28,42 +29,41 @@ import '@/styles/global.css';
             <h3 id="data-collection-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Data We Collect</h3>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed">
               <strong>Free features collect zero personal data.</strong> Free ATS checks, PDF/DOCX parsing,
-              keyword matching, and template exports run 100% locally in your browser — your resume text and
+              keyword matching, and template exports run 100% locally in your browser. Your resume text and
               job descriptions never leave your device for free features. Nothing from free usage is sent to
               our servers, stored in databases, or logged.
             </p>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-3">
               The only exception is the optional paid AI Tailor (₹49): when you use it, your resume text and
-              job description are sent to an external AI provider to generate tailored suggestions. ResumeVane
-              itself stores nothing from that request on its own servers.
+              job description and confirmed facts are sent to an external AI provider to generate tailored suggestions. ResumeVane
+              records a workflow ID and pass hash to prevent duplicate charges.
             </p>
             <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
-              <li>No resume or JD storage for free features — ever</li>
+              <li>Your browser can store a local draft of your resume and job description.</li>
               <li>No account creation required</li>
               <li>No email collection for free features</li>
-              <li>No analytics, tracking pixels, or third-party scripts</li>
-              <li>No cookies (not even essential ones)</li>
+              <li>No analytics or tracking pixels</li>
             </ul>
           </section>
 
           <section aria-labelledby="magic-pass-heading">
             <h3 id="magic-pass-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Magic Pass Credits</h3>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
-              When you purchase a Magic Pass, the 7 credits are stored locally in your browser using IndexedDB. The purchase token is hashed with SHA-256 before being stored — we cannot reverse it to identify you. Credits never expire and are tied to your browser, not your identity.
+              Your browser saves the private Magic Pass code in IndexedDB. We store its hash, balance and expiry on the server. Your 7 credits expire one year after purchase. Save your code before clearing browser storage.
             </p>
           </section>
 
           <section aria-labelledby="third-party-heading">
             <h3 id="third-party-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Third-Party Services</h3>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
-              We use Razorpay for payment processing. When you purchase a Magic Pass, Razorpay collects payment details per their privacy policy. We receive only a confirmation webhook with the credit amount — no personal identifiers.
+              Razorpay processes payments. We verify its payment notification and record payment and order identifiers and status. Cloudflare Turnstile checks paid requests for abuse.
             </p>
           </section>
 
           <section aria-labelledby="data-retention-heading">
             <h3 id="data-retention-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Data Retention</h3>
             <p class="text-[var(--rv-ink-secondary)] leading-relaxed mt-4">
-              <strong>We retain nothing.</strong> No server logs contain your resume content. No backups of your data exist. Magic Pass credits persist in your browser until you clear browser data.
+              We keep payment and credit records separately from your resume. Clearing browser storage removes the local copy of your pass.
             </p>
           </section>
 
@@ -71,7 +71,7 @@ import '@/styles/global.css';
             <h3 id="your-rights-heading" class="text-xl font-semibold text-[var(--rv-ink)]">Your Rights</h3>
             <ul class="list-disc list-inside space-y-2 text-[var(--rv-ink-secondary)] mt-4">
               <li>Delete all local data anytime by clearing browser storage for {siteConfig.domain}</li>
-              <li>No account to delete — because we never created one</li>
+              <li>No account to delete because we never created one</li>
               <li>Request Razorpay data deletion per their policy if you made a purchase</li>
             </ul>
           </section>

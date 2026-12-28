@@ -1,3 +1,5 @@
+import { canonicalizeSkillText, isSkillBoundary } from '../analysis/skillCanonicalizer';
+
 let ahoCorasickModule: unknown = null;
 
 async function loadAhoCorasick() {
@@ -18,14 +20,25 @@ async function loadAhoCorasick() {
 export async function findMatches(text: string, keywords: string[]): Promise<Map<string, number>> {
   const AhoCorasick = (await loadAhoCorasick() as { default: new () => { add: (keyword: string) => void; build_fail: () => void; search: (text: string, callback: (keyword: string, data: unknown, offset: number) => void) => void } }).default;
   const ac = new AhoCorasick();
-  keywords.forEach((k) => ac.add(k.toLowerCase()));
+  const keys = new Map<string, Set<string>>();
+  for (const keyword of keywords) {
+    const key = keyword.trim().toLowerCase();
+    if (!key) continue;
+    const canonical = canonicalizeSkillText(key);
+    if (!keys.has(canonical)) keys.set(canonical, new Set());
+    keys.get(canonical)!.add(key);
+  }
+  for (const keyword of keys.keys()) ac.add(keyword);
   ac.build_fail();
 
   const matches = new Map<string, number>();
-  const lowerText = text.toLowerCase();
+  const lowerText = canonicalizeSkillText(text);
   
-  ac.search(lowerText, (keyword: string, _data: unknown, _offset: number) => {
-    matches.set(keyword, (matches.get(keyword) || 0) + 1);
+  ac.search(lowerText, (keyword: string, _data: unknown, offset: number) => {
+    if (!isSkillBoundary(lowerText, offset, keyword.length)) return;
+    for (const key of keys.get(keyword)!) {
+      matches.set(key, (matches.get(key) || 0) + 1);
+    }
   });
   
   return matches;

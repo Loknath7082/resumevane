@@ -68,9 +68,9 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="resume-inputs">
         {/* Step 1: Upload / Paste Resume */}
-        <section className="card p-6 flex flex-col">
+        <section className="flex flex-col">
           <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 1: Upload Resume</h2>
           <PDFExtractor
             onTextExtracted={handleTextExtracted}
@@ -81,7 +81,7 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
         </section>
 
         {/* Step 2: Optional Job Description */}
-        <section className="card p-6 flex flex-col">
+        <section className="flex flex-col">
           <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Tailor for a Role (Optional)</h2>
           <p className="text-[var(--rv-ink-muted)] text-sm mb-4">
             Paste a job description to tailor your resume for a specific role. Leave blank for a general export.
@@ -103,7 +103,7 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
 
       {/* Step 3: Pick Template & Export */}
       {resumeText.trim() || exportResumeData ? (
-        <section className="card p-6">
+        <section className="py-4">
           <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 3: Pick Template & Download</h2>
           <p className="text-[var(--rv-ink-muted)] text-sm mb-4">
             Choose an ATS-safe template and download your resume in PDF, DOCX, Markdown, or JSON.

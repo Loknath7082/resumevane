@@ -14,11 +14,10 @@
     {
       "binding": "SESSIONS",
       "id": "304dbbcfa9e7413aacac45aa619c8342"
-    },
-    {
-      "binding": "RATE_LIMITER",
-      "id": "51f7393f1335458596a0c2e62c1266f4"
     }
+  ],
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 6, "period": 60 } }
   ],
   "vars": {
     "AI_BASE_URL": "https://api.openai.com/v1",

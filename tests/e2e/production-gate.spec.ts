@@ -244,7 +244,7 @@ test.describe('Production Gate - FaqConsole accordion', () => {
       await page.goto(`${BASE_URL}/contact`);
       await page.waitForLoadState('networkidle');
 
-      const tabButtons = page.locator('[role="tab"]');
+      const tabButtons = page.locator('button[aria-controls="faq-answer"]');
       expect(await tabButtons.count()).toBeGreaterThan(0);
 
       // Click the second tab to switch active answer
@@ -263,7 +263,7 @@ test.describe('Production Gate - FaqConsole accordion', () => {
       await page.goto(`${BASE_URL}/contact`);
       await page.waitForLoadState('networkidle');
 
-      const tabButtons = page.locator('[role="tab"]');
+      const tabButtons = page.locator('button[aria-controls^="faq-panel-"]');
       expect(await tabButtons.count()).toBeGreaterThan(0);
 
       // On mobile, the first panel is expanded by default
@@ -339,7 +339,7 @@ test.describe('Production Gate - Real resume validation', () => {
     await page.locator('button:has-text("Check My Resume Free")').click();
     await page.waitForTimeout(500);
 
-    await expect(page.locator('h3:has-text("ATS Readability Score")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Resume Readiness Score")')).toBeVisible();
     expect(filterErrors(consoleErrors).length).toBe(0);
     expect(pageErrors.length).toBe(0);
   });
@@ -493,7 +493,7 @@ E-Commerce Platform (2023)
     await page.locator('button:has-text("Check My Resume Free")').click();
     await page.waitForTimeout(800);
 
-    await expect(page.locator('h3:has-text("ATS Readability Score")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Resume Readiness Score")')).toBeVisible();
     expect(filterErrors(consoleErrors).length).toBe(0);
     expect(pageErrors.length).toBe(0);
 
@@ -503,8 +503,8 @@ E-Commerce Platform (2023)
     const bannerNum = parseInt(bannerWordCount!.match(/\d+/)?.[0] || '0');
     expect(bannerNum).toBeGreaterThan(0);
 
-    // Expand Parseability & Readability to verify Word Count matches banner
-    await page.locator('text=Parseability & Readability').click({ force: true });
+    // Expand Formatting & Readability to verify Word Count matches banner
+    await page.locator('summary:has-text("Formatting & Readability")').click({ force: true });
     await page.waitForTimeout(200);
     const parseabilityWordCount = await page.locator('text=Word Count').locator('..').locator('p').last().textContent();
     const parseabilityNum = parseInt(parseabilityWordCount!.match(/\d+/)?.[0] || '0');
@@ -516,7 +516,7 @@ E-Commerce Platform (2023)
     expect(bulletNum).toBeGreaterThan(0);
 
     // Expand Impact & Language Quality to verify Strong Action Verbs > 0
-    await page.locator('text=Impact & Language Quality').click({ force: true });
+    await page.locator('text=Impact & Language Quality').first().click({ force: true });
     await page.waitForTimeout(200);
     const strongVerbsText = await page.locator('text=Strong Action Verbs').locator('..').locator('p').last().textContent();
     const strongVerbsNum = parseInt(strongVerbsText!.match(/\d+/)?.[0] || '0');
@@ -655,11 +655,11 @@ React, TypeScript, Node.js`);
     await promptButton.click();
     await page.waitForTimeout(500);
 
-    const promptTextarea = page.locator('textarea[aria-label="Generated prompt — copy to use with your AI tool"]');
+    const promptTextarea = page.locator('textarea[aria-label="Generated prompt - copy to use with your AI tool"]');
     await expect(promptTextarea).toBeVisible();
     const promptValue = await promptTextarea.inputValue();
     expect(promptValue).toContain('Detected Resume Issues');
-    expect(promptValue).toContain('(none provided — general resume improvement)');
+    expect(promptValue).toContain('(none provided, general resume improvement)');
 
     expect(filterErrors(consoleErrors).length).toBe(0);
   });

@@ -10,7 +10,7 @@
  * - Skill canonicalization (variant spellings map to canonical forms)
  */
 
-import { canonicalizeSkill } from '@/lib/analysis/skillCanonicalizer';
+import { canonicalizeSkill, canonicalizeSkillText, SKILL_ALIASES } from '@/lib/analysis/skillCanonicalizer';
 
 interface TokenizerOptions {
   stopwords?: Set<string>;
@@ -40,53 +40,33 @@ const STOPWORDS = new Set<string>([
   'think', 'thinks', 'thought', 'thinking',
   'see', 'sees', 'saw', 'seen', 'seeing',
   'come', 'comes', 'came', 'coming',
-  'go', 'goes', 'went', 'gone', 'going',
+  'goes', 'went', 'gone', 'going',
   'work', 'works', 'worked', 'working',
   'job', 'jobs', 'role', 'roles', 'position', 'positions',
   'experience', 'experienced', 'skill', 'skills', 'ability', 'abilities',
   'require', 'requires', 'required', 'requiring', 'requirement', 'requirements',
   'prefer', 'prefers', 'preferred', 'preferring', 'preference', 'preferences',
   'responsible', 'responsibility', 'responsibilities',
-  'design', 'designs', 'designed', 'designing',
-  'develop', 'develops', 'developed', 'developing', 'development',
+  'designs', 'designed', 'designing',
+  'develop', 'develops', 'developed', 'developing',
   'build', 'builds', 'built', 'building',
   'maintain', 'maintains', 'maintained', 'maintaining',
-  'manage', 'manages', 'managed', 'managing', 'management',
-  'leads', 'led', 'leading', 'leadership',
+  'manage', 'manages', 'managed', 'managing',
+  'leads', 'led', 'leading',
   'collaborate', 'collaborates', 'collaborated', 'collaborating',
   'participate', 'participates', 'participated', 'participating',
   'review', 'reviews', 'reviewed', 'reviewing',
-  'mentor', 'mentors', 'mentored', 'mentoring',
+  'mentor', 'mentors', 'mentored',
   'optimize', 'optimizes', 'optimized', 'optimizing',
-  'troubleshoot', 'troubleshoots', 'troubleshot', 'troubleshooting',
+  'troubleshoot', 'troubleshoots', 'troubleshot',
   'strong', 'proven', 'track', 'record', 'demonstrated',
   'excellent', 'good', 'great', 'solid', 'strong',
-  'communication', 'skills', 'problem', 'solving', 'analytical',
   'team', 'player', 'self', 'starter', 'motivated',
   'fast', 'paced', 'environment', 'dynamic', 'innovative',
   'cutting', 'edge', 'state', 'art', 'best', 'practices',
   'plus', 'bonus', 'nice', 'have', 'plus',
   'years', 'year', 'month', 'months', 'experience',
-  'mid', 'level', 'principal',
-  'staff', 'programmer',
-  'software', 'application', 'applications', 'system', 'systems',
-  'web', 'mobile', 'cloud', 'full-stack',
-  'api', 'apis', 'rest', 'restful', 'graphql', 'grpc',
-  'database', 'databases', 'nosql', 'query', 'queries',
-  'cloud', 'azure', 'gcp', 'google', 'cloud', 'platform',
-  'container', 'containers', 'docker', 'kubernetes', 'k8s', 'eks', 'aks', 'gke',
-  'ci', 'cd', 'cicd', 'ci/cd', 'pipeline', 'pipelines', 'jenkins', 'github', 'actions',
-  'git', 'github', 'gitlab', 'bitbucket', 'version', 'control',
-  'agile', 'scrum', 'kanban', 'sprint', 'sprints', 'standup', 'standups',
-  'test', 'tests', 'testing', 'unit', 'integration', 'e2e', 'automation',
-  'monitor', 'monitoring', 'logging', 'observability', 'prometheus', 'grafana',
-  'terraform', 'ansible', 'infrastructure', 'code', 'iac',
-  'kafka', 'rabbitmq', 'mq', 'message', 'queue', 'event', 'driven',
-  'microservice', 'microservices', 'service', 'services', 'architecture',
-  'scalable', 'scalability', 'performance', 'optimization', 'latency',
-  'throughput', 'reliability', 'availability', 'fault', 'tolerance',
-  'security', 'secure', 'authentication', 'authorization', 'oauth', 'jwt',
-  'encryption', 'compliance', 'audit', 'vulnerability', 'penetration',
+  'level', 'qualifications', 'qualification',
 ]);
 
 /**
@@ -191,15 +171,8 @@ function stemWord(word: string): string {
 function tokenize(text: string, options: TokenizerOptions = {}): string[] {
   const { stopwords = STOPWORDS, stem = true } = options;
   
-  // Regex to match:
-  // - Technical terms with dots/slashes/plus: Node.js, CI/CD, C++, C#, .NET, ASP.NET, React.js
-  // - Email-like patterns
-  // - Version numbers: 1.0, 2.5.1
-  // - Regular words with apostrophes: don't, can't
-  // - Regular words
-  // Order matters: contractions first, then technical terms (including CI/CD), then regular words
-  // CI/CD needs special handling - it's uppercase with slash
-  const tokenRegex = /[A-Za-z]+'[A-Za-z]+|[A-Z]{2,}\/[A-Z]{2,}|[A-Za-z][A-Za-z0-9_+#]*(\.[A-Za-z0-9_+#]+)*(\/[A-Za-z0-9_+#]+)*|[A-Za-z]{2,}/g;
+  // Keep CI/CD intact while splitting alternatives like React/TypeScript.
+  const tokenRegex = /[a-z]+'[a-z]+|ci\/cd|\.?[a-z][a-z0-9_+#]*(?:\.[a-z0-9_+#]+)*/gi;
   
   // Known technical acronyms that should not be stemmed
   const TECH_ACRONYMS = new Set([
@@ -225,7 +198,7 @@ function tokenize(text: string, options: TokenizerOptions = {}): string[] {
     if (stopwords.has(token)) continue;
     
     // Skip very short tokens (but keep known tech abbreviations)
-    if (token.length <= 2 && !['js', 'ts', 'go', 'py', 'rb', 'cs', 'fs', 'db', 'ci', 'cd', 'ai', 'ml', 'dl', 'ui', 'ux', 'api', 'sdk', 'cli', 'ide', 'orm', 'sql', 'nosql', 'aws', 'gcp', 'ci', 'cd'].includes(token)) {
+    if (token.length <= 2 && !TECH_ACRONYMS.has(token) && !['c', 'c#', 'r', 'mq'].includes(token)) {
       continue;
     }
     
@@ -233,7 +206,7 @@ function tokenize(text: string, options: TokenizerOptions = {}): string[] {
     if (/^\d+$/.test(token)) continue;
     
     // Don't stem technical terms (contain dots, slashes, plus, hash, etc.) or known acronyms
-    const isTechnicalTerm = /[\.\/\+\#]/.test(token) || TECH_ACRONYMS.has(token);
+    const isTechnicalTerm = /[./+#]/.test(token) || TECH_ACRONYMS.has(token) || knownSkills.has(token);
     const finalToken = stem && !isTechnicalTerm ? stemWord(token) : token;
     tokens.push(finalToken);
   }
@@ -288,8 +261,8 @@ export async function extractKeywords(jdText: string, topN = 30): Promise<string
     return [];
   }
   
-  // Tokenize the document
-  const tokens = tokenize(jdText);
+  // Rank canonical spellings together without stemming technology names.
+  const tokens = tokenize(canonicalizeSkillText(jdText), { stem: false }).map(canonicalizeSkill);
   
   if (tokens.length === 0) {
     return [];
@@ -310,24 +283,52 @@ export async function extractKeywords(jdText: string, topN = 30): Promise<string
   }
   
   // Sort by score descending and return top N
-  const sortedTerms = Array.from(tfidfScores.entries())
+  return Array.from(tfidfScores.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, topN)
     .map(([term]) => term);
-  
-  // Map stemmed terms back to original form for readability
-  // We'll find the original form in the text
-  const originalTerms = new Map<string, string>();
-  const originalTokens = tokenize(jdText, { stem: false });
-  
-  for (const orig of originalTokens) {
-    const stemmed = stemWord(orig);
-    if (!originalTerms.has(stemmed)) {
-      originalTerms.set(stemmed, orig);
+}
+
+// Use section headings for lists; in unrestricted prose only count recognizable
+// technologies, so company names and job-title words don't dilute coverage.
+const knownSkills = new Set([
+  ...Object.values(SKILL_ALIASES),
+  'java', 'sql', 'nosql', 'mysql', 'redis', 'azure', 'gcp', 'git', 'terraform',
+  'kafka', 'graphql', 'grpc', 'jenkins', 'gitlab', 'ansible', 'prometheus', 'grafana',
+  'c', 'c++', 'c#', '.net', 'go', 'rust', 'ruby', 'php', 'html', 'css', 'angular',
+  'vue', 'django', 'flask', 'spring boot', 'github actions', 'machine learning',
+  'agile', 'scrum', 'kanban', 'excel', 'figma', 'power bi', 'tableau',
+]);
+
+export function extractJobSkills(jd: string) {
+  const required = new Set<string>();
+  const preferred = new Set<string>();
+  let section: Set<string> | undefined;
+  for (const raw of jd.split(/[\n;]+|\.\s+/)) {
+    let line = raw.trim().replace(/^[-•*#]+\s*/, '');
+    const heading = line.match(/^(required|minimum|essential|must[- ]have|preferred|optional|nice[- ]to[- ]have|bonus|technical|key)?\s*(skills?|requirements?|qualifications?|technologies|tech stack)?\s*(?::|$)/i);
+    if (heading && (heading[1] || heading[2])) {
+      section = /preferred|optional|nice|bonus/i.test(heading[0]) ? preferred : required;
+      line = line.slice(heading[0].length);
+    } else if (/^(responsibilities|benefits|about|duties|what you'll do|role|job title)\b/i.test(line)) {
+      section = undefined;
+      continue;
+    }
+    for (const part of line.split(/[,|()]|\b(?:and|or)\b/gi)) {
+      const target = /\b(preferred|optional|bonus|nice to have|a plus)\b/i.test(part) ? preferred : section ?? required;
+      const tokens = tokenize(canonicalizeSkillText(part), { stem: false });
+      if (!tokens.length) continue;
+      const phrase = tokens.join(' ');
+      if (knownSkills.has(phrase)) {
+        target.add(phrase);
+      } else {
+        const skills = tokens.map(canonicalizeSkill).filter(token => knownSkills.has(token));
+        if (skills.length) skills.forEach(skill => target.add(skill));
+        else if (section && tokens.length <= 3) target.add(phrase);
+      }
     }
   }
-  
-  return sortedTerms.map(term => canonicalizeSkill(originalTerms.get(term) || term));
+  return { required_skills: [...required], preferred_skills: [...preferred] };
 }
 
 /**

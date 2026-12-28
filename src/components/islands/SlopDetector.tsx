@@ -37,7 +37,7 @@ const SIGNAL_LABELS: Record<SlopSignal['type'], string> = {
 };
 
 const SIGNAL_EXPLANATIONS: Record<SlopSignal['type'], string> = {
-  'em-dash': 'Too many em-dashes (—) can make writing feel disjointed. Use commas or periods instead.',
+  'em-dash': 'Too many em-dashes (long dash) can make writing feel disjointed. Use commas or periods instead.',
   'buzzword': 'Buzzwords like "synergy", "leverage", "disrupt" dilute your impact. Use concrete verbs.',
   'reveal-bridge': 'Phrases like "not only... but also", "it\'s not X, it\'s Y" read as filler. Be direct.',
   'staged-opener': 'Openers like "In today\'s world", "As a professional" add no value. Start with your point.',

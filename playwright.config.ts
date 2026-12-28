@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321';
+const browserSpecs = ['tests/e2e/*.spec.ts', 'tests/accessibility.spec.ts', 'tests/workspace.spec.ts'];
 
 export default defineConfig({
   testDir: './tests',
@@ -17,12 +18,12 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: 'tests/e2e/*.spec.ts',
+      testMatch: browserSpecs,
     },
     {
       name: 'mobile-chrome',
       use: { ...devices['Pixel 5'] },
-      testMatch: 'tests/e2e/*.spec.ts',
+      testMatch: browserSpecs,
     },
     {
       name: 'production-gate',

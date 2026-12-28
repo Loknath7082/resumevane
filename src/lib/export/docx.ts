@@ -1,4 +1,7 @@
 import type { ExportResumeData } from '../../types';
+import type { Project } from '../analysis/resumeParser';
+
+export type ResumeWithProjects = ExportResumeData & { projects?: Project[] };
 
 let docxModule: unknown = null;
 
@@ -8,7 +11,7 @@ async function loadDocx() {
   return docxModule;
 }
 
-export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> {
+export async function generateResumeDOCX(data: ResumeWithProjects): Promise<Blob> {
   const { Document, Packer, Paragraph, TextRun, HeadingLevel } = await loadDocx() as { Document: new (options: unknown) => { blob: Promise<Blob> }; Packer: { toBlob: (doc: unknown) => Promise<Blob> }; Paragraph: new (options: unknown) => unknown; TextRun: new (options: unknown) => unknown; HeadingLevel: Record<string, unknown> };
   
   const doc = new Document({
@@ -80,6 +83,16 @@ export async function generateResumeDOCX(data: ExportResumeData): Promise<Blob> 
               })
             ),
           ]),
+          ...(data.projects?.length ? [
+            new Paragraph({ text: 'PROJECTS', heading: HeadingLevel['HEADING_2'] }),
+            ...data.projects.flatMap(project => [
+              new Paragraph({ children: [new TextRun({ text: project.name, bold: true })] }),
+              ...(project.date ? [new Paragraph({
+                children: [new TextRun({ text: project.date, size: 20, color: '666666' })],
+              })] : []),
+              ...project.descriptions.map(text => new Paragraph({ text, bullet: { level: 0 } })),
+            ]),
+          ] : []),
           new Paragraph({
             text: 'EDUCATION',
             heading: HeadingLevel['HEADING_2'],

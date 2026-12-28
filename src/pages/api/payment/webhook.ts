@@ -10,7 +10,6 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { verifyWebhook, isPaymentProcessed, recordPayment } from '../../../lib/payments/webhookUtils.js';
-import { generateMagicPass, hashPass } from '../../../lib/crypto/magicPass.js';
 
 interface RazorpayWebhookPayload {
   payload: {
@@ -92,15 +91,17 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
     });
   }
 
-  // Record payment for idempotency
-  await recordPayment(DB, paymentId, orderId, status, rawBody);
+  // Keep retries possible until the activation trigger succeeds. Omit payer data.
+  await recordPayment(DB, paymentId, orderId, status === 'captured' ? 'pending' : status, '{}');
   
   // Handle payment status
   if (status === 'captured') {
     // F-02 + Local order binding: atomically validate and claim the local order
     // before issuing a Magic Pass. Reject unknown or already-paid orders.
     const claimStmt = DB.prepare(`
-      UPDATE payment_orders SET status = 'paid' WHERE order_id = ? AND status = 'created' RETURNING order_id
+      UPDATE payment_orders SET status = 'paid'
+      WHERE order_id = ? AND status = 'created' AND pass_hash IS NOT NULL
+      AND amount = 4900 AND currency = 'INR' RETURNING order_id
     `);
     const claimed = await claimStmt.bind(orderId).first();
     if (!claimed) {
@@ -112,26 +113,15 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
           headers: { 'Content-Type': 'application/json' },
         });
       }
+      if (existing.status === 'created') {
+        return Response.json({ error: 'Order missing pass binding; manual recovery required' }, { status: 503 });
+      }
       return new Response(JSON.stringify({ error: 'Order already processed' }), {
         status: 409,
         headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    // Generate Magic Pass — only the hash is stored/used; the raw token is
-    // never returned in this webhook response (see security finding C-1).
-    const { hash } = await generateMagicPass();
-    
-    // Store pass hash in database
-    const expiresAt = new Date();
-    expiresAt.setFullYear(expiresAt.getFullYear() + 1); // 1 year expiry
-    
-    const insertStmt = DB.prepare(`
-      INSERT INTO passes (token_hash, credits, expires_at)
-      VALUES (?, 7, ?)
-    `);
-    await insertStmt.bind(hash, expiresAt.toISOString()).run();
-    
     // C-1: Minimal acknowledgment only — never leak the raw Magic Pass token.
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,

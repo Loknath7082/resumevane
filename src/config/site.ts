@@ -8,7 +8,7 @@ export const siteConfig = {
   priceInr: 49,
   creditsPerPack: 7,
   freeFeatures: [
-    'Upload PDF or DOCX (up to 5MB) — text extracted in your browser',
+    'Upload PDF or DOCX (up to 5MB), text extracted in your browser',
     'ATS X-Ray: see exactly what recruiters see',
     'Keyword match against job descriptions',
     'Indian market fit questionnaire (5 questions)',
@@ -23,7 +23,7 @@ export const siteConfig = {
     'Humanizer: strip buzzwords and clichés from your writing',
     'Side-by-side diff: accept or reject each change',
     'Application pack: tailored resume, LinkedIn sync, outreach draft, interview prep',
-    'Magic Pass: 7 credits for ₹49, no signup, no expiry, stored locally',
+    'Magic Pass: 7 credits for ₹49, no signup, valid for one year',
   ],
   compliance: {
     about: 'About ResumeVane',

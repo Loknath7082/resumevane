@@ -16,7 +16,7 @@
  */
 
 // Skill canonicalization for variant-spelling matching
-import { canonicalizeSkill, canonicalizeSkills } from './skillCanonicalizer';
+import { canonicalizeSkillText, canonicalizeSkills, isSkillBoundary } from './skillCanonicalizer';
 
 // Weights must sum to 1.0
 export const ATS_WEIGHTS: Record<string, number> = {
@@ -275,6 +275,12 @@ export interface ATSBreakdown {
     repeatedVerbCount: number;
     details: string[];
   };
+  date_consistency: {
+    score: number;
+    detectedDates: string[];
+    consistent: boolean;
+    details: string[];
+  };
   date_issues?: {
     invertedRanges: Array<{ section: string; entry: string; start: number; end: number; contextLine: string }>;
     implausibleFutureDates: Array<{ section: string; entry: string; date: string; contextLine: string }>;
@@ -360,42 +366,45 @@ function getRenderedContent(resume: Record<string, any>): Record<string, any> {
  */
 function computeSkillsCoverage(
   resume: Record<string, any>,
-  jobKeywords: Record<string, any>
-): number {
+  jobKeywords: Record<string, any>,
+  rawText?: string
+): number | null {
   const jdSkills: string[] = [
     ...(jobKeywords['required_skills'] || []),
     ...(jobKeywords['preferred_skills'] || []),
   ].filter((s): s is string => typeof s === 'string');
   
-  if (jdSkills.length === 0) return 0;
+  const canonicalJdSkills = canonicalizeSkills(jdSkills);
+  if (!canonicalJdSkills.length) return null;
   
   const content = getRenderedContent(resume);
   const resumeSkills: string[] = (content['additional']?.technicalSkills || []).filter((s: string): s is string => typeof s === 'string');
-  const resumeText = extractAllText(content).toLowerCase();
+  const resumeText = canonicalizeSkillText(rawText || extractAllText(content));
   
   // Canonicalize JD skills and resume skills so variant spellings match
-  const canonicalJdSkills = new Set(jdSkills.map(s => canonicalizeSkill(s)));
   const canonicalResumeSkills = new Set(canonicalizeSkills(resumeSkills));
   
   let matched = 0;
-  for (const skill of jdSkills) {
-    const canonical = canonicalizeSkill(skill);
+  for (const skill of canonicalJdSkills) {
     // Direct skill list match (canonical) or whole-word text match
-    if (canonicalResumeSkills.has(canonical) || keywordInText(skill, resumeText)) {
+    if (canonicalResumeSkills.has(skill) || keywordInText(canonicalizeSkillText(skill), resumeText)) {
       matched++;
     }
   }
   
-  return Math.min(100, (matched / jdSkills.length) * 100);
+  return (matched / canonicalJdSkills.length) * 100;
 }
 
 /**
  * Check if keyword appears as whole word in text
  */
 function keywordInText(keyword: string, text: string): boolean {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`\\b${escaped}\\b`, 'i');
-  return regex.test(text);
+  const term = keyword.trim().toLowerCase();
+  if (!term) return false;
+  for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + 1)) {
+    if (isSkillBoundary(text, i, term.length)) return true;
+  }
+  return false;
 }
 
 /**
@@ -424,8 +433,6 @@ function computeTitleMatch(
   const headline = String(personalInfo.title || '');
   const summary = isSectionVisible(resume, 'summary') ? String(resume['summary'] || '') : '';
   
-  const roleLower = role.toLowerCase();
-  
   if (keywordInText(role, headline.toLowerCase())) {
     return TITLE_IN_HEADLINE;
   }
@@ -442,18 +449,32 @@ function computeTitleMatch(
 }
 
 /**
- * Collect all date strings from visible dated entries
+ * Collect date strings from visible dated entries for the date-consistency score.
+ *
+ * Work-experience date ranges are always included. Education dates are included
+ * only when they are real ranges (e.g. "Jan 2015 - Dec 2019"); bare single-year
+ * graduation dates (e.g. "2022") are deliberately excluded so a year-only
+ * graduation year never penalizes a resume whose Work Experience uses
+ * Month+Year ranges. Date format consistency is therefore evaluated within
+ * Work Experience, separately from Education graduation years.
  */
 function collectDateStrings(resume: Record<string, any>): string[] {
   const entries: any[] = [];
   const visibleSections = ['workExperience', 'education', 'personalProjects'];
-  
+
   for (const key of visibleSections) {
     if (isSectionVisible(resume, key) && Array.isArray(resume[key])) {
-      entries.push(...resume[key]);
+      for (const e of resume[key]) {
+        if (key === 'education') {
+          const date = e?.date || e?.years;
+          // Exclude bare single-year graduation dates (e.g. "2022"); keep ranges.
+          if (typeof date === 'string' && /^\s*(19|20)\d{2}\s*$/.test(date)) continue;
+        }
+        entries.push(e);
+      }
     }
   }
-  
+
   // Custom sections
   if (resume['customSections'] && typeof resume['customSections'] === 'object') {
     for (const [key, section] of Object.entries(resume['customSections'])) {
@@ -462,10 +483,10 @@ function collectDateStrings(resume: Record<string, any>): string[] {
       }
     }
   }
-  
+
   return entries
-    .filter(e => e && typeof e === 'object' && typeof e.years === 'string')
-    .map(e => e.years);
+    .map(e => e?.date || e?.years)
+    .filter(value => typeof value === 'string');
 }
 
 /**
@@ -619,7 +640,7 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string)
   const bulletCount = bulletLines.length;
   
   // Bullets with metrics
-  const bulletsWithMetrics = bulletLines.filter(line => /\d/.test(line) || /%/.test(line)).length;
+  const bulletsWithMetrics = bulletLines.filter(line => /[\d%]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
   
   // Check for garbled text (excessive special chars, repeated chars, mojibake)
   const garbledIndicators = (text.match(/[^\x00-\x7F]/g) || []).length / Math.max(text.length, 1);
@@ -721,7 +742,7 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string): Impa
   const totalBullets = bulletLines.length;
   
   // Quantified bullets (contain numbers, percentages, $, counts)
-  const quantifiedBullets = bulletLines.filter(line => /\d/.test(line) || /%/.test(line) || /\$/.test(line)).length;
+  const quantifiedBullets = bulletLines.filter(line => /[\d%$]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
   
   // Strong action verbs at start of bullets
   let strongActionVerbs = 0;
@@ -857,9 +878,8 @@ function parseDateRange(dateStr: string): { startYear: number; endYear: number; 
   const years = str.match(/\b(19|20)\d{2}\b/g);
   if (!years || years.length === 0) return null;
   
-  const yearNumbers = years.map(y => parseInt(y, 10));
-  const startYear = Math.min(...yearNumbers);
-  const endYear = isPresent ? new Date().getFullYear() : Math.max(...yearNumbers);
+  const startYear = Number(years[0]);
+  const endYear = isPresent ? new Date().getFullYear() : Number(years[years.length - 1]);
   
   return { startYear, endYear, isPresent, original: str };
 }
@@ -888,7 +908,7 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
     for (const entry of resume[key]) {
       if (!entry || typeof entry !== 'object') continue;
       
-      const dateStr = entry.years || entry.date;
+      const dateStr = entry.date || entry.years;
       if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
         // Missing date: only work experience entries require dates in ATS tools.
         // Personal / open-source projects do not require dates and must not be
@@ -990,7 +1010,7 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
       for (const entry of (section as any).items) {
         if (!entry || typeof entry !== 'object') continue;
         
-        const dateStr = entry.years || entry.date;
+        const dateStr = entry.date || entry.years;
         if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) {
           // Custom sections do not require dates for ATS purposes; only
           // work experience entries produce "Missing Dates" warnings.
@@ -1104,7 +1124,7 @@ function generateRecommendations(
   if (injectableKeywords.length > 0) {
     const topInjectable = injectableKeywords.slice(0, 5).join(', ');
     tips.push(
-      `The following skills are in your master resume but not in this tailored version — consider adding them: ${topInjectable}.`
+      `The following skills are in your master resume but not in this tailored version. Consider adding them: ${topInjectable}.`
     );
   }
   
@@ -1217,7 +1237,7 @@ export function computeATSScore(
     if (!hasExperience) missing.push('Work Experience');
     if (!hasEducation) missing.push('Education');
     if (!hasSkills) missing.push('Skills');
-    warningMessage = `This file doesn't look like a resume — missing: ${missing.slice(0, 4).join(', ')}. Upload a resume for accurate ATS scoring.`;
+    warningMessage = `This file doesn't look like a resume. Missing: ${missing.slice(0, 4).join(', ')}. Upload a resume for accurate ATS scoring.`;
   }
   
   // Order keywords consistently
@@ -1231,8 +1251,8 @@ export function computeATSScore(
   // Compute sub-scores
   const subScores = {
     keyword_match: keywordMatchPercentage !== null ? Math.min(100, Math.max(0, keywordMatchPercentage)) : null,
-    skills_coverage: hasJd ? computeSkillsCoverage(refinedResume, jobKeywords) : null,
-    title_match: computeTitleMatch(refinedResume, jobKeywords),
+    skills_coverage: hasJd ? computeSkillsCoverage(refinedResume, jobKeywords, rawResumeText) : null,
+    title_match: hasJd ? computeTitleMatch(refinedResume, jobKeywords) : null,
     section_completeness: computeSectionCompleteness(refinedResume, rawResumeText),
     date_consistency: computeDateConsistency(refinedResume),
     contact_essentials: computeContactEssentials(refinedResume, rawResumeText, pdfLinkUrls),
@@ -1300,6 +1320,18 @@ export function computeATSScore(
         details: [],
       };
     })(),
+    date_consistency: (() => {
+      const workExp = Array.isArray(refinedResume['workExperience']) ? refinedResume['workExperience'] : [];
+      const detectedDates = workExp
+        .map((e) => e?.date || e?.years)
+        .filter((v): v is string => typeof v === 'string');
+      const score = subScores.date_consistency ?? 0;
+      const consistent = score >= 100;
+      const details = detectedDates.length
+        ? [`Detected work-experience dates: ${detectedDates.join(', ')}`]
+        : ['No work-experience dates found.'];
+      return { score, detectedDates, consistent, details };
+    })(),
     date_issues: validateDateChronology(refinedResume),
   };
   
@@ -1356,7 +1388,7 @@ export function getSubScoreLabel(key: keyof ATSScoreResult['sub_scores']): strin
     section_completeness: 'Section Completeness',
     date_consistency: 'Date Consistency',
     contact_essentials: 'Contact & Essentials',
-    parseability_readability: 'Parseability & Readability',
+    parseability_readability: 'Formatting & Readability',
     impact_language_quality: 'Impact & Language Quality',
   };
   return labels[key] || key;

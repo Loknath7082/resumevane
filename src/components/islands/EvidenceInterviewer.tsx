@@ -91,10 +91,8 @@ export function EvidenceInterviewer({
 
   // Announce facts extraction via LiveRegion
   useEffect(() => {
-    if (extractedFacts && extractedFacts.length > 0) {
-      // LiveRegion will announce via aria-live
-    }
-  }, [extractedFacts]);
+    if (!isLoading && !extractedFacts?.length) setSubmitted(false);
+  }, [extractedFacts, isLoading]);
 
   const allAnswered = questions.every(q => (answers[q.id] ?? '').trim().length > 0);
 
@@ -109,7 +107,7 @@ export function EvidenceInterviewer({
           <ul className="space-y-2">
             {extractedFacts.map((fact, index) => (
               <li key={index} className="text-sm text-green-800">
-                <span className="font-mono text-green-600">{fact.confidence ? Math.round(fact.confidence * 100) + '%' : '—'}</span>{' '}
+                <span className="font-mono text-green-600">{fact.confidence ? Math.round(fact.confidence * 100) + '%' : 'N/A'}</span>{' '}
                 {fact.fact}
               </li>
             ))}

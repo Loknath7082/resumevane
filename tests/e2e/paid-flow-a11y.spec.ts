@@ -68,7 +68,7 @@ test.describe('Paid Flow Accessibility', () => {
 
     // Razorpay checkout is unconfigured in test env — shows friendly message
     // instead of the "Upgrade to Paid Mode" button (keys not provisioned).
-    const unconfiguredMsg = page.locator('text=Paid AI Tailor checkout is currently being finalized').first();
+    const unconfiguredMsg = page.locator('text=AI Tailor Pass is coming soon').first();
     await expect(unconfiguredMsg).toBeVisible();
   });
 

@@ -149,7 +149,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           rows={15}
           spellCheck={false}
           className="textarea font-mono text-sm"
-          aria-label="ATS X-Ray view — extracted resume text"
+          aria-label="ATS X-Ray view - extracted resume text"
         />
         {/* Paste fallback: used when PDF extraction is unusable — closed by default */}
         <details className="mt-4 space-y-2 pt-2 border-t border-[var(--rv-border)]">

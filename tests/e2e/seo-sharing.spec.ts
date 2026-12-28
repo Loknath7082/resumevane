@@ -111,15 +111,11 @@ test.describe('SEO & Sharing Meta Tags', () => {
     expect(content).toContain('Sitemap: https://resumevane.dev/sitemap-index.xml');
   });
 
-  test.skip('sitemap-index.xml is accessible and valid XML', async ({ page }) => {
-    // Try sitemap-index.xml first, then sitemap-0.xml
-    let response = await page.goto(`${BASE_URL}/sitemap-index.xml`);
-    if (response?.status() === 404) {
-      response = await page.goto(`${BASE_URL}/sitemap-0.xml`);
-    }
+  test('sitemap-index.xml is accessible and valid XML', async ({ page }) => {
+    const response = await page.goto(`${BASE_URL}/sitemap-index.xml`);
     expect(response?.status()).toBe(200);
     
-    const content = await page.textContent('body');
+    const content = await response!.text();
     expect(content).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(content).toContain('<sitemapindex');
     expect(content).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
@@ -128,11 +124,11 @@ test.describe('SEO & Sharing Meta Tags', () => {
     expect(content).toContain('<loc>');
   });
   
-  test.skip('sitemap-0.xml is accessible and valid XML', async ({ page }) => {
+  test('sitemap-0.xml is accessible and valid XML', async ({ page }) => {
     const response = await page.goto(`${BASE_URL}/sitemap-0.xml`);
     expect(response?.status()).toBe(200);
     
-    const content = await page.textContent('body');
+    const content = await response!.text();
     expect(content).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(content).toContain('<urlset');
     expect(content).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
@@ -150,7 +146,7 @@ test.describe('SEO & Sharing Meta Tags', () => {
     await expect(page.locator('h2:has-text("Upload Resume")')).toBeVisible({ timeout: 10000 });
     // PDF upload form should be present (input is sr-only, triggered by the drop zone)
     await expect(page.locator('input#pdf-upload')).toBeAttached();
-    await expect(page.locator('[aria-label="Upload resume PDF or DOCX"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Click to upload.*PDF or DOCX/ })).toBeVisible();
   });
 
   test('Footer compliance links work', async ({ page }) => {

@@ -31,20 +31,20 @@ export function SideBySideDiff({
   const pendingCount = useMemo(() => pendingDiffs.length, [pendingDiffs]);
   
   const handleAccept = useCallback((index: number) => {
-    const originalIndex = diffs.findIndex((_, i) => !acceptedIndices.includes(i) && !rejectedIndices.includes(i)) + index;
+    const originalIndex = diffs.indexOf(pendingDiffs[index]!);
     onAccept(originalIndex);
     
     // Remove from pending
     setPendingDiffs(prev => prev.filter((_, i) => i !== index));
-  }, [diffs, acceptedIndices, rejectedIndices, onAccept]);
+  }, [diffs, pendingDiffs, onAccept]);
   
   const handleReject = useCallback((index: number) => {
-    const originalIndex = diffs.findIndex((_, i) => !acceptedIndices.includes(i) && !rejectedIndices.includes(i)) + index;
+    const originalIndex = diffs.indexOf(pendingDiffs[index]!);
     onReject(originalIndex);
     
     // Remove from pending
     setPendingDiffs(prev => prev.filter((_, i) => i !== index));
-  }, [diffs, acceptedIndices, rejectedIndices, onReject]);
+  }, [diffs, pendingDiffs, onReject]);
   
   const renderDiff = (changes: BulletDiff['changes']) => {
     return (

@@ -1,209 +1,76 @@
-import { callAIProvider, parseAIResponse, type AIResponseFormat } from './client.js';
-import { TailorOutputSchema, getProviderSchema } from './tailorSchema.js';
-import { 
-  buildTailorPrompt, 
-  buildInterviewPrompt, 
-  buildFactExtractionPrompt,
-  buildPackPrompt,
-  type ToneProfile 
-} from './promptTemplates.js';
-import { humanizeText } from '../algorithms/slopRules.js';
-import type { TailorOutput, TailoredBullet, InterviewFact, ApplicationPack } from './tailorSchema.js';
-import type { InterviewQuestions } from './interviewerSchema.js';
+import { callAIProvider, parseAIResponse, type AIEnv } from './client';
+import { buildInterviewPrompt, buildTailorPrompt, type ToneProfile } from './promptTemplates';
+import { InterviewQuestionsSchema } from './interviewerSchema';
+import { TAILOR_OUTPUT_JSON_SCHEMA, TailorOutputSchema, type TailoredBullet } from './tailorSchema';
+import { line, UnsupportedRewrite, verifyBullets } from './factCheck';
+import { computeBulletDiffs } from '../algorithms/diff';
 
-/**
- * Compute bullet-level diffs using jsdiff
- */
-export interface BulletDiff {
-  original: string;
-  tailored: string;
-  changes: Array<{ type: 'added' | 'removed' | 'unchanged'; value: string }>;
-}
-
-async function getDiffModule(): Promise<{ diffWords: any; applyPatch: any }> {
-  const diff = await import('diff');
-  return { diffWords: diff.diffWords, applyPatch: diff.applyPatch };
-}
-
-export async function computeBulletDiffs(
-  originalBullets: string[],
-  tailoredBullets: TailoredBullet[]
-): Promise<BulletDiff[]> {
-  const { diffWords } = await getDiffModule();
-  
-  const diffs: BulletDiff[] = [];
-  
-  for (let i = 0; i < Math.max(originalBullets.length, tailoredBullets.length); i++) {
-    const original = originalBullets[i] || '';
-    const tailored = tailoredBullets[i]?.tailored || '';
-    
-    const diff = diffWords(original, tailored);
-    const changes = diff.map((part: { added?: boolean; removed?: boolean; value: string }) => ({
-      type: part.added ? 'added' : part.removed ? 'removed' : 'unchanged',
-      value: part.value,
-    }));
-    
-    diffs.push({
-      original,
-      tailored,
-      changes,
-    });
-  }
-  
-  return diffs;
-}
-
-/**
- * Server-side tailor orchestration pipeline
- * Multi-turn: interviewer → fact extraction → tailor → humanize → diff → pack
- */
 export interface OrchestrateTailorInput {
   resume: string;
   jd: string;
   tone: ToneProfile;
-  facts?: InterviewFact[];
-  turnstileToken?: string; // For initial call
+  facts?: { questionId: string; fact: string }[];
+  acceptedBullets?: TailoredBullet[];
+  generateKit?: boolean;
 }
 
-export interface OrchestrateTailorOutput {
-  tailoredBullets: TailoredBullet[];
-  toneProfile: ToneProfile;
-  interviewFacts?: InterviewFact[];
-  humanizedVersion: string;
-  applicationPack?: ApplicationPack;
-  credits: number;
-  diffs?: BulletDiff[];
-  interviewQuestions?: InterviewQuestions['questions'];
-  stage: 'interview' | 'diff' | 'pack' | 'complete';
+function objectSchema(properties: Record<string, unknown>) {
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 }
 
-export async function orchestrateTailor(
-  env: any,
-  input: OrchestrateTailorInput,
-  tokenHash: string
-): Promise<OrchestrateTailorOutput> {
-  const { resume, jd, tone, facts } = input;
-  const responseFormat = getProviderSchema('openai');
-  
-  // STAGE 1: Interviewer (if no facts provided)
-  if (!facts || facts.length === 0) {
-    const interviewPrompt = buildInterviewPrompt(resume, jd);
-    const interviewResponse = await callAIProvider(env, {
-      messages: [{ role: 'user', content: interviewPrompt }],
-      response_format: responseFormat as AIResponseFormat,
-      temperature: 0.1,
-      max_tokens: 2000,
-    });
-    
-    const { InterviewQuestionsSchema } = await import('./interviewerSchema.js');
-    const interviewOutput = await parseAIResponse(interviewResponse, InterviewQuestionsSchema);
-    
-    return {
-      tailoredBullets: [],
-      toneProfile: tone,
-      interviewFacts: undefined,
-      humanizedVersion: '',
-      credits: 0,
-      interviewQuestions: interviewOutput.questions,
-      stage: 'interview',
-    };
+const string = { type: 'string' };
+const questions = { type: 'array', minItems: 2, maxItems: 3, items: objectSchema({
+  id: string, question: string, context: string,
+  field: { type: 'string', enum: ['metric', 'scope', 'tech_stack', 'outcome', 'timeline'] },
+}) };
+
+export async function orchestrateTailor(env: AIEnv, input: OrchestrateTailorInput) {
+  const { resume, jd, tone, facts, generateKit, acceptedBullets } = input;
+  const request = (prompt: string, properties: Record<string, unknown>) => callAIProvider(env, {
+    messages: [{ role: 'user', content: prompt }],
+    response_format: { type: 'json_schema', json_schema: {
+      name: 'tailor', strict: true, schema: objectSchema(properties),
+    } },
+    max_tokens: generateKit ? 6000 : 3000,
+  });
+  if (!facts && !generateKit) {
+    const response = await request(buildInterviewPrompt(resume, jd), { questions });
+    const interview = await parseAIResponse(response, InterviewQuestionsSchema);
+    return { stage: 'interview', interviewQuestions: interview.questions };
   }
-  
-  // STAGE 2: Fact Extraction (if facts provided but need extraction)
-  const hasExtractedFacts = facts.some(f => f.extractedFact);
-  if (!hasExtractedFacts) {
-    const answers = facts.map(f => ({ questionId: f.questionId, answer: f.answer }));
-    const factPrompt = buildFactExtractionPrompt(answers);
-    const factResponse = await callAIProvider(env, {
-      messages: [{ role: 'user', content: factPrompt }],
-      response_format: responseFormat as AIResponseFormat,
-      temperature: 0.1,
-      max_tokens: 2000,
-    });
-    
-    const { InterviewFactsSchema } = await import('./interviewerSchema.js');
-    const factOutput = await parseAIResponse(factResponse, InterviewFactsSchema);
-    
-    // Map extracted facts back to the input format
-    const extractedFacts: InterviewFact[] = factOutput.extractedFacts.map(f => ({
-      questionId: f.questionId,
-      answer: facts.find(orig => orig.questionId === f.questionId)?.answer || '',
-      extractedFact: f.fact,
+
+  const evidence = facts?.map(f => f.fact) ?? [];
+  const { tailoredBullets, toneProfile, humanizedVersion, credits, coverLetter, interviewPrep, applicationEmail } =
+    TAILOR_OUTPUT_JSON_SCHEMA.properties;
+  const fields = { tailoredBullets, toneProfile, humanizedVersion, credits };
+  const accepted = generateKit ? acceptedBullets : undefined;
+  if (accepted) verifyBullets(resume, evidence, accepted);
+  const prompt = buildTailorPrompt(resume, jd, tone, facts, undefined, accepted);
+  const response = await request(prompt, generateKit ? { ...fields, coverLetter, interviewPrep, applicationEmail } : fields);
+  const output = await parseAIResponse(response, TailorOutputSchema);
+  if (!generateKit) {
+    const bullets = output.tailoredBullets;
+    if (!bullets.length) throw new UnsupportedRewrite('No supported bullets');
+    verifyBullets(resume, evidence, bullets);
+    const diffs = bullets.map(({ original, tailored }) => ({
+      original, tailored, changes: computeBulletDiffs(original, tailored).map(part => ({
+        type: part.added ? 'added' : part.removed ? 'removed' : 'unchanged', value: part.value,
+      })),
     }));
-    
-    return {
-      tailoredBullets: [],
-      toneProfile: tone,
-      interviewFacts: extractedFacts,
-      humanizedVersion: '',
-      credits: 0,
-      stage: 'interview',
-    };
+    return { stage: 'diff', tailoredBullets: bullets, diffs };
   }
-  
-  // STAGE 3: Main Tailoring with extracted facts
-  const extractedFacts = facts.filter(f => f.extractedFact).map(f => ({
-    questionId: f.questionId,
-    fact: f.extractedFact!,
-  }));
-  
-  const tailorPrompt = buildTailorPrompt(resume, jd, tone, extractedFacts);
-  const tailorResponse = await callAIProvider(env, {
-    messages: [{ role: 'user', content: tailorPrompt }],
-    response_format: responseFormat as AIResponseFormat,
-    temperature: 0.1,
-    max_tokens: 3000,
-  });
-  
-  const aiOutput = await parseAIResponse(tailorResponse, TailorOutputSchema);
-  
-  // STAGE 4: Humanize
-  const humanized = humanizeText(aiOutput.humanizedVersion);
-  
-  // STAGE 5: Compute diffs
-  const originalBullets = aiOutput.tailoredBullets.map(b => b.original);
-  const tailoredBulletsForDiff = aiOutput.tailoredBullets;
-  const diffs = await computeBulletDiffs(originalBullets, tailoredBulletsForDiff);
-  
-  // STAGE 6: Build Application Pack (if all bullets accepted)
-  // For now, return the full output with diffs for the client to handle Accept/Reject
-  const output: OrchestrateTailorOutput = {
-    tailoredBullets: aiOutput.tailoredBullets,
-    toneProfile: aiOutput.toneProfile,
-    interviewFacts: aiOutput.interviewFacts,
-    humanizedVersion: humanized,
-    applicationPack: aiOutput.applicationPack,
-    credits: 0, // Will be set by caller after credit deduction
-    diffs,
-    stage: 'diff',
-  };
-  
-  return output;
-}
-
-/**
- * Build final application pack after user accepts/rejects bullets
- */
-export async function buildApplicationPack(
-  env: any,
-  resume: string,
-  jd: string,
-  tone: ToneProfile,
-  acceptedBullets: TailoredBullet[],
-  interviewFacts: InterviewFact[] | undefined
-): Promise<ApplicationPack> {
-  const responseFormat = getProviderSchema('openai');
-  const packPrompt = buildPackPrompt(acceptedBullets, tone, interviewFacts, resume, jd);
-  
-  const packResponse = await callAIProvider(env, {
-    messages: [{ role: 'user', content: packPrompt }],
-    response_format: responseFormat as AIResponseFormat,
-    temperature: 0.1,
-    max_tokens: 4000,
-  });
-  
-  const { ApplicationPackSchema } = await import('./packSchema.js');
-  const packOutput = await parseAIResponse(packResponse, ApplicationPackSchema);
-  
-  return packOutput;
+  if (!accepted || !output.coverLetter || !output.interviewPrep || !output.applicationEmail) {
+    throw new Error('Incomplete application kit');
+  }
+  // Never let a second generation reverse a rejection or overwrite the user's edits.
+  const pending = [...accepted];
+  const fullResume = resume.split('\n').map(source => {
+    const index = pending.findIndex(b => line(b.original) === line(source));
+    if (index < 0) return source;
+    const prefix = source.match(/^\s*(?:(?:[-*•▪–]|\d+[.)])\s+)?/)?.[0] ?? '';
+    return prefix + pending.splice(index, 1)[0]!.tailored.replace(/^(?:[-*•▪–]|\d+[.)])\s+/, '');
+  }).join('\n');
+  if (pending.length) throw new UnsupportedRewrite('Duplicate choices');
+  return { stage: 'complete', tailoredBullets: accepted, humanizedVersion: fullResume,
+    coverLetter: output.coverLetter, interviewPrep: output.interviewPrep, applicationEmail: output.applicationEmail };
 }

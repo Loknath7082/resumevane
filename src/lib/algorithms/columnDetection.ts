@@ -14,73 +14,48 @@ interface TextItemWithTransform {
 
 export interface PageData {
   pageNumber: number;
+  pageWidth?: number;
   text: string;
   items: TextItemWithTransform[];
 }
 
-/**
- * Detects multi-column layout by clustering glyph x-coordinates.
- * Uses gap detection: sorts x-coords, finds gaps >30% of page width (assumed 612pt for US Letter).
- * If more than 1 significant gap → multi-column.
- */
+// Legacy callers without viewport metadata use the Letter threshold.
+export function splitColumns<T extends TextItemWithTransform>(items: T[], pageWidth?: number): T[][] {
+  const sorted = items.filter(i => Number.isFinite(i.transform?.[4]) && i.str.trim())
+    .sort((a, b) => a.transform[4]! - b.transform[4]!);
+  const boundaries: number[] = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const x = sorted[i]!.transform[4]!;
+    const previous = sorted[i - 1]!;
+    const gap = x - previous.transform[4]!;
+    // Require support on both sides for narrower gutters (avoid isolated dates).
+    const repeated = i >= 2 && sorted.length - i >= 2;
+    const threshold = pageWidth ? pageWidth * (repeated ? 0.2 : 0.3) : 612 * 0.3;
+    if (gap > threshold && (!pageWidth || gap - previous.width > pageWidth * 0.01)) {
+      boundaries.push(x);
+    }
+  }
+  if (!boundaries.length) return [items];
+  const columns = Array.from({ length: boundaries.length + 1 }, (): T[] => []);
+  for (const item of items) {
+    const index = boundaries.findIndex(x => item.transform[4]! < x);
+    columns[index < 0 ? boundaries.length : index]!.push(item);
+  }
+  return columns;
+}
+
 export function detectColumns(pageData: PageData[]): ColumnDetectionResult {
-  if (!pageData || pageData.length === 0) {
-    return {
-      isMultiColumn: false,
-      columnCount: 1,
-      warningMessage: '',
-    };
+  let columnCount = 1;
+  for (const page of pageData ?? []) {
+    columnCount = Math.max(columnCount, splitColumns(page.items ?? [], page.pageWidth).length);
   }
-
-  const PAGE_WIDTH_PT = 612; // US Letter width in points
-  const GAP_THRESHOLD_PT = PAGE_WIDTH_PT * 0.3; // 30% = 183.6pt
-
-  // Collect all x-coordinates from all pages
-  const allXCoords: number[] = [];
-
-  for (const page of pageData) {
-    if (page.items && Array.isArray(page.items)) {
-      for (const item of page.items) {
-        // transform[4] is the x position in PDF coordinate space
-        if (item.transform && typeof item.transform[4] === 'number') {
-          allXCoords.push(item.transform[4]);
-        }
-      }
-    }
-  }
-
-  if (allXCoords.length < 2) {
-    return {
-      isMultiColumn: false,
-      columnCount: 1,
-      warningMessage: '',
-    };
-  }
-
-  // Sort x-coordinates
-  allXCoords.sort((a, b) => a - b);
-
-  // Find gaps > 30% page width
-  let significantGaps = 0;
-  for (let i = 1; i < allXCoords.length; i++) {
-    const current = allXCoords[i];
-    const previous = allXCoords[i - 1];
-    if (current !== undefined && previous !== undefined) {
-      const gap = current - previous;
-      if (gap > GAP_THRESHOLD_PT) {
-        significantGaps++;
-      }
-    }
-  }
-
-  const columnCount = significantGaps + 1;
   const isMultiColumn = columnCount > 1;
 
   return {
     isMultiColumn,
     columnCount,
     warningMessage: isMultiColumn
-      ? '2-column PDF detected — text order may be incorrect. Use 1-column PDF or paste text.'
+      ? '2-column PDF detected. Text order may be incorrect. Use a 1-column PDF or paste text.'
       : '',
   };
 }

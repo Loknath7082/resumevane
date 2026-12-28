@@ -1,109 +1,118 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
-test.describe('Workspace Page', () => {
+const resume = `Alex Smith
+alex@example.com
+Work Experience
+Engineer, Example (2021 - 2024)
+- Built React dashboards for 30 users.
+Education
+BSc Computer Science, Example College
+Skills
+React, TypeScript`;
+
+async function analyze(page: Page) {
+  await page.getByRole('button', { name: 'Paste resume text instead' }).click();
+  await page.locator('#paste-text').fill(resume);
+  await page.getByRole('button', { name: 'Use Resume Text' }).click();
+  await page.getByRole('button', { name: 'Check My Resume Free' }).click();
+  await expect(page.getByRole('list', { name: 'Priority fixes' })).toBeVisible();
+}
+
+test.describe('Workspace', () => {
+  const errors = new WeakMap<Page, string[]>();
   test.beforeEach(async ({ page }) => {
+    const messages: string[] = [];
+    errors.set(page, messages);
+    page.on('console', msg => { if (msg.type() === 'error') messages.push(msg.text()); });
+    page.on('pageerror', error => messages.push(error.message));
     await page.goto('/');
-    // Wait for the React island to hydrate
-    await page.waitForSelector('.min-h-screen', { timeout: 10000 });
+    await page.waitForLoadState('networkidle');
   });
 
-  test('has no console errors', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('console', msg => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
-    page.on('pageerror', error => {
-      errors.push(error.message);
-    });
-    
-    // Wait a bit for any async errors
-    await page.waitForTimeout(2000);
-    
-    expect(errors).toHaveLength(0);
+  test('has no console errors through analysis', async ({ page }) => {
+    await analyze(page);
+    expect(errors.get(page)).toEqual([]);
   });
 
-  test('renders header with site name and pricing banner', async ({ page }) => {
+  test('header links to free and paid pricing', async ({ page, isMobile }) => {
     await expect(page.locator('header')).toBeVisible();
-    await expect(page.locator('header >> text=ResumeVane').first()).toBeVisible();
-    await expect(page.locator('header >> text=Free Mode Unlimited').first()).toBeVisible();
-    await expect(page.locator('header >> text=₹49').first()).toBeVisible();
+    await expect(page.locator('header a[href="/"] span').first()).toHaveText('ResumeVane');
+    if (isMobile) await page.locator('[data-menu-toggle]').click();
+    await page.locator(`${isMobile ? '[data-menu-drawer]' : 'header'} a[href="/pricing"]`).click();
+    await expect(page.locator('main')).toContainText('Check and export your resume for free');
+    await expect(page.locator('thead')).toContainText('Paid (₹49 / 7 credits)');
   });
 
-  test('renders upload resume section (Step 1)', async ({ page }) => {
-    await expect(page.locator('#step1-heading')).toBeVisible();
-    await expect(page.locator('text=Choose PDF').first()).toBeVisible();
-    await expect(page.locator('text=Or Paste Resume Text Directly').first()).toBeVisible();
-    await expect(page.locator('input[type="file"][accept=".pdf"]')).toBeVisible();
+  test('offers file upload and paste in step one', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Step 1: Upload Resume' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Click to upload/ })).toBeVisible();
+    await expect(page.locator('#pdf-upload')).toHaveAttribute('accept', '.pdf,.docx');
+    await expect(page.getByRole('button', { name: 'Paste resume text instead' })).toBeVisible();
   });
 
-  test('renders progress indicator with 5 steps', async ({ page }) => {
-    await expect(page.locator('nav[aria-label="Workflow progress"]')).toBeVisible();
-    await expect(page.locator('nav[aria-label="Workflow progress"] >> text=Upload').first()).toBeVisible();
-    await expect(page.locator('nav[aria-label="Workflow progress"] >> text=Analyze').first()).toBeVisible();
-    await expect(page.locator('nav[aria-label="Workflow progress"] >> text=Audit').first()).toBeVisible();
-    await expect(page.locator('nav[aria-label="Workflow progress"] >> text=Prompt').first()).toBeVisible();
-    await expect(page.locator('nav[aria-label="Workflow progress"] >> text=Export').first()).toBeVisible();
+  test('all five analysis tabs open their corresponding panels, including prompt and export', async ({ page }) => {
+    await analyze(page);
+    const tabs = page.getByRole('tablist', { name: 'Analysis results' });
+    await expect(tabs.getByRole('tab')).toHaveCount(5);
+    for (const name of ['ATS Readability', 'Keywords & Match', 'Weak & Robotic Phrases', 'Extra Checks', 'Export & AI Tailor']) {
+      const tab = tabs.getByRole('tab', { name });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('tabpanel', { name })).toBeVisible();
+    }
+    await expect(page.locator('#export-heading')).toBeVisible();
+    await page.getByRole('button', { name: 'Generate Free AI Prompt' }).click();
+    await expect(page.locator('textarea[aria-label^="Generated prompt"]')).toHaveValue(/Built React dashboards/);
   });
 
-  test('renders knockout quiz in sidebar', async ({ page }) => {
-    await expect(page.locator('#knockout-heading')).toBeVisible();
-    await expect(page.locator('text=Years of Experience').first()).toBeVisible();
-    await expect(page.locator('text=Preferred Location').first()).toBeVisible();
-    await expect(page.locator('text=Visa Status').first()).toBeVisible();
-    await expect(page.locator('text=Notice Period').first()).toBeVisible();
-    await expect(page.locator('text=Expected Salary').first()).toBeVisible();
+  test('Extra Checks opens all five knockout questions', async ({ page }) => {
+    await analyze(page);
+    await page.getByRole('tab', { name: 'Extra Checks' }).click();
+    await page.getByRole('button', { name: /Knockout Quiz/ }).click();
+    for (const name of ['Years of Experience', 'Preferred Location', 'Visa Status', 'Notice Period', 'Expected Salary']) {
+      await expect(page.locator('#knockout-quiz legend').filter({ hasText: name })).toBeVisible();
+    }
   });
 
-  test('renders footer with compliance links', async ({ page }) => {
+  test('footer shows all compliance links', async ({ page }) => {
     await expect(page.locator('footer')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/about"]')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/contact"]')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/pricing"]')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/privacy"]')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/terms"]')).toBeVisible();
-    await expect(page.locator('footer >> a[href="/refund"]')).toBeVisible();
+    for (const path of ['about', 'contact', 'pricing', 'privacy', 'terms', 'refund']) {
+      await expect(page.locator(`footer li a[href="/${path}"]`)).toBeVisible();
+    }
   });
 
-  test('has FocusRing and LiveRegion accessibility components', async ({ page }) => {
-    // FocusRing injects global styles - check for the style tag
-    // The style might be in a script tag or injected differently in dev
-    const allStyles = await page.locator('style').allTextContents();
-    const hasFocusVisible = allStyles.some(s => s.includes('focus-visible'));
-    expect(hasFocusVisible).toBe(true);
-    
-    // LiveRegion renders sr-only div with aria-live
-    const liveRegion = page.locator('.sr-only[aria-live="polite"]');
-    await expect(liveRegion).toBeAttached();
+  test('shows keyboard focus and provides a live region', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector(':focus-visible')!);
+      return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+    })).toBe(true);
+    await expect(page.locator('.sr-only[aria-live="polite"]')).toBeAttached();
   });
 
-  test('PDF upload dropzone is keyboard accessible', async ({ page }) => {
-    const fileInput = page.locator('input[type="file"][accept=".pdf"]');
-    // The input is sr-only, so it's visually hidden but exists
-    await expect(fileInput).toBeAttached();
-    
-    // The button that triggers file input should be focusable
-    const chooseButton = page.locator('button:has-text("Choose PDF")');
-    await expect(chooseButton).toBeVisible();
-    await chooseButton.focus();
-    await expect(chooseButton).toBeFocused();
+  test('keyboard activation opens the file chooser', async ({ page }) => {
+    await expect(page.locator('#pdf-upload')).toBeAttached();
+    const upload = page.getByRole('button', { name: /Click to upload/ });
+    await upload.focus();
+    await expect(upload).toBeFocused();
+    const chooser = page.waitForEvent('filechooser');
+    await upload.press('Enter');
+    await (await chooser).setFiles([]);
   });
 
-  test('paste fallback textarea is present', async ({ page }) => {
-    const pasteTextarea = page.locator('textarea[id="paste-text"]');
-    await expect(pasteTextarea).toBeVisible();
-    await expect(pasteTextarea).toHaveAttribute('placeholder', /Paste your resume text here/);
+  test('paste fallback opens a focused textarea', async ({ page }) => {
+    await page.getByRole('button', { name: 'Paste resume text instead' }).click();
+    const paste = page.locator('#paste-text');
+    await expect(paste).toBeVisible();
+    await expect(paste).toBeFocused();
+    await expect(paste).toHaveAttribute('placeholder', /Paste your resume text here/);
   });
-});
 
-test.describe('Workspace Progressive Workflow', () => {
-  test('shows Step 1 content initially', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForSelector('.min-h-screen', { timeout: 10000 });
-    
-    // Initially only Step 1 (Upload) should show content
-    await expect(page.locator('#step1-heading')).toBeVisible();
-    
-    // The ATS X-Ray and JD sections are conditional on resumeText
-    // They would appear after PDFExtractor calls onTextExtracted
+  test('starts at upload and reveals analysis only after checking', async ({ page }) => {
+    await expect(page.locator('#workspace-heading')).toBeVisible();
+    await expect(page.locator('#jd-input')).toBeVisible();
+    await expect(page.locator('#results-tabs')).toHaveCount(0);
+    await analyze(page);
+    await expect(page.locator('#panel-readability')).toBeVisible();
   });
 });

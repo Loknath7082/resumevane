@@ -3,7 +3,8 @@
 import { useState, useRef, useCallback } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
-import { detectColumns } from '@/lib/algorithms/columnDetection';
+import { splitColumns, type PageData } from '@/lib/algorithms/columnDetection';
+import { joinsContactFragments } from '@/lib/analysis/resumeParser';
 import { normalizeResumeText, computeGarbageGlyphRatio } from '@/lib/analysis/atsScore';
 
 interface PDFExtractorProps {
@@ -20,13 +21,8 @@ interface PDFExtractorProps {
   isValidResume?: boolean;
 }
 
-interface PageData {
-  pageNumber: number;
-  text: string;
-  items: Array<{ str: string; transform: number[]; width: number; height: number; fontName: string }>;
-}
-
 interface TextItem {
+  column?: number;
   str: string;
   transform: number[];
   width: number;
@@ -47,6 +43,7 @@ interface TextItem {
  * - `page` is the 1-based page number the item came from.
  */
 export interface PdfTextItem {
+  column?: number;
   text: string;
   x: number;
   y: number;
@@ -88,6 +85,16 @@ export interface PdfLine {
  *   paragraph breaks (\n\n) on larger gaps.
  */
 export function groupPdfItemsIntoLines(items: TextItem[]): PdfLine[] {
+  const columns = new Map<number, TextItem[]>();
+  for (const item of items) {
+    const index = item.column ?? 0;
+    if (!columns.has(index)) columns.set(index, []);
+    columns.get(index)!.push(item);
+  }
+  return [...columns.values()].flatMap(groupColumnLines);
+}
+
+function groupColumnLines(items: TextItem[]): PdfLine[] {
   if (items.length === 0) return [];
 
   // Cluster by Y, ties by X (ascending) so each cluster is deterministic.
@@ -105,13 +112,18 @@ export function groupPdfItemsIntoLines(items: TextItem[]): PdfLine[] {
   const flush = () => {
     if (current.length === 0) return;
     current.sort((a, b) => (a.transform[4] ?? 0) - (b.transform[4] ?? 0));
-    // Dedup consecutive identical text (PDF link-layer text repeated, e.g.
-    // "Live App Live App") so link annotations don't duplicate visible prose.
-    const deduped: TextItem[] = [];
+    let text = '';
+    let prev: TextItem | undefined;
     for (const item of current) {
-      if (deduped.length === 0 || deduped[deduped.length - 1]!.str !== item.str) deduped.push(item);
+      if (!item.str) continue;
+      if (prev && prev.str === item.str && prev.transform[4] === item.transform[4]
+          && prev.transform[5] === item.transform[5]) continue;
+      const gap = prev ? item.transform[4]! - prev.transform[4]! - prev.width : 0;
+      if (prev && !joinsContactFragments(text, item.str, gap)) text += ' ';
+      text += item.str;
+      prev = item;
     }
-    rawLines.push({ y: currentY!, text: deduped.map((item) => item.str).join(' ') });
+    rawLines.push({ y: currentY!, text });
     current = [];
     currentY = null;
   };
@@ -144,41 +156,12 @@ export function groupPdfItemsIntoLines(items: TextItem[]): PdfLine[] {
  * by y-coordinate (transform[5]), then concatenates columns left-to-right.
  * Single-column layouts are returned unchanged.
  */
-export function reorderTextItemsByColumn(items: TextItem[]): TextItem[] {
-  if (items.length < 2) return items;
-
-  const PAGE_WIDTH_PT = 612;
-  const GAP_THRESHOLD_PT = PAGE_WIDTH_PT * 0.3; // 183.6pt
-
-  const getX = (item: TextItem): number => item.transform[4] ?? 0;
-  const getY = (item: TextItem): number => item.transform[5] ?? 0;
-
-  // Sort items by x-coordinate (transform[4])
-  const sortedByX = [...items].sort((a, b) => getX(a) - getX(b));
-
-  // Find column boundaries by detecting significant gaps in x-coordinates
-  const boundaries: number[] = [0];
-  for (let i = 1; i < sortedByX.length; i++) {
-    const gap = getX(sortedByX[i]!) - getX(sortedByX[i - 1]!);
-    if (gap > GAP_THRESHOLD_PT) {
-      boundaries.push(i);
-    }
-  }
-
-  // Single column: no reordering needed
-  if (boundaries.length <= 1) return items;
-
-  // Split into columns, sort each top-to-bottom by y, concatenate left-to-right
-  const reordered: TextItem[] = [];
-  for (let c = 0; c < boundaries.length; c++) {
-    const start = boundaries[c];
-    const end = c + 1 < boundaries.length ? boundaries[c + 1] : sortedByX.length;
-    const column = sortedByX.slice(start, end);
-    column.sort((a, b) => getY(a) - getY(b));
-    reordered.push(...column);
-  }
-
-  return reordered;
+export function reorderTextItemsByColumn(items: TextItem[], pageWidth?: number): TextItem[] {
+  const columns = splitColumns(items, pageWidth);
+  if (columns.length === 1) return items;
+  return columns.flatMap((group, column) => group
+    .sort((a, b) => a.transform[5]! - b.transform[5]!)
+    .map(item => ({ ...item, column })));
 }
 
 interface PdfjsModule {
@@ -480,11 +463,13 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
           // Filter for TextItem only (has 'str' property), resolve each item's
           // original font name, compute isBold, and collect positional pdfItems.
-          const textItems = textContent.items
+          const pageWidth = page.getViewport?.({ scale: 1 })?.width;
+          const textItems: TextItem[] = textContent.items
             .filter((item: unknown): item is TextItem =>
               typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
-            )
-            .map((item: TextItem) => {
+            );
+          const orderedItems = reorderTextItemsByColumn(textItems, pageWidth);
+          orderedItems.forEach((item) => {
               const x = item.transform[4] ?? 0;
               const y = item.transform[5] ?? 0;
 
@@ -512,6 +497,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
               );
 
               pdfItems.push({
+                column: item.column,
                 text: item.str,
                 x,
                 y,
@@ -523,18 +509,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
                 page: pageNum,
               });
 
-              return item;
             });
-
-          // Detect multi-column layout and reorder column-by-column when detected.
-          // Single-column pages are left completely unchanged.
-          const columnDetection = detectColumns([
-            { pageNumber: pageNum, text: '', items: textItems },
-          ]);
-          const orderedItems =
-            columnDetection.isMultiColumn && columnDetection.columnCount > 1
-              ? reorderTextItemsByColumn(textItems)
-              : textItems;
 
           // Group items into visual lines (top-to-bottom by Y, left-to-right by X
           // within each line) so line breaks and paragraph gaps survive extraction.
@@ -553,20 +528,21 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
           pageData.push({
             pageNumber: pageNum,
+            pageWidth,
             text: pageText,
-            items: textItems,
+            items: orderedItems,
           });
         }
 
         if (!fullText.trim()) {
-          setError('This PDF looks scanned or image-based — real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
+          setError('This PDF looks scanned or image-based. Real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
           return;
         }
 
         // Scanned / image-only PDF: valid PDF but almost no extractable text.
         const extractedWordCount = fullText.trim().split(/\s+/).filter(Boolean).length;
         if (extractedWordCount < 15) {
-          setError('This PDF looks scanned or image-based — real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
+          setError('This PDF looks scanned or image-based. Real ATS parsers cannot read text inside images. Export as a standard text PDF or use \'Paste resume text instead\' below.');
           return;
         }
 
@@ -615,7 +591,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
       // Password-protected PDF: pdfjs-dist rejects with PasswordException.
       if (errorObj.name === 'PasswordException' || /password/i.test(message)) {
-        setError('This PDF is password-protected. Remove the password before uploading — real ATS systems also reject locked PDFs.');
+        setError('This PDF is password-protected. Remove the password before uploading. Real ATS systems also reject locked PDFs.');
       } else {
         setError(message);
       }
@@ -677,7 +653,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         {fontWarning && (
           <div className="rounded-lg border border-[var(--rv-warning)] bg-[var(--rv-warning-bg)] px-4 py-3 text-[var(--rv-warning)]" role="alert" aria-live="polite">
             <p className="font-medium text-sm">
-              Some custom fonts in this PDF didn't extract cleanly — real ATS parsers may misread parts of your resume. Review the ATS X-Ray View below.
+              Some custom fonts in this PDF didn't extract cleanly. Real ATS parsers may misread parts of your resume. Review the ATS X-Ray View below.
             </p>
           </div>
         )}
@@ -699,7 +675,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
             </svg>
           </div>
           <p className="mt-3 font-medium text-[var(--rv-ink)]">
-            {isValidResume ? 'Resume loaded' : 'Document loaded — not a valid resume'}
+            {isValidResume ? 'Resume loaded' : 'Document loaded - not a valid resume'}
           </p>
           <p className="mt-1 max-w-full break-words text-sm text-[var(--rv-ink-secondary)]">
             {fileName ? `${fileName} · ` : ''}
@@ -727,6 +703,8 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
       {mode === 'upload' ? (
         <div className="flex flex-1 flex-col">
+          <input ref={fileInputRef} id="pdf-upload" type="file" accept=".pdf,.docx"
+            onChange={handleFileSelect} hidden disabled={loading} aria-label="Choose a resume file" />
           <div
             className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--rv-border)] px-6 py-8 text-center transition-colors hover:border-[var(--rv-brand)] hover:bg-[var(--rv-brand-tint)]"
             onDragOver={(e) => {
@@ -749,7 +727,6 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
             }}
             role="button"
             tabIndex={0}
-            aria-label="Upload resume PDF or DOCX"
             aria-disabled={loading}
             onKeyDown={(e) => {
               if ((e.key === 'Enter' || e.key === ' ') && !loading) {
@@ -758,16 +735,6 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
               }
             }}
           >
-            <input
-              ref={fileInputRef}
-              id="pdf-upload"
-              type="file"
-              accept=".pdf,.docx"
-              onChange={handleFileSelect}
-              className="sr-only"
-              aria-label="Choose a resume file"
-              disabled={loading}
-            />
             {loading ? (
               <>
                 <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true" />

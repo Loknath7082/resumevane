@@ -134,7 +134,7 @@ const ALL_SECTION_KEYWORDS = [...PRIMARY_SECTION_KEYWORDS, ...SECONDARY_SECTION_
 
 // Table-header row keywords (Indian mark-sheets and MS-Word tables). A line
 // matching these is a column header, never a section heading.
-const TABLE_HEADER_RE = /\b(sr\.?\s*no|s\.?\s*no|yearofpassing|university\s*\/?\s*board|percentages?|roll\s*no|division|grade|subject|paper|max\s*marks|obtained\s*marks)\b/i;
+const TABLE_HEADER_RE = /^(?:sr?\.?\s*no|roll\s*no)\b|^(?:(?:year\s*of\s*passing|university\s*\/?\s*board|percentages?|division|grade|subject|paper|max\s*marks|obtained\s*marks)\b[\s|,/:]*)+$/i;
 
 // Indian degree keywords
 const INDIAN_DEGREE_KEYWORDS = [
@@ -320,10 +320,11 @@ function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
   // Sort strictly by page ascending FIRST (never interleave items across
   // pages), then y descending (top to bottom; pdfjs y grows upward from
   // the page bottom), then x ascending (left to right) within the same line.
-  const sorted = [...dedupePdfGhostItems(pdfItems)].sort((a, b) => {
+  const sorted = dedupePdfGhostItems(pdfItems).map(item => ({ ...item })).sort((a, b) => {
     const pa = a.page ?? 1;
     const pb = b.page ?? 1;
     if (pa !== pb) return pa - pb;
+    if (a.column !== b.column) return (a.column ?? 0) - (b.column ?? 0);
     const ya = Math.round(a.y);
     const yb = Math.round(b.y);
     if (ya !== yb) return yb - ya;
@@ -345,7 +346,11 @@ function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
 
   for (const item of sorted) {
     const y = Math.round(item.y);
-    if (currentY === null || Math.abs(y - currentY) <= PDF_PARSER_LINE_Y_TOLERANCE) {
+    const first = current[0];
+    if (currentY === null || (first?.page === item.page && first.column === item.column &&
+        Math.abs(y - currentY) <= PDF_PARSER_LINE_Y_TOLERANCE)) {
+      const prev = current[current.length - 1];
+      if (prev && prev.text === item.text && prev.x === item.x && prev.y === item.y) continue;
       current.push(item);
       if (currentY === null) currentY = y;
     } else {
@@ -365,17 +370,12 @@ function groupPdfItemsIntoLines(pdfItems: PdfTextItem[]): Line[] {
     for (let i = line.items.length - 1; i > 0; i--) {
       const currentItem = line.items[i]!;
       const leftItem = line.items[i - 1]!;
-      // Drop consecutive duplicate text items (PDF link-layer text repeated,
-      // e.g. "Live App Live App" / "GitHub Repo GitHub Repo") before kerning
-      // merge can glue them together with no separator ("LiveAppLiveApp").
-      if (currentItem.text === leftItem.text) {
-        line.items.splice(i, 1);
-        continue;
-      }
       const leftItemXEnd = leftItem.x + leftItem.width;
       const distance = currentItem.x - leftItemXEnd;
       if (distance <= typicalCharWidth) {
-        const separator = shouldAddSpaceBetweenText(leftItem.text, currentItem.text)
+        const repeated = leftItem.text.length > 1 && leftItem.text === currentItem.text;
+        const separator = repeated || (!joinsContactFragments(leftItem.text, currentItem.text, distance) &&
+          (distance > 2 || shouldAddSpaceBetweenText(leftItem.text, currentItem.text)))
           ? ' '
           : '';
         leftItem.text = leftItem.text + separator + currentItem.text;
@@ -454,11 +454,17 @@ function getTypicalCharWidth(items: PdfTextItem[]): number {
  * Sometimes a space is lost while merging adjacent text items. This accounts
  * for some of those cases (e.g. punctuation boundaries).
  */
+export function joinsContactFragments(left: string, right: string, gap: number): boolean {
+  if (gap > 2 || /\s$/.test(left) || /^\s/.test(right)) return false;
+  if (/^(?:https?:\/\/|www\.|\S+@)/i.test(right) && /(?:@|https?:\/\/|www\.)\S+$/i.test(left)) return false;
+  return /(?:@|https?:|www\.)\S*$/i.test(left) || /^[@./]/.test(right) || /[./]$/.test(left);
+}
+
 function shouldAddSpaceBetweenText(leftText: string, rightText: string): boolean {
   const leftTextEnd = leftText[leftText.length - 1] ?? '';
   const rightTextStart = rightText[0] ?? '';
   const conditions = [
-    [':', ',', '|', '.'].includes(leftTextEnd) && rightTextStart !== ' ',
+    [':', ',', '|'].includes(leftTextEnd) && rightTextStart !== ' ',
     leftTextEnd !== ' ' && '|'.includes(rightTextStart),
   ];
   return conditions.some((condition) => condition);
@@ -560,7 +566,11 @@ function groupLinesIntoSections(lines: Line[]): Section[] {
     const line = lines[i];
     if (!line) continue;
 
-    if (isSectionTitle(line, i)) {
+    const inSkills = currentSectionName.includes('skill');
+    const skillLabel = line.items[0]?.text.trim() ?? '';
+    const standaloneSkill = inSkills && isAllUpperCase(skillLabel) &&
+      !ALL_SECTION_KEYWORDS.some(kw => normalizeSectionName(skillLabel).includes(kw));
+    if (!standaloneSkill && isSectionTitle(line, i)) {
       // Save previous section
       if (currentSectionLines.length > 0) {
         sections.push({
@@ -904,6 +914,7 @@ const DEGREES = [
   'B.Tech', 'B.E.', 'B.Com', 'BCA', 'B.Sc', 'BBA',
   'M.Tech', 'M.E.', 'M.Com', 'MCA', 'M.Sc', 'MBA',
   'Diploma', 'Polytechnic',
+  'Higher Secondary', 'High School', 'Secondary School',
 ];
 
 function hasDegree(item: TextItem): boolean {
@@ -935,7 +946,6 @@ const SCHOOL_FEATURE_SETS: FeatureSet[] = [
 
 const DEGREE_FEATURE_SETS: FeatureSet[] = [
   [hasDegree, 4],
-  [hasSchool, -4],
   [hasNumber, -3],
 ];
 
@@ -979,7 +989,8 @@ function divideSectionIntoSubsections(lines: Line[]): Line[][] {
     const text = firstItem?.text.trim() || '';
     const isBlank = text === '';
 
-    if (isBlank || (firstItem && (hasYear(firstItem) || hasMonth(firstItem)))) {
+    const dateOnly = /^(?:19|20)\d{2}(?:\s*[-–—]\s*(?:\d{4}|present|current|now|ongoing))?$/i.test(text);
+    if (isBlank || (firstItem && !dateOnly && !BULLET.test(text) && (hasYear(firstItem) || hasMonth(firstItem)))) {
       if (currentSubsection.length > 0) {
         subsections.push(currentSubsection);
         currentSubsection = [];
@@ -1073,13 +1084,19 @@ function divideSubsectionsByVerticalGap(lines: Line[]): Line[][] {
 // Bullet Points (from OpenResume's bullet-points)
 // ============================================================================
 
+const BULLET = /^[-*•▪◦‣]\s*/;
+
+function lineText(line: Line): string {
+  return line.items.map(item => item.text.trim()).filter(Boolean).join(' ');
+}
+
 function getDescriptionsLineIdx(subsectionLines: Line[]): number | undefined {
   for (let i = 0; i < subsectionLines.length; i++) {
     const line = subsectionLines[i];
     if (!line) continue;
-    const text = line.items[0]?.text.trim() || '';
+    const text = lineText(line);
     // Look for bullet points or lines starting with action verbs
-    if (/^[\-\*\•\d+\.]/.test(text) || 
+    if (BULLET.test(text) ||
         /^(Developed|Built|Designed|Led|Managed|Created|Implemented|Improved|Optimized|Automated|Reduced|Increased|Decreased|Collaborated|Mentored|Spearheaded|Delivered|Achieved|Launched|Maintained|Configured|Deployed|Architected)/i.test(text)) {
       return i;
     }
@@ -1091,17 +1108,187 @@ function getBulletPointsFromLines(lines: Line[]): string[] {
   const bullets: string[] = [];
   
   for (const line of lines) {
-    const text = line.items[0]?.text.trim() || '';
+    const text = lineText(line);
     if (!text) continue;
     
     // Remove bullet markers
-    const cleaned = text.replace(/^[\-\*\•\d+\.]\s*/, '').trim();
-    if (cleaned.length > 5) {
+    const cleaned = text.replace(BULLET, '').trim();
+    if (cleaned) {
       bullets.push(cleaned);
     }
   }
   
   return bullets;
+}
+
+// ============================================================================
+// Entry Boundary Detection (content-based split of a subsection into entries)
+// ============================================================================
+
+// Lines that can never start a new entry.
+function isNonTitleLine(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (BULLET.test(t)) return true;
+  if (/^(stack|technologies|tools|languages|frameworks|skills|summary|objective|profile)\s*:/i.test(t)) return true;
+  if (/^https?:\/\//i.test(t)) return true;
+  // Table header / mark-sheet noise.
+  if (TABLE_HEADER_RE.test(t)) return true;
+  return false;
+}
+
+// A wrapped / continuation line (indented via leading whitespace or x-offset,
+// or starts lowercase or with a digit). `baseX` is the leftmost x of the
+// subsection (pdf path only); lines starting far right are continuations.
+function isContinuationLine(line: Line, baseX?: number): boolean {
+  const text = lineText(line);
+  if (/^\s+/.test(text)) return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (/^[a-z0-9]/.test(trimmed)) return true;
+  if (baseX !== undefined) {
+    const firstX = line.items[0]?.x;
+    if (typeof firstX === 'number' && firstX > baseX + 25) return true;
+  }
+  return false;
+}
+
+// Education-specific title words not in the generic DEGREES list.
+const EDUCATION_TITLE_WORDS = [
+  'higher secondary', 'high school', 'secondary school', 'senior secondary',
+  'class 10', 'class 12', 'class 11', 'puc', 'intermediate',
+];
+
+function isEntryTitleLine(
+  line: Line,
+  sectionType: 'project' | 'experience' | 'education',
+  baseX?: number,
+): boolean {
+  const text = lineText(line);
+  const trimmed = text.trim();
+  if (isNonTitleLine(trimmed) || isContinuationLine(line, baseX)) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  if (words < 2) return false;
+  if (!/^[A-Z]/.test(trimmed)) return false;
+
+  if (sectionType === 'education') {
+    // Education titles carry a degree keyword or a 4-digit year.
+    const hasDegree = DEGREES.some((d) => trimmed.includes(d)) ||
+      EDUCATION_TITLE_WORDS.some((w) => trimmed.toLowerCase().includes(w));
+    const hasYear = /\b(19|20)\d{2}\b/.test(trimmed);
+    return words <= 10 && (hasDegree || hasYear);
+  }
+
+  if (sectionType === 'experience') {
+    const hasJobTitle = JOB_TITLES.some((j) => trimmed.toLowerCase().includes(j.toLowerCase()));
+    const hasYear = /\b(19|20)\d{2}\b/.test(trimmed);
+    const hasDateRange = DATE_RANGE_RE.test(trimmed);
+    // A short line that is just a date range is never a role title.
+    if (words <= 6 && hasDateRange) return false;
+    // Role header lines carry a date range (e.g. "Role | Company Jan 2020 – Present")
+    // or start with a known job title. Long lines that carry company + date on
+    // one line are still headers, so allow up to 18 words.
+    return words <= 18 && (hasJobTitle || hasDateRange);
+  }
+
+  // Project titles can be wordy but must be title-like. A line ending in
+  // terminal punctuation (a wrapped sentence fragment) with no date is a
+  // continuation, not a title.
+  if (sectionType === 'project') {
+    if (
+      words > 7 &&
+      /[.!?]\s*$/.test(trimmed) &&
+      !/\b(19|20)\d{2}\b/.test(trimmed)
+    ) {
+      return false;
+    }
+    return words <= 14;
+  }
+  return false;
+}
+
+/**
+ * Split a subsection into one entry per detected entry-title line.
+ * Each entry starts at a title line and runs until the next title line.
+ */
+function splitSubsectionIntoEntries(
+  lines: Line[],
+  sectionType: 'project' | 'experience' | 'education',
+): Line[][] {
+  // Leftmost x of the subsection (pdf positional path). Used to detect
+  // indented wrapped continuation lines that are not entry titles.
+  let baseX: number | undefined;
+  for (const line of lines) {
+    const x = line.items[0]?.x;
+    if (typeof x === 'number') {
+      baseX = baseX === undefined ? x : Math.min(baseX, x);
+    }
+  }
+
+  const entries: Line[][] = [];
+  let current: Line[] = [];
+  for (const line of lines) {
+    if (current.length > 0 && isEntryTitleLine(line, sectionType, baseX)) {
+      entries.push(current);
+      current = [];
+    }
+    current.push(line);
+  }
+  if (current.length > 0) entries.push(current);
+  return entries.length > 0 ? entries : [lines];
+}
+
+/**
+ * Extract a clean date substring (range or single year) from a potentially
+ * long line, so ".date" never swallows the whole role/degree line.
+ */
+function cleanDateString(date: string): string {
+  if (!date || date.length <= 16) return date;
+  const rangeMatch = date.match(DATE_RANGE_RE);
+  if (rangeMatch) return rangeMatch[0];
+  const yearMatch = date.match(/\b(19|20)\d{2}\b/);
+  if (yearMatch) return yearMatch[0];
+  return date;
+}
+
+/**
+ * Extract the leading title from a job/role info line that may also carry
+ * company, location and date (e.g. "Senior Engineer | Acme Corp Jan 2020 – Present").
+ * Returns the portion before the first date range, pipe, or " at " / " at " separator.
+ */
+function extractLeadingTitle(infoText: string): string {
+  let cut = infoText;
+  // Cut at a date range
+  const dateMatch = infoText.match(DATE_RANGE_RE);
+  if (dateMatch && dateMatch.index !== undefined) {
+    cut = infoText.slice(0, dateMatch.index);
+  }
+  // Cut at a pipe separator
+  const pipeIdx = cut.indexOf('|');
+  if (pipeIdx !== -1) cut = cut.slice(0, pipeIdx);
+  // Cut at " at " (role at company)
+  const atIdx = cut.search(/\s+at\s+/i);
+  if (atIdx !== -1) cut = cut.slice(0, atIdx);
+  return cut.trim().replace(/[|,]\s*$/, '').replace(/[\s\(\)]+$/, '').trim();
+}
+
+/**
+ * Split a pre-date role line into (title, company) using a pipe, comma, or " at ".
+ */
+function splitTitleCompany(roleLine: string): { title: string; company: string } {
+  const pipeIdx = roleLine.indexOf('|');
+  if (pipeIdx !== -1) {
+    return { title: roleLine.slice(0, pipeIdx).trim(), company: roleLine.slice(pipeIdx + 1).trim() };
+  }
+  const commaIdx = roleLine.indexOf(',');
+  if (commaIdx !== -1) {
+    return { title: roleLine.slice(0, commaIdx).trim(), company: roleLine.slice(commaIdx + 1).trim() };
+  }
+  const atIdx = roleLine.search(/\s+at\s+/i);
+  if (atIdx !== -1) {
+    return { title: roleLine.slice(0, atIdx).trim(), company: roleLine.slice(atIdx).trim() };
+  }
+  return { title: roleLine.trim(), company: '' };
 }
 
 // ============================================================================
@@ -1219,52 +1406,68 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
   const subsections = divideSectionIntoSubsections(lines);
   
   for (const subsectionLines of subsections) {
-    const descriptionsLineIdx = getDescriptionsLineIdx(subsectionLines) ?? 2;
+    // Split on content-detected role title lines so each role becomes its own
+    // entry even when titles lack dash separators or dates.
+    const entries = splitSubsectionIntoEntries(subsectionLines, 'experience');
     
-    const subsectionInfoTextItems = subsectionLines
-      .slice(0, descriptionsLineIdx)
-      .flatMap(l => l.items);
-    
-    // --- Right-aligned date extraction (Bug 2 fix) ---
-    // In positional (pdfItems) mode, a right-aligned date sits at the largest x on
-    // the same visual line as role/company. In plain-text mode, items carry no x,
-    // so we fall back to line position. Extract the matched date substring only
-    // (never the whole role/company line) so .date holds just the date range.
-    const dateCandidates: Array<{ text: string; x: number; lineIndex: number }> = [];
-    for (const item of subsectionInfoTextItems) {
-      const match = item.text.match(DATE_RANGE_RE);
-      if (match) {
-        dateCandidates.push({ text: match[0]!, x: item.x ?? 0, lineIndex: item.lineIndex ?? 0 });
+    for (const entryLines of entries) {
+      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines) ?? 2;
+      
+      const entryInfoTextItems = entryLines
+        .slice(0, descriptionsLineIdx)
+        .flatMap(l => l.items);
+      
+      // --- Right-aligned date extraction ---
+      const dateCandidates: Array<{ text: string; x: number; lineIndex: number }> = [];
+      for (const item of entryInfoTextItems) {
+        const match = item.text.match(DATE_RANGE_RE);
+        if (match) {
+          dateCandidates.push({ text: match[0]!, x: item.x ?? 0, lineIndex: item.lineIndex ?? 0 });
+        }
       }
-    }
-    let date = '';
-    if (dateCandidates.length > 0) {
-      // Right-most date-range match wins (dates are right-aligned). Break ties by
-      // later line index so a date at the end of a multi-line info block is kept.
-      dateCandidates.sort((a, b) => b.x - a.x || b.lineIndex - a.lineIndex);
-      date = dateCandidates[0]!.text;
-    }
-    // Fallback to feature-scored date when no regex match exists.
-    if (!date) {
-      const [featureDate] = getTextWithHighestFeatureScore(subsectionInfoTextItems, DATE_FEATURE_SETS);
-      date = featureDate;
-    }
-    
-    const [jobTitle] = getTextWithHighestFeatureScore(subsectionInfoTextItems, JOB_TITLE_FEATURE_SET);
-    
-    const COMPANY_FEATURE_SET: FeatureSet[] = [[(item) => item.isBold, 2]];
-    // Penalize items that hold the detected date so it is not double-counted
-    // as company text. Skip the penalty when date is empty (includes('') is
-    // always true and would penalize every item).
-    if (date) COMPANY_FEATURE_SET.push([getHasText(date), -4]);
-    if (jobTitle) COMPANY_FEATURE_SET.push([getHasText(jobTitle), -4]);
-    const [company] = getTextWithHighestFeatureScore(subsectionInfoTextItems, COMPANY_FEATURE_SET, false);
-    
-    const descriptionsLines = subsectionLines.slice(descriptionsLineIdx);
-    const descriptions = getBulletPointsFromLines(descriptionsLines);
-    
-    if (company || jobTitle || date) {
-      experiences.push({ company, jobTitle, date, descriptions });
+      let date = '';
+      if (dateCandidates.length > 0) {
+        dateCandidates.sort((a, b) => b.x - a.x || b.lineIndex - a.lineIndex);
+        date = dateCandidates[0]!.text;
+      }
+      if (!date) {
+        const [featureDate] = getTextWithHighestFeatureScore(entryInfoTextItems, DATE_FEATURE_SETS);
+        date = featureDate;
+      }
+      date = cleanDateString(date);
+      
+      const entryInfoText = entryInfoTextItems.map((i) => i.text).join(' ').trim();
+      // Job title + company: cut at date, then split title from company.
+      const preDate = extractLeadingTitle(entryInfoText);
+      const { title: leadingTitle, company: leadingCompany } = splitTitleCompany(preDate);
+      // Job title: prefer the boldest info item, else the cleaned leading title.
+      const [jobTitleFeature] = getTextWithHighestFeatureScore(entryInfoTextItems, JOB_TITLE_FEATURE_SET);
+      let jobTitle = jobTitleFeature || leadingTitle || '';
+      // If the detected title still carries the date, strip it down.
+      if (jobTitle && date && jobTitle.includes(date)) {
+        jobTitle = jobTitle.replace(date, '').replace(/[|,]\s*$/, '').trim();
+      }
+      
+      const COMPANY_FEATURE_SET: FeatureSet[] = [[(item) => item.isBold, 2]];
+      if (date) COMPANY_FEATURE_SET.push([getHasText(date), -4]);
+      if (jobTitle) COMPANY_FEATURE_SET.push([getHasText(jobTitle), -4]);
+      const [companyRaw] = getTextWithHighestFeatureScore(entryInfoTextItems, COMPANY_FEATURE_SET, false);
+      // Clean company: strip the detected date and any leading role/title words
+      // so "Senior Engineer | Acme Corp Jan 2020 – Present" -> "Acme Corp".
+      let company = companyRaw || leadingCompany || '';
+      if (company) {
+        if (date) company = company.replace(date, '').trim();
+        if (jobTitle) company = company.replace(jobTitle, '').trim();
+        company = company.replace(/^[|,–—-]\s*|\s*[|,–—-]$/, '').replace(/[\(\)]+$/, '').trim();
+        if (company.toLowerCase() === (jobTitle ?? '').toLowerCase()) company = '';
+      }
+
+      const descriptionsLines = entryLines.slice(descriptionsLineIdx);
+      const descriptions = getBulletPointsFromLines(descriptionsLines);
+      
+      if (company || jobTitle || date) {
+        experiences.push({ company, jobTitle, date, descriptions });
+      }
     }
   }
   
@@ -1286,50 +1489,52 @@ function isTableHeaderRow(text: string): boolean {
 function extractEducation(sections: Section[]): Education[] {
   const educations: Education[] = [];
   const lines = getSectionLinesByKeywords(sections, ['education', 'academic', 'qualification', 'degree']);
-  const subsections = divideSectionIntoSubsections(lines);
+  const subsections = divideSectionIntoSubsections(lines.filter(line => !isTableHeaderRow(lineText(line))));
   
   for (const subsectionLines of subsections) {
-    // Skip subsections whose first line is a table header row so mark-sheet
-    // column headers (Sr.No, University/Board, YearofPassing, Percentages)
-    // are never parsed as education entries.
-    if (subsectionLines.length > 0 && isTableHeaderRow(subsectionLines[0]?.items[0]?.text.trim() || '')) {
-      continue;
-    }
+    // Split on content-detected education title lines so each degree becomes
+    // its own entry even when titles lack dash separators.
+    const entries = splitSubsectionIntoEntries(subsectionLines, 'education');
     
-    const textItems = subsectionLines.flatMap(l => l.items);
-    
-    const [school] = getTextWithHighestFeatureScore(textItems, SCHOOL_FEATURE_SETS);
-    const [degree] = getTextWithHighestFeatureScore(textItems, DEGREE_FEATURE_SETS);
-    const [gpa] = getTextWithHighestFeatureScore(textItems, GPA_FEATURE_SETS);
-    
-    // Right-aligned date extraction for education (Bug 2 fix): same right-side
-    // date-range matching as work experience.
-    const eduDateCandidates: Array<{ text: string; x: number }> = [];
-    for (const item of textItems) {
-      const match = item.text.match(DATE_RANGE_RE);
-      if (match) {
-        eduDateCandidates.push({ text: match[0]!, x: item.x ?? 0 });
+    for (const entryLines of entries) {
+      const textItems = entryLines.flatMap(l => l.items);
+      
+      let [school] = getTextWithHighestFeatureScore(textItems, SCHOOL_FEATURE_SETS);
+      let [degree] = getTextWithHighestFeatureScore(textItems, DEGREE_FEATURE_SETS);
+      const [gpa] = getTextWithHighestFeatureScore(textItems, GPA_FEATURE_SETS);
+      
+      // Right-aligned date extraction for education.
+      const eduDateCandidates: Array<{ text: string; x: number }> = [];
+      for (const item of textItems) {
+        const match = item.text.match(DATE_RANGE_RE);
+        if (match) {
+          eduDateCandidates.push({ text: match[0]!, x: item.x ?? 0 });
+        }
       }
-    }
-    let date = '';
-    if (eduDateCandidates.length > 0) {
-      eduDateCandidates.sort((a, b) => b.x - a.x);
-      date = eduDateCandidates[0]!.text;
-    }
-    if (!date) {
-      const [featureDate] = getTextWithHighestFeatureScore(textItems, DATE_FEATURE_SETS);
-      date = featureDate;
-    }
-    
-    let descriptions: string[] = [];
-    const descriptionsLineIdx = getDescriptionsLineIdx(subsectionLines);
-    if (descriptionsLineIdx !== undefined) {
-      const descriptionsLines = subsectionLines.slice(descriptionsLineIdx);
-      descriptions = getBulletPointsFromLines(descriptionsLines);
-    }
-    
-    if (school || degree || date) {
-      educations.push({ school, degree, gpa, date, descriptions });
+      let date = '';
+      if (eduDateCandidates.length > 0) {
+        eduDateCandidates.sort((a, b) => b.x - a.x);
+        date = eduDateCandidates[0]!.text;
+      }
+      if (!date) {
+        const [featureDate] = getTextWithHighestFeatureScore(textItems, DATE_FEATURE_SETS);
+        date = featureDate;
+      }
+      date = cleanDateString(date);
+      // Strip the detected date from degree/school so they don't carry the year.
+      if (degree && date) degree = degree.replace(date, '').trim();
+      if (school && degree) school = school.replace(degree, '').trim();
+      
+      let descriptions: string[] = [];
+      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines);
+      if (descriptionsLineIdx !== undefined) {
+        const descriptionsLines = entryLines.slice(descriptionsLineIdx);
+        descriptions = getBulletPointsFromLines(descriptionsLines);
+      }
+      
+      if (school || degree || date) {
+        educations.push({ school, degree, gpa, date, descriptions });
+      }
     }
   }
   
@@ -1360,25 +1565,37 @@ function extractProjects(sections: Section[]): Project[] {
   const subsections = divideSectionIntoSubsections(lines);
   
   for (const subsectionLines of subsections) {
-    const descriptionsLineIdx = getDescriptionsLineIdx(subsectionLines) ?? 1;
+    // Split on content-detected project title lines so each project becomes
+    // its own entry even when titles lack dash separators or dates.
+    const entries = splitSubsectionIntoEntries(subsectionLines, 'project');
     
-    const subsectionInfoTextItems = subsectionLines
-      .slice(0, descriptionsLineIdx)
-      .flatMap(l => l.items);
-    
-    const [date] = getTextWithHighestFeatureScore(subsectionInfoTextItems, DATE_FEATURE_SETS);
-    
-    const PROJECT_FEATURE_SET: FeatureSet[] = [
-      [(item) => item.isBold, 2],
-      [getHasText(date), -4],
-    ];
-    const [project] = getTextWithHighestFeatureScore(subsectionInfoTextItems, PROJECT_FEATURE_SET, false);
-    
-    const descriptionsLines = subsectionLines.slice(descriptionsLineIdx);
-    const descriptions = getBulletPointsFromLines(descriptionsLines);
-    
-    if (project || date) {
-      projects.push({ name: project, date, descriptions });
+    for (const entryLines of entries) {
+      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines) ?? 1;
+      
+      const entryInfoTextItems = entryLines
+        .slice(0, descriptionsLineIdx)
+        .flatMap(l => l.items);
+      
+      const entryInfoText = entryInfoTextItems.map((i) => i.text).join(' ').trim();
+      const [dateRaw] = getTextWithHighestFeatureScore(entryInfoTextItems, DATE_FEATURE_SETS);
+      const date = cleanDateString(dateRaw);
+      
+      // Project name: prefer a bold info item, else the cleaned leading title.
+      const PROJECT_FEATURE_SET: FeatureSet[] = [
+        [(item) => item.isBold, 2],
+        [getHasText(date), -4],
+      ];
+      let [project] = getTextWithHighestFeatureScore(entryInfoTextItems, PROJECT_FEATURE_SET, false);
+      if (!project && entryInfoText) {
+        project = extractLeadingTitle(entryInfoText) || '';
+      }
+      
+      const descriptionsLines = entryLines.slice(descriptionsLineIdx);
+      const descriptions = getBulletPointsFromLines(descriptionsLines);
+      
+      if (project || date) {
+        projects.push({ name: project, date, descriptions });
+      }
     }
   }
   
@@ -1390,46 +1607,23 @@ function extractProjects(sections: Section[]): Project[] {
  */
 function extractSkills(sections: Section[]): SkillData {
   const lines = getSectionLinesByKeywords(sections, ['skill', 'technology', 'tool', 'language', 'framework', 'platform', 'database', 'competenc', 'proficienc', 'tech stack']);
-  const descriptionsLineIdx = getDescriptionsLineIdx(lines) ?? 0;
-  const descriptionsLines = lines.slice(descriptionsLineIdx);
-  const descriptions = getBulletPointsFromLines(descriptionsLines);
-  
-  let featuredSkills: string[] = [];
-  if (descriptionsLineIdx !== 0) {
-    const featuredSkillsLines = lines.slice(0, descriptionsLineIdx);
-    featuredSkills = featuredSkillsLines
-      .flatMap(l => l.items)
-      .filter(item => item.text.trim())
-      .slice(0, 6)
-      .map(item => item.text);
-  }
-  
-  // Comma/pipe-separated skill lists: extract even when no bullet symbols present.
-  // e.g. "React, TypeScript, Node.js, AWS" or "React | TypeScript | Node.js"
-  // Inspect lines before the descriptions index (or all lines when idx is 0),
-  // skipping lines that look like actual bullet descriptions.
-  const skillListLines = descriptionsLineIdx === 0 ? lines : lines.slice(0, descriptionsLineIdx);
-  const commaPipeSkills: string[] = [];
-  for (const line of skillListLines) {
+  const skills = new Set<string>();
+  const descriptions: string[] = [];
+  for (const line of lines) {
     for (const item of line.items) {
-      const text = item.text.trim();
+      const text = item.text.trim().replace(BULLET, '');
       if (!text) continue;
-      if (/^[\-\*\•\d+\.]\s/.test(text)) continue; // skip actual bullet lines
-      // Skip table header rows (e.g. "Category | Skills | Level") so column
-      // headers are not harvested as skills. Mirrors the education table-header
-      // guard in extractEducation.
-      if (/\b(?:category|level|proficiency|rating|type|name)\b/i.test(text)) continue;
-      if (text.includes(',') || text.includes('|')) {
-        const parts = text.split(/[,\|]/).map(s => s.trim()).filter(s => s.length > 0);
-        commaPipeSkills.push(...parts);
+      if (/^(?:category|level|proficiency|rating|type|name)\s*(?:\||$)/i.test(text)) continue;
+      if (wordCount(text) > 6 && !/[|;•]/.test(text) && text.endsWith('.')) {
+        descriptions.push(text);
+        continue;
+      }
+      for (const part of text.split(/[,|;•▪◦‣]/)) {
+        if (part.trim()) skills.add(part.trim());
       }
     }
   }
-  if (commaPipeSkills.length > 0) {
-    featuredSkills = [...new Set([...featuredSkills, ...commaPipeSkills])];
-  }
-  
-  return { featuredSkills, descriptions };
+  return { featuredSkills: [...skills], descriptions };
 }
 
 // ============================================================================
@@ -1519,7 +1713,7 @@ function validateResumeWithParser(text: string, pdfItems?: PdfTextItem[]): {
   
   let warningMessage = '';
   if (!isValidResume) {
-    warningMessage = `This file doesn't look like a resume — missing: ${missingSections.slice(0, 4).join(', ')}. Upload a resume for accurate ATS scoring.`;
+    warningMessage = `This file doesn't look like a resume. Missing: ${missingSections.slice(0, 4).join(', ')}. Upload a resume for accurate ATS scoring.`;
   }
   
   return {
