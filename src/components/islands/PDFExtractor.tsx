@@ -6,6 +6,7 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { splitColumns, type PageData } from '@/lib/algorithms/columnDetection';
 import { joinsContactFragments } from '@/lib/analysis/resumeParser';
 import { normalizeResumeText, computeGarbageGlyphRatio } from '@/lib/analysis/atsScore';
+import JSZip from 'jszip';
 
 interface PDFExtractorProps {
   onTextExtracted: (
@@ -238,6 +239,121 @@ export function htmlToPlainText(html: string): string {
   };
   walk(doc.body);
   return out.join('');
+}
+
+/**
+ * Namespace URI for WordprocessingML (the XML vocabulary used in .docx parts
+ * such as document.xml, header*..xml and footer*.xml).
+ */
+const WORDPROCESSING_ML_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+/**
+ * Extract the visible paragraph text from a Word header/footer XML part.
+ * Each <w:p> paragraph's <w:t> runs are concatenated; paragraphs are joined
+ * with newlines. Returns '' when nothing parseable is found.
+ */
+function docxPartParagraphText(xml: string): string {
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(xml, 'application/xml');
+  } catch {
+    return '';
+  }
+  if (doc.querySelector('parsererror')) return '';
+  const root = doc.documentElement;
+  if (!root) return '';
+
+  const collectFrom = (node: Element): string[] => {
+    const parts: string[] = [];
+    const paragraphs = node.getElementsByTagNameNS(WORDPROCESSING_ML_NS, 'p');
+    for (let i = 0; i < paragraphs.length; i++) {
+      const p = paragraphs[i];
+      if (!p) continue;
+      const ts = p.getElementsByTagNameNS(WORDPROCESSING_ML_NS, 't');
+      let part = '';
+      for (let j = 0; j < ts.length; j++) {
+        const t = ts.item(j);
+        if (!t) continue;
+        part += t.textContent ?? '';
+      }
+      if (part.trim()) parts.push(part.trim());
+    }
+    return parts;
+  };
+
+  let parts = collectFrom(root);
+  if (parts.length === 0) {
+    // Fallback: concatenate every <w:t> anywhere in the part.
+    const allT = root.getElementsByTagNameNS(WORDPROCESSING_ML_NS, 't');
+    let part = '';
+    for (let j = 0; j < allT.length; j++) {
+      const t = allT.item(j);
+      if (!t) continue;
+      part += t.textContent ?? '';
+    }
+    if (part.trim()) parts = [part.trim()];
+  }
+  return parts.join('\n').trim();
+}
+
+/**
+ * Read every word/header*.xml and word/footer*.xml part from a .docx zip
+ * archive and return their extracted paragraph texts.
+ *
+ * The extraction is wrapped in try/catch so a malformed or non-standard .docx
+ * degrades gracefully to empty header/footer lists instead of crashing;
+ * callers fall back to mammoth body text when headers/footers are unavailable.
+ */
+export async function extractDocxHeaderFooterTexts(arrayBuffer: ArrayBuffer): Promise<{
+  headers: string[];
+  footers: string[];
+}> {
+  const headers: string[] = [];
+  const footers: string[] = [];
+  try {
+    const zip = await JSZip.loadAsync(arrayBuffer);
+    const jobs: Promise<void>[] = [];
+    zip.forEach((relativePath, zipEntry) => {
+      if (zipEntry.dir) return;
+      const lower = relativePath.toLowerCase();
+      const isHeader = lower.startsWith('word/header') && lower.endsWith('.xml');
+      const isFooter = lower.startsWith('word/footer') && lower.endsWith('.xml');
+      if (!isHeader && !isFooter) return;
+      const entry = zip.file(relativePath);
+      if (!entry) return;
+      jobs.push(
+        entry.async('text').then((xml) => {
+          const text = docxPartParagraphText(xml);
+          if (text) {
+            if (isHeader) headers.push(text);
+            else footers.push(text);
+          }
+        }),
+      );
+    });
+    await Promise.all(jobs);
+  } catch {
+    // Malformed / non-standard .docx: keep headers/footers empty.
+  }
+  headers.sort();
+  footers.sort();
+  return { headers, footers };
+}
+
+/**
+ * Combine DOCX body text with header/footer texts. Header text is prepended,
+ * footer text is appended, and text identical to something already present in
+ * the body is skipped (avoids duplicating contact info that mammoth already
+ * extracted from the body).
+ */
+export function combineDocxSections(bodyText: string, headers: string[], footers: string[]): string {
+  const headerText = headers.filter(Boolean).join('\n');
+  const footerText = footers.filter(Boolean).join('\n');
+  const parts: string[] = [];
+  if (headerText && !bodyText.includes(headerText)) parts.push(headerText);
+  parts.push(bodyText);
+  if (footerText && !bodyText.includes(footerText)) parts.push(footerText);
+  return normalizeResumeText(parts.join('\n'));
 }
 
 export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFileName, isValidResume = true }: PDFExtractorProps) {
@@ -566,8 +682,18 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         // normalizing. This keeps headings separate from descriptions and
         // bullets as real list items instead of merged lines.
         const htmlResult = await mammoth.convertToHtml({ arrayBuffer });
-        const fullText = normalizeResumeText(htmlToPlainText(htmlResult.value));
+        let fullText = normalizeResumeText(htmlToPlainText(htmlResult.value));
         const messages = htmlResult.messages; // Any warnings (e.g., unsupported features)
+
+        // Prepend header text and append footer text from the .docx zip parts.
+        // mammoth only extracts document.xml body text, so contact info living in
+        // word/header*.xml / word/footer*.xml would otherwise be lost.
+        try {
+          const { headers, footers } = await extractDocxHeaderFooterTexts(arrayBuffer);
+          fullText = combineDocxSections(fullText, headers, footers);
+        } catch {
+          // Keep mammoth body text only on any unexpected failure.
+        }
 
         if (messages.length > 0) {
           console.warn('DOCX extraction warnings:', messages);

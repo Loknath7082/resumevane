@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TextItem } from 'pdfjs-dist';
+import JSZip from 'jszip';
 
 // Mock pdfjs-dist
 vi.mock('pdfjs-dist', () => ({
@@ -8,7 +9,11 @@ vi.mock('pdfjs-dist', () => ({
 }));
 
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import { groupPdfItemsIntoLines } from '../src/components/islands/PDFExtractor';
+import {
+  groupPdfItemsIntoLines,
+  extractDocxHeaderFooterTexts,
+  combineDocxSections,
+} from '../src/components/islands/PDFExtractor';
 import { parseResume, validateResumeWithParser } from '../src/lib/analysis/resumeParser';
 
 const textItem = (str: string, x: number, y: number): TextItem =>
@@ -338,5 +343,116 @@ describe('PDFExtractor - line break preservation', () => {
     // The education section is detected by name (line-break preservation works),
     // even if the single-line education entry doesn't extract a degree/date.
     expect(parsed.detectedSectionNames).toContain('education');
+  });
+});
+
+describe('PDFExtractor - DOCX header/footer extraction (P0 Bug #2)', () => {
+  const WML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+  const headerXml = `
+<w:hdr xmlns:w="${WML}">
+  <w:p><w:r><w:t>John Doe</w:t></w:r></w:p>
+  <w:p><w:r><w:t>john@example.com</w:t></w:r></w:p>
+  <w:p><w:r><w:t>+1-555-123-4567</w:t></w:r></w:p>
+</w:hdr>`;
+  const footerXml = `
+<w:ftr xmlns:w="${WML}">
+  <w:p><w:r><w:t>Page 1 of 1</w:t></w:r></w:p>
+</w:ftr>`;
+  const bodyText = 'SUMMARY\nExperienced software engineer.';
+
+  async function makeDocx(parts: Record<string, string>): Promise<ArrayBuffer> {
+    const zip = new JSZip();
+    for (const [path, content] of Object.entries(parts)) zip.file(path, content);
+    return zip.generateAsync({ type: 'arraybuffer' });
+  }
+
+  it('extracts Name + Email + Phone from word/header1.xml', async () => {
+    const buffer = await makeDocx({
+      'word/header1.xml': headerXml,
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { headers } = await extractDocxHeaderFooterTexts(buffer);
+    expect(headers.length).toBeGreaterThan(0);
+    const headerText = headers.join(' ');
+    expect(headerText).toContain('John Doe');
+    expect(headerText).toContain('john@example.com');
+    expect(headerText).toContain('+1-555-123-4567');
+  });
+
+  it('prepends header text to the top of the combined body', async () => {
+    const buffer = await makeDocx({
+      'word/header1.xml': headerXml,
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { headers } = await extractDocxHeaderFooterTexts(buffer);
+    const combined = combineDocxSections(bodyText, headers, []);
+    expect(combined).toContain('John Doe');
+    expect(combined).toContain('john@example.com');
+    expect(combined).toContain('+1-555-123-4567');
+    // Header contact info comes before the body text.
+    expect(combined.indexOf('John Doe')).toBeLessThan(combined.indexOf('SUMMARY'));
+  });
+
+  it('extracts text from word/footer1.xml', async () => {
+    const buffer = await makeDocx({
+      'word/footer1.xml': footerXml,
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { footers } = await extractDocxHeaderFooterTexts(buffer);
+    expect(footers.length).toBeGreaterThan(0);
+    expect(footers.join(' ')).toContain('Page 1 of 1');
+  });
+
+  it('appends footer text to the bottom of the combined body', async () => {
+    const buffer = await makeDocx({
+      'word/footer1.xml': footerXml,
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { footers } = await extractDocxHeaderFooterTexts(buffer);
+    const combined = combineDocxSections(bodyText, [], footers);
+    expect(combined).toContain('Page 1 of 1');
+    expect(combined.indexOf('SUMMARY')).toBeLessThan(combined.indexOf('Page 1 of 1'));
+  });
+
+  it('returns empty headers/footers for a docx with no header/footer parts', async () => {
+    const buffer = await makeDocx({
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { headers, footers } = await extractDocxHeaderFooterTexts(buffer);
+    expect(headers).toEqual([]);
+    expect(footers).toEqual([]);
+  });
+
+  it('leaves body text unchanged when there are no headers/footers', async () => {
+    const combined = combineDocxSections(bodyText, [], []);
+    expect(combined).toContain('SUMMARY');
+    expect(combined).toContain('Experienced software engineer.');
+    // No header/footer was injected.
+    expect(combined).not.toContain('John Doe');
+    expect(combined).not.toContain('Page 1 of 1');
+  });
+
+  it('skips a header identical to text already present in the body', async () => {
+    const headerText = 'John Doe\njohn@example.com\n+1-555-123-4567';
+    const bodyWithContact = `${headerText} SUMMARY`;
+    const buffer = await makeDocx({
+      'word/header1.xml': headerXml,
+      'word/document.xml': `<w:document xmlns:w="${WML}"><w:body></w:body></w:document>`,
+    });
+    const { headers } = await extractDocxHeaderFooterTexts(buffer);
+    const combined = combineDocxSections(bodyWithContact, headers, []);
+    // The full header text already exists in the body, so it is not prepended again.
+    const johnCount = (combined.match(/John Doe/g) ?? []).length;
+    expect(johnCount).toBe(1);
+    expect(combined).toContain('SUMMARY');
+  });
+
+  it('falls back gracefully on a malformed .docx zip', async () => {
+    const { headers, footers } = await extractDocxHeaderFooterTexts(
+      new ArrayBuffer(0),
+    );
+    expect(headers).toEqual([]);
+    expect(footers).toEqual([]);
   });
 });
