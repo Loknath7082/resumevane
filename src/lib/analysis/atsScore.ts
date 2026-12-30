@@ -17,6 +17,7 @@
 
 // Skill canonicalization for variant-spelling matching
 import { canonicalizeSkillText, canonicalizeSkills, isSkillBoundary } from './skillCanonicalizer';
+import { hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../algorithms/slopRules';
 
 // Weights must sum to 1.0
 export const ATS_WEIGHTS: Record<string, number> = {
@@ -624,7 +625,6 @@ interface ParseabilityStats {
 }
 
 /** Metric regex shared by scoring and slop detection so Quantified == Total − Missing. */
-const BULLET_METRIC_RE = /[\d%$]/;
 
 /**
  * Compute stats from continuation-merged logical bullets (single source of
@@ -632,7 +632,7 @@ const BULLET_METRIC_RE = /[\d%$]/;
  */
 function logicalBulletStats(bullets: string[]): { total: number; withMetrics: number } {
   const total = bullets.length;
-  const withMetrics = bullets.filter(b => BULLET_METRIC_RE.test(b)).length;
+  const withMetrics = bullets.filter(b => hasQuantifiedMetric(b)).length;
   return { total, withMetrics };
 }
 
@@ -657,7 +657,8 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string,
   let bulletsWithMetrics: number;
   let avgBulletLength: number;
   if (logicalBullets && logicalBullets.length > 0) {
-    const m = logicalBulletStats(logicalBullets);
+    const eligible = getMetricEligibleLogicalBullets(logicalBullets);
+    const m = logicalBulletStats(eligible);
     bulletCount = m.total;
     bulletsWithMetrics = m.withMetrics;
     avgBulletLength = bulletCount > 0
@@ -667,7 +668,7 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string,
     // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
     const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
     bulletCount = bulletLines.length;
-    bulletsWithMetrics = bulletLines.filter(line => BULLET_METRIC_RE.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
+    bulletsWithMetrics = bulletLines.filter(line => hasQuantifiedMetric(line.replace(/^\s*\d+\.\s+/, ''))).length;
     avgBulletLength = bulletCount > 0
       ? bulletLines.reduce((sum, line) => sum + line.trim().split(/\s+/).length, 0) / bulletCount
       : 0;
@@ -774,9 +775,10 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string, logic
   const firstVerbs: string[] = [];
   
   if (logicalBullets && logicalBullets.length > 0) {
-    totalBullets = logicalBullets.length;
-    quantifiedBullets = logicalBullets.filter(b => BULLET_METRIC_RE.test(b)).length;
-    for (const bullet of logicalBullets) {
+    const eligible = getMetricEligibleLogicalBullets(logicalBullets);
+    totalBullets = eligible.length;
+    quantifiedBullets = eligible.filter(b => hasQuantifiedMetric(b)).length;
+    for (const bullet of eligible) {
       const firstWord = bullet.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
       if (firstWord && isStrongActionVerb(firstWord)) strongActionVerbs++;
       if (firstWord) firstVerbs.push(firstWord);
@@ -785,7 +787,7 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string, logic
     // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
     const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
     totalBullets = bulletLines.length;
-    quantifiedBullets = bulletLines.filter(line => /[\d%$]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
+    quantifiedBullets = bulletLines.filter(line => hasQuantifiedMetric(line.replace(/^\s*\d+\.\s+/, ''))).length;
     bulletLines.forEach(line => {
       const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
       const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
@@ -1308,8 +1310,8 @@ export function computeATSScore(
     section_completeness: computeSectionCompleteness(refinedResume, rawResumeText),
     date_consistency: computeDateConsistency(refinedResume),
     contact_essentials: computeContactEssentials(refinedResume, rawResumeText, pdfLinkUrls),
-    parseability_readability: computeParseabilityReadability(refinedResume, rawResumeText),
-    impact_language_quality: computeImpactLanguageQuality(refinedResume, rawResumeText),
+    parseability_readability: computeParseabilityReadability(refinedResume, rawResumeText, logicalBullets),
+    impact_language_quality: computeImpactLanguageQuality(refinedResume, rawResumeText, logicalBullets),
   };
   
   // Full normalized text — always available for contact/parseability/impact stats

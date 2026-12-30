@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   computeATSScore,
   getScoreColor,
@@ -8,7 +10,9 @@ import {
   hasGarbageFonts,
 } from '../src/lib/analysis/atsScore';
 import { hasDateInconsistencies } from '../src/lib/analysis/dateNormalizer';
-import { parseResume } from '../src/lib/analysis/resumeParser';
+import { parseResume, getLogicalBullets } from '../src/lib/analysis/resumeParser';
+import { groupPdfItemsIntoLines, reorderTextItemsByColumn } from '@/components/islands/PDFExtractor';
+import { detectSlop, hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../src/lib/algorithms/slopRules';
 
 describe('atsScore - computeATSScore', () => {
   // Sample valid resume with all sections
@@ -654,3 +658,110 @@ B.S. Computer Science, State University (2016 - 2020)
 
   return parseResume(text).detectedSectionNames.join(' ');
 }
+
+// ============================================================================
+// Bug 2 - Single source of truth: all four "missing metrics" counts identical
+// ============================================================================
+
+describe('Bug 2 - missing-metrics single source of truth (Loknath_Patel_Resume.pdf)', () => {
+  const noJd = { role: '', required_skills: [], preferred_skills: [], keywords: [] };
+
+  async function parseLoknath() {
+    const pdf = await getDocument({
+      data: new Uint8Array(readFileSync('tests/fixtures/resumes/Loknath_Patel_Resume.pdf')),
+    }).promise;
+    let text = '';
+    const positions: Array<{
+      text: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      fontName: string;
+      isBold: boolean;
+      hasEOL: boolean;
+      page: number;
+    }> = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const ordered = reorderTextItemsByColumn(
+        content.items.filter((item) => 'str' in item) as Parameters<typeof reorderTextItemsByColumn>[0],
+        page.getViewport({ scale: 1 }).width,
+      );
+      text += groupPdfItemsIntoLines(ordered).map((line) => line.text).join('\n') + '\n';
+      positions.push(
+        ...ordered.map((item) => ({
+          text: item.str,
+          x: item.transform[4]!,
+          y: item.transform[5]!,
+          width: item.width,
+          height: item.height,
+          fontName: item.fontName,
+          isBold: false,
+          hasEOL: item.hasEOL,
+          page: p,
+        })),
+      );
+    }
+    await pdf.destroy();
+    return { text, positions };
+  }
+
+  function buildRefinedResume(resumeText: string, parsed: any) {
+    const personalInfo = {
+      email: parsed.profile.email,
+      phone: parsed.profile.phone,
+      location: parsed.profile.location,
+      linkedin:
+        parsed.profile.url && /linkedin\.com/i.test(parsed.profile.url)
+          ? parsed.profile.url
+          : '',
+      github:
+        parsed.profile.url && /github\.com/i.test(parsed.profile.url)
+          ? parsed.profile.url
+          : '',
+      website:
+        parsed.profile.url && !/linkedin\.com|github\.com/i.test(parsed.profile.url)
+          ? parsed.profile.url
+          : '',
+    };
+    return {
+      personalInfo,
+      workExperience: parsed.workExperience,
+      education: parsed.education,
+      personalProjects: parsed.projects,
+      additional: { technicalSkills: parsed.skills.featuredSkills },
+      summary: parsed.profile.summary,
+    };
+  }
+
+  it('prints all four missing-metrics counts side by side and verifies they are identical', async () => {
+    const { text, positions } = await parseLoknath();
+    const parsed = parseResume(text, positions);
+    const refined = buildRefinedResume(text, parsed);
+    const logicalBullets = getLogicalBullets(parsed);
+
+    // 1. ATS Readability missing metrics (score & breakdown share logicalBullets).
+    const result = computeATSScore(refined, noJd, null, [], [], text, [], logicalBullets);
+    const { bulletCount, bulletsWithMetrics } = result.breakdown.parseability_readability;
+    const atsMissing = bulletCount - bulletsWithMetrics;
+
+    // 2. Weak & Robotic Phrases missing-metrics (slopRules detectSlop).
+    // 3. Free AI Prompt missing-metrics (buildFreePrompt receives the same slopSignals).
+    const slopSignals = detectSlop(text, parsed);
+    const slopMissing = slopSignals.find((s) => s.type === 'missing-metrics')?.count ?? 0;
+
+    // 4. Workspace unquantifiedBullets count (same logical bullets + metric rule).
+    const eligible = getMetricEligibleLogicalBullets(logicalBullets);
+    const workspaceUnquantified = eligible.filter((b) => !hasQuantifiedMetric(b)).length;
+
+    console.log(
+      `LOKNATH missing-metrics counts | ATS Readability: ${atsMissing} | Weak & Robotic Phrases: ${slopMissing} | Free AI Prompt: ${slopMissing} | Workspace unquantifiedBullets: ${workspaceUnquantified}`,
+    );
+
+    expect(atsMissing).toBe(slopMissing);
+    expect(slopMissing).toBe(workspaceUnquantified);
+    expect(atsMissing).toBe(workspaceUnquantified);
+  });
+});

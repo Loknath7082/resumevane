@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectSlop, validateNoSelfReplacements, INFLATED_VERB_REPLACEMENTS, PASSIVE_DUTY_REPLACEMENTS, AI_CLICHE_REPLACEMENTS } from '../src/lib/algorithms/slopRules';
+import { detectSlop, validateNoSelfReplacements, hasQuantifiedMetric, INFLATED_VERB_REPLACEMENTS, PASSIVE_DUTY_REPLACEMENTS, AI_CLICHE_REPLACEMENTS } from '../src/lib/algorithms/slopRules';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -405,5 +405,42 @@ ${longSentence}
         expect(longSentence).toContain(lastWord + ' ');
       }
     }
+  });
+});
+
+// ============================================================================
+// Bug 2 - False-positive metric detection (hasQuantifiedMetric)
+// ============================================================================
+
+describe('hasQuantifiedMetric', () => {
+  it.each([
+    // NOT a metric: bare calendar years / framework & spec version numbers.
+    ['Built app on Next.js 16 and React 19 in 2026', false],
+    ['Experience with React 19 and Next.js 16', false],
+    ['Uses Vite 6, Astro 5, and ES6+', false],
+    ['Module targets v2.0 and HTTP/2', false],
+    ['Fingerprint uses SHA-256 and OWASP Top 10', false],
+    ['Standalone slash / is not a metric', false],
+    // IS a metric: percentages, currency, multipliers, units, open-ended counts, counts with noun.
+    ['Reduced API latency by 40% ($12K saved)', true],
+    ['Improved uptime to 99.9%', true],
+    ['Handled $50K and ₹49 and €100', true],
+    ['Scaled 2x and 10x', true],
+    ['Latency 200ms, 3s, 5 days, 50MB', true],
+    ['10+ years of experience', true],
+    ['Supported 1,000+ users', true],
+    ['Wrote 417 Vitest unit tests covering 6 viewports', true],
+    ['Built with 5 tools and 7 rules', true],
+    ['Ran 259 tests', true],
+    // Real counts with intervening adjectives/brand names before the noun.
+    ['Built 5 HTTP security-header audit tools on Cloudflare Workers', true],
+    ['Added zero-signup 128-bit Magic Pass auth', true],
+    ['Added 259 Vitest and Playwright tests to verify offline caching', true],
+    ['Published 7 open-source Semgrep rules with GitHub Actions CI', true],
+    ['Backed by 615 Vitest unit tests and Playwright checks', true],
+    // Count noun must still not match a bare version number.
+    ['Built app on Next.js 16 and React 19 in 2026', false],
+  ])('classifies %s as %s', (bullet, expected) => {
+    expect(hasQuantifiedMetric(bullet)).toBe(expected);
   });
 });

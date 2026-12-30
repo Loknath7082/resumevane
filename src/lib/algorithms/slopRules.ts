@@ -3,8 +3,63 @@
 
 import { getLogicalBullets, type ParsedResume } from '@/lib/analysis/resumeParser';
 
-// Metric regex shared by scoring and slop detection so Quantified == Total − Missing.
-export const BULLET_METRIC_RE = /[\d%$]/;
+export const ADDRESS_BULLET_RE =
+  /^\s*(?:[•*-]\s*)?[A-Za-z][A-Za-z .'-]*,\s*India\.?\s*$/i;
+
+/**
+ * True when a bullet contains a real quantified metric.
+ *
+ * Counts: percentages (40%, 99.9%), currency ($50K, ₹49, €100), multipliers
+ * (2x, 10x), latency/time/size units (200ms, 3s, 5 days, 50MB), open-ended
+ * counts (10+, 1,000+), and real counts/scale with a noun (5 tools,
+ * 417 tests, 6 viewports, 259 tests, 7 rules).
+ *
+ * Does NOT count: bare calendar years (2020, 2023, 2026), standalone slashes,
+ * or framework/spec version numbers (React 19, Next.js 16, Vite 6, Astro 5,
+ * ES6+, v2.0, HTTP/2, SHA-256, OWASP Top 10).
+ */
+export function hasQuantifiedMetric(bullet: string): boolean {
+  if (/\d+(?:\.\d+)?%/.test(bullet)) return true; // 40%, 99.9%
+  if (/[\$₹€]\s*\d/.test(bullet)) return true; // $50K, ₹49, €100, $12K
+  if (/\d+x\b/i.test(bullet)) return true; // 2x, 10x
+  // 200ms, 3s, 5 days, 50MB (and minute/hour/week/month/year variants)
+  if (
+    /\d+(?:\.\d+)?\s*(ms|s|sec|seconds|min|minutes|hr|hours|day|days|week|weeks|month|months|year|years|kb|mb|gb|tb)\b/i.test(
+      bullet
+    )
+  )
+    return true;
+
+  // 1M, 50K, 2.5M — thousand / million / billion scale
+  if (/\d+(?:\.\d+)?\s*[kmb]\b/i.test(bullet)) return true;
+  // 10+, 1,000+ — the lookbehind keeps "ES6+" (version) from matching.
+  if (/(?<![A-Za-z0-9])\d[\d,]*\s*\+/.test(bullet)) return true;
+  // Bit-depth / hyphenated numbers (128-bit, 64-bit, 256-bit)
+  if (/\d[\d,]*-\w+\b/i.test(bullet)) return true;
+
+  // 5 HTTP security-header audit tools, 417 Vitest unit tests,
+  // 259 Vitest and Playwright tests, 7 open-source Semgrep rules —
+  // a count followed by up to 6 intervening words then a count noun.
+  const COUNT_NOUNS =
+    'tools|tests|test|viewports|viewport|rules|rule|users|user|engineers|engineer|clients|customers|projects|percent|percentage|people';
+  if (
+    new RegExp(`\\d[\\d,]*\\s+(?:\\S+\\s+){0,6}(${COUNT_NOUNS})\\b`, 'i').test(
+      bullet
+    )
+  )
+    return true;
+  return false;
+}
+
+/**
+ * Continuation-merged logical bullets with the address/location exclusion
+ * applied — the single source of truth for which bullets are metric-eligible.
+ * Used by scoring, slop detection, and the Workspace priority fix so every
+ * tab counts the same bullets.
+ */
+export function getMetricEligibleLogicalBullets(logicalBullets: string[]): string[] {
+  return logicalBullets.filter((b) => !ADDRESS_BULLET_RE.test(b));
+}
 
 export const BUZZWORDS = [
   'spearheaded',
@@ -561,22 +616,14 @@ export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSigna
   // words/abbreviations (e.g. "B.Tech", "M.P.", "Sr.No") don't falsely match
   // as URLs. Keeps http(s)://, www., and domain.tld[/path] forms.
   const URL_RE = /https?:\/\/\S+|www\.\S+|[\w-]{2,}\.\w{2,}(?:\/[^\s]*)?/;
-  // Matches Indian/global city-state-country address bullets, including dotted
-  // state abbreviations with optional spaces before commas (e.g.
-  // "Chhatarpur M.P. , India.", "Chhatarpur M.P., India.").
-  const ADDRESS_RE =
-    /(?:[a-z]+,\s*[a-z]{2,})|(?:current\s*location\s*[:=]\s*\S)|(?:\b(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)\b)|(?:\bIndia\.?\b)|(?:\b[A-Za-z][A-Za-z'-]*\s+(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)[\s,.]*\s*india\.?)/i;
-
   // Logical bullets (continuation-merged) are the single source of truth shared
   // with scoring and export. Fall back to raw physical-line splits when no
   // parsed resume is supplied.
-  let logicalBullets: string[] | undefined;
-  if (parsedResume) {
-    logicalBullets = getLogicalBullets(parsedResume);
-  }
-  const metricBullets = (logicalBullets ?? text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim())))
-    .filter(line => !/^\s*(?:[•*-]\s*)?[A-Za-z][A-Za-z .'-]*,\s*India\.?\s*$/i.test(line));
-  const bulletsWithoutMetrics = metricBullets.filter(line => !BULLET_METRIC_RE.test(line));
+  const rawBullets: string[] = parsedResume
+    ? getLogicalBullets(parsedResume)
+    : text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+  const metricBullets = getMetricEligibleLogicalBullets(rawBullets);
+  const bulletsWithoutMetrics = metricBullets.filter(line => !hasQuantifiedMetric(line));
   if (bulletsWithoutMetrics.length > 0 && metricBullets.length > 0) {
     const locations: number[] = [];
     const matches: RegExpMatchArray[] = [];

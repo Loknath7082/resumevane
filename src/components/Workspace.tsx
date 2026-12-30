@@ -18,7 +18,7 @@ import type { PageData, ExportResumeData, SlopSignal } from '../types';
 import type { PdfTextItem } from './islands/PDFExtractor';
 import { extractJobSkills, extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
-import { detectSlop } from '../lib/algorithms/slopRules';
+import { detectSlop, hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
 import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
 import type { ParsedResume } from '../lib/analysis/resumeParser';
@@ -147,17 +147,6 @@ export function Workspace() {
   const [skillRows, setSkillRows] = useState<Awaited<ReturnType<typeof compareSkills>>>([]);
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const fixes = useMemo(() => phraseFixes(resumeText), [resumeText]);
-
-  // Unquantified bullets (actual text) for the missing-metrics priority fix snippet.
-  const unquantifiedBullets = useMemo(() => {
-    return resumeText
-      .split('\n')
-      .filter((line) => /^[\s]*[•\-\*]\s/.test(line.trim()) && !/\d/.test(line))
-      .map((line) => {
-        const bullet = line.trim().replace(/^[•\-\*]\s*/, '');
-        return bullet.length > 90 ? `${bullet.slice(0, 90).replace(/\s+\S*$/, '')}...` : bullet;
-      });
-  }, [resumeText]);
   const outputText = confirmed.length ? `${resumeText}\n\nSkills\n${confirmed.join(', ')}` : resumeText;
   useEffect(() => {
     setConfirmed([]);
@@ -237,6 +226,22 @@ export function Workspace() {
   // Resume completeness validation (must be defined before handleCheckResume
   // so the "Check My Resume Free" guard can read isValidResume).
   const resumeValidation = useMemo(() => validateResume(resumeText, pdfItems.length > 0 ? pdfItems : undefined), [resumeText, pdfItems]);
+
+  // Unquantified bullets (actual text) for the missing-metrics priority fix snippet.
+  // Uses the same continuation-merged logical bullets + metric rule as scoring
+  // and slop detection, so the count never diverges across tabs.
+  const unquantifiedBullets = useMemo(() => {
+    const logical = resumeValidation.parsedData
+      ? getLogicalBullets(resumeValidation.parsedData)
+      : [];
+    const eligible = getMetricEligibleLogicalBullets(logical);
+    return eligible
+      .filter((bullet) => !hasQuantifiedMetric(bullet))
+      .map((line) => {
+        const bullet = line.trim().replace(/^[•*-]\s*/, '');
+        return bullet.length > 90 ? `${bullet.slice(0, 90).replace(/\s+\S*$/, '')}...` : bullet;
+      });
+  }, [resumeValidation.parsedData]);
 
   // "Check My Resume Free" guard: refuse to advance to results when no resume
   // text is available, or when the uploaded text is not a valid resume
