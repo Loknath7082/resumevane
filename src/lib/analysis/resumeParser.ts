@@ -1123,17 +1123,28 @@ function getDescriptionsLineIdx(subsectionLines: Line[]): number | undefined {
 function getBulletPointsFromLines(lines: Line[]): string[] {
   const bullets: string[] = [];
   let previousLine: Line | undefined;
-  
+
+  // Leftmost x of the lines (pdf path). Wrapped continuation lines are indented
+  // just right of this margin so they align with the bullet text.
+  let baseX: number | undefined;
+  for (const line of lines) {
+    const x = line.items[0]?.x;
+    if (typeof x === 'number') {
+      baseX = baseX === undefined ? x : Math.min(baseX, x);
+    }
+  }
+
   for (const line of lines) {
     const text = lineText(line);
     if (!text) continue;
-    
+
     // Remove bullet markers
     const cleaned = text.replace(BULLET, '').trim();
     if (!cleaned) continue;
-    
+
     const prev = bullets[bullets.length - 1];
-    
+    const prevEndsSentence = prev ? /[.!?;]\s*$/.test(prev) : false;
+
     // De-hyphenation: a line-wrapped hyphenated word rejoins without a space,
     // keeping the hyphen — "Aho-" + "Corasick" -> "Aho-Corasick". A trailing
     // hyphen on the previous bullet is a strong wrap signal, so the next line
@@ -1144,35 +1155,49 @@ function getBulletPointsFromLines(lines: Line[]): string[] {
       previousLine = line;
       continue;
     }
-    
+
     // A wrapped continuation line merges back into the previous bullet instead
     // of becoming a fake extra bullet. A line that starts with a metric
     // (digit immediately followed by % or $, e.g. "50% faster builds") is a
     // standalone quantified bullet, not a continuation, so it is kept separate.
     const isMetricLead = /^\d[\d.,]*[%$]/.test(cleaned);
+    const heading = isSectionTitle(line, line.lineIndex);
+    const gap =
+      previousLine?.y !== undefined && line.y !== undefined
+        ? previousLine.y - line.y
+        : 0;
+    const normalGap = line.gapToPrev ?? gap;
+    const dateYear = /^(?:19|20)\d{2}\b/.test(cleaned);
     const newEntry = isEntryTitleLine(line, 'project') &&
       (DATE_RANGE_RE.test(cleaned) || /\b(?:19|20)\d{2}\b/.test(cleaned) ||
         line.items[0]?.isBold || /^(?:[A-Z][\w.+-]*\s+){1,6}[A-Z][\w.+-]*$/.test(cleaned));
-    const heading = isSectionTitle(line, line.lineIndex);
-    const gap = previousLine?.y !== undefined && line.y !== undefined
-      ? previousLine.y - line.y
-      : 0;
-    const normalGap = line.gapToPrev ?? gap;
-    const wrapped = prev && !/[.!?;]\s*$/.test(prev) && !BULLET.test(text) &&
-      !heading && !newEntry && !DATE_RANGE_RE.test(cleaned) &&
-      !/^(?:19|20)\d{2}\b/.test(cleaned) && gap <= Math.max(normalGap * 1.4, 22);
-    if (prev && !/[.!?;]\s*$/.test(prev) && !isMetricLead && !heading && !newEntry && !DATE_RANGE_RE.test(cleaned) &&
-        !/^(?:19|20)\d{2}\b/.test(cleaned) &&
-        (wrapped || (isContinuationLine(line) && !BULLET.test(text)))) {
+
+    const wrapped = prev && !prevEndsSentence && !BULLET.test(text) &&
+      !heading && !newEntry && !DATE_RANGE_RE.test(cleaned) && !dateYear &&
+      gap <= Math.max(normalGap * 1.4, 22);
+
+    // Uppercase proper-noun / acronym continuations ("Corasick", "Next.js",
+    // "AnveshX") merge into the previous bullet when it did not end a sentence
+    // and the line is not a bullet, section header, or date-bearing entry header.
+    const uppercaseContinuation =
+      prev && !prevEndsSentence && !isMetricLead && !heading && !newEntry &&
+      !DATE_RANGE_RE.test(cleaned) && !dateYear && !BULLET.test(text) &&
+      /^[A-Z]/.test(cleaned);
+
+    if (
+      prev && !prevEndsSentence && !isMetricLead && !heading && !newEntry &&
+      !DATE_RANGE_RE.test(cleaned) && !dateYear &&
+      (wrapped || (isContinuationLine(line, baseX) && !BULLET.test(text)) || uppercaseContinuation)
+    ) {
       bullets[bullets.length - 1] = prev + ' ' + cleaned;
       previousLine = line;
       continue;
     }
-    
+
     bullets.push(cleaned);
     previousLine = line;
   }
-  
+
   return bullets;
 }
 
@@ -1194,7 +1219,9 @@ function isNonTitleLine(text: string): boolean {
 
 // A wrapped / continuation line (indented via leading whitespace or x-offset,
 // or starts lowercase or with a digit). `baseX` is the leftmost x of the
-// subsection (pdf path only); lines starting far right are continuations.
+// subsection (pdf path only). Lines starting just right of the subsection
+// margin are wrapped continuations aligned with the bullet text; lines starting
+// far right are continuations too.
 function isContinuationLine(line: Line, baseX?: number): boolean {
   const text = lineText(line);
   if (/^\s+/.test(text)) return true;
@@ -1203,7 +1230,7 @@ function isContinuationLine(line: Line, baseX?: number): boolean {
   if (/^[a-z0-9]/.test(trimmed)) return true;
   if (baseX !== undefined) {
     const firstX = line.items[0]?.x;
-    if (typeof firstX === 'number' && firstX > baseX + 25) return true;
+    if (typeof firstX === 'number' && firstX > baseX + 5) return true;
   }
   return false;
 }
