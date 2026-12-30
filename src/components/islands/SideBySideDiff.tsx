@@ -53,8 +53,8 @@ export function SideBySideDiff({
           <span 
             key={i}
             className={
-              change.type === 'added' ? 'bg-green-100 text-green-800' :
-              change.type === 'removed' ? 'bg-red-100 text-red-800 line-through' :
+              change.type === 'added' ? 'bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] px-1 rounded' :
+              change.type === 'removed' ? 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] line-through px-1 rounded' :
               'text-gray-900'
             }
           >
@@ -68,9 +68,9 @@ export function SideBySideDiff({
   if (pendingDiffs.length === 0 && acceptedCount + rejectedCount > 0) {
     return (
       <div className="space-y-4">
-        <div className="p-4 bg-green-50 border border-green-200 rounded-lg" role="status">
-          <h3 className="font-semibold text-green-800">All changes reviewed!</h3>
-          <p className="text-green-700 mt-1">
+        <div className="p-4 bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded-lg" role="status">
+          <h3 className="font-semibold">All changes reviewed!</h3>
+          <p className="mt-1">
             {acceptedCount} accepted, {rejectedCount} rejected. Ready to generate your application pack.
           </p>
         </div>
@@ -84,9 +84,9 @@ export function SideBySideDiff({
       <div className="p-4 bg-gray-50 rounded-lg">
         <h3 className="font-semibold text-gray-900 mb-2">Review Changes</h3>
         <div className="flex flex-wrap gap-4 text-sm">
-          <span className="px-2 py-1 bg-green-100 text-green-800 rounded">✓ {acceptedCount} Accepted</span>
-          <span className="px-2 py-1 bg-red-100 text-red-800 rounded">✗ {rejectedCount} Rejected</span>
-          <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded">⏳ {pendingCount} Pending</span>
+          <span className="px-2 py-1 bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded">✓ {acceptedCount} Accepted</span>
+          <span className="px-2 py-1 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded">✗ {rejectedCount} Rejected</span>
+          <span className="px-2 py-1 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)] rounded">⏳ {pendingCount} Pending</span>
         </div>
       </div>
       
@@ -159,8 +159,8 @@ export function SideBySideDiff({
                   <span
                     key={i}
                     className={
-                      change.type === 'added' ? 'bg-green-100 text-green-800 px-1 rounded' :
-                      change.type === 'removed' ? 'bg-red-100 text-red-800 line-through px-1 rounded' :
+                      change.type === 'added' ? 'bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] px-1 rounded' :
+                      change.type === 'removed' ? 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] line-through px-1 rounded' :
                       'text-gray-900'
                     }
                   >

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import fileSaver from 'file-saver';
 import { extractRawText } from 'mammoth';
 import { groupPdfItemsIntoLines, reorderTextItemsByColumn } from '@/components/islands/PDFExtractor';
@@ -12,6 +12,9 @@ import { ExportBox, isCompleteExport } from '@/components/islands/ExportBox';
 import config from '../playwright.config';
 
 vi.mock('file-saver', () => ({ default: { saveAs: vi.fn() } }));
+vi.mock('@/lib/export/pdfmake', () => ({
+  createPdfBlob: async () => ({ arrayBuffer: async () => new ArrayBuffer(1) }),
+}));
 vi.mock('pdfmake/build/pdfmake', () => ({
   default: { createPdf: () => ({
     getBlob: (callback: (blob: unknown) => void) => callback({ arrayBuffer: async () => new ArrayBuffer(1) }),
@@ -21,7 +24,8 @@ vi.mock('pdfmake/build/vfs_fonts', () => ({ vfs: {} }));
 vi.mock('@/lib/export/pdfExtractor', () => ({
   loadPdfjs: async () => ({
     getDocument: () => ({ promise: Promise.resolve({
-      numPages: 1,
+       numPages: 1,
+       destroy: vi.fn(),
       getPage: async () => ({ getTextContent: async () => ({ items: [{ str: 'irrelevant '.repeat(30) }] }) }),
     }) }),
   }),
@@ -137,11 +141,12 @@ it('checks PDF identity, section headings and contents even for long output', ()
   }
 });
 
-it('stops a download when PDF.js returns long unrelated text', async () => {
+it('warns but downloads when PDF.js returns long unrelated text', async () => {
+  vi.mocked(fileSaver.saveAs).mockClear();
   render(createElement(ExportBox, { resumeData: data, role: 'Engineer' }));
   fireEvent.click(screen.getByRole('button', { name: /Download PDF/ }));
-  expect(await screen.findByText(/Download stopped/)).toBeInTheDocument();
-  expect(fileSaver.saveAs).not.toHaveBeenCalled();
+  expect(await screen.findByText(/PDF check could not confirm all expected sections/)).toBeInTheDocument();
+  await waitFor(() => expect(fileSaver.saveAs).toHaveBeenCalledTimes(1));
 });
 
 it('includes both root specs in desktop and mobile Playwright runs', () => {

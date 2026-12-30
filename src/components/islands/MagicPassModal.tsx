@@ -131,18 +131,18 @@ export function MagicPassModal({ isOpen, onClose, pass, hash, credits }: MagicPa
           </div>
 
           {/* Credits */}
-          <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-sm font-medium text-green-800">
+          <div className="mb-4 p-3 bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded-lg">
+            <p className="text-sm font-medium">
               Credits: <span className="font-mono">{credits}</span> / 7
             </p>
-            <p className="text-xs text-green-700 mt-1">
+            <p className="text-xs mt-1">
               Each completed kit uses 1 credit. Valid for one year from purchase.
             </p>
           </div>
 
           {/* Warning */}
-          <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-            <p className="text-sm text-amber-800">
+          <div className="mb-4 p-3 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)] rounded-lg">
+            <p className="text-sm">
               Anyone with this code can spend your credits.
               You'll need it to access paid mode features.
             </p>

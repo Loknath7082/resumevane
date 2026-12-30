@@ -1,10 +1,13 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { PDFExtractor } from './PDFExtractor';
+import { PDFExtractor, type PdfTextItem } from './PDFExtractor';
 import { ExportBox } from './ExportBox';
-import type { ExportResumeData } from '../../types';
-import { getDraft, saveDraft } from '../../lib/storage/draftStorage';
+import type { ResumeWithProjects } from '../../lib/export/docx';
+import { getDraft, saveDraft, clearDraft } from '../../lib/storage/draftStorage';
+import { clearExportSession, loadExportSession } from '../../lib/storage/exportSession';
+import { parseResumeForTemplates } from '../../lib/export/pdfTemplates';
+import { formatSkillsForExport } from '../../lib/analysis/resumeParser';
 
 interface TemplateBuilderProps {
   role?: string;
@@ -14,64 +17,83 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
   const [resumeText, setResumeText] = useState('');
   const [resumeFileName, setResumeFileName] = useState<string | null>(null);
   const [jdText, setJdText] = useState('');
-  const [draftRestored, setDraftRestored] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const [pdfItems, setPdfItems] = useState<PdfTextItem[]>([]);
+  const [links, setLinks] = useState<string[]>([]);
 
   // Build export-ready resume data from the loaded text
-  const exportResumeData = useMemo((): ExportResumeData | null => {
+  const exportResumeData = useMemo((): ResumeWithProjects | null => {
     const sourceText = resumeText.trim();
     if (!sourceText) return null;
 
-    const lines = sourceText.split('\n').map(l => l.trim()).filter(Boolean);
-    const name = lines[0] || 'Your Name';
-    const contact = lines.slice(1, 3).filter((s) => Boolean(s && s.trim())).join(' | ') || 'email@example.com | +91-XXXXXXXXXX';
-
+    const parsed = parseResumeForTemplates(sourceText, pdfItems.length ? pdfItems : undefined, links);
     return {
-      name,
-      contact,
-      summary: sourceText.substring(0, 500) + (sourceText.length > 500 ? '...' : ''),
-      experience: [],
-      education: [],
-      skills: [],
+      ...parsed.profile,
+      experience: parsed.experience,
+      education: parsed.education,
+      skills: formatSkillsForExport(parsed.skills),
+      projects: parsed.projects,
+      additionalSections: parsed.additionalSections,
     };
-  }, [resumeText]);
+  }, [resumeText, pdfItems, links]);
 
-  const handleTextExtracted = useCallback((text: string, pages: any[], fileName?: string, _pdfItems?: any[], _pdfLinkUrls?: string[]) => {
+  const handleTextExtracted = useCallback((text: string, _pages: unknown[], fileName?: string, items?: PdfTextItem[], urls?: string[]) => {
     setResumeText(text);
     setResumeFileName(fileName ?? null);
+    setPdfItems(items ?? []);
+    setLinks(urls ?? []);
   }, []);
 
   const handleResumeReset = useCallback(() => {
     setResumeText('');
     setResumeFileName(null);
     setJdText('');
+    setPdfItems([]);
+    setLinks([]);
+    clearDraft();
+    clearExportSession();
   }, []);
 
-  // Auto-load saved draft on mount
+  // Auto-load saved draft / active export session on mount. sessionStorage
+  // holds the active Home <-> /templates session so /templates never resets
+  // to a blank upload screen after coming from Home.
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const session = loadExportSession();
     const draft = getDraft();
-    if (draft && !resumeText) {
-      setResumeText(draft.resumeText);
-      setResumeFileName(draft.resumeFileName);
-      setJdText(draft.jdText);
-      setDraftRestored(true);
+    const source = session ?? draft;
+    if (source && !resumeText) {
+      setResumeText(source.resumeText);
+      setResumeFileName(source.resumeFileName);
+      setJdText(source.jdText);
+      if (session) {
+        setPdfItems(session.pdfItems ?? []);
+        setLinks(session.links ?? []);
+      }
     }
+    setStorageReady(true);
   }, []);
 
   // Auto-save draft when resume or JD changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!resumeText.trim() && !jdText.trim()) return;
-    if (draftRestored) return;
+    if (!storageReady) return;
+    if (!resumeText.trim() && !jdText.trim()) { clearDraft(); return; }
     saveDraft({ resumeText, resumeFileName, jdText });
-  }, [resumeText, jdText, resumeFileName, draftRestored]);
+  }, [resumeText, jdText, resumeFileName, storageReady]);
 
   return (
     <div className="space-y-6">
-      <div className="resume-inputs">
+      <div className="template-hero grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-start">
+        <div className="lg:pt-4">
+          <h1 id="templates-heading" className="text-2xl sm:text-3xl font-bold text-[var(--rv-ink)] mb-3">Resume Templates</h1>
+          <p className="text-[var(--rv-ink-secondary)] leading-relaxed max-w-lg">Choose a clean layout and download your resume. Your content stays in your browser.</p>
+          <p className="mt-4 text-sm text-[var(--rv-ink-muted)]">Exports keep your content unchanged. <a href="/" className="text-brand underline" data-astro-prefetch>Compare with a job description</a> in the resume checker.</p>
+        </div>
+        <div className="template-upload card p-5">
         {/* Step 1: Upload / Paste Resume */}
         <section className="flex flex-col">
-          <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 1: Upload Resume</h2>
+          <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Upload your resume</h2>
           <PDFExtractor
             onTextExtracted={handleTextExtracted}
             onReset={handleResumeReset}
@@ -80,41 +102,13 @@ export function TemplateBuilder({ role = 'Software Engineer' }: TemplateBuilderP
           />
         </section>
 
-        {/* Step 2: Optional Job Description */}
-        <section className="flex flex-col">
-          <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Tailor for a Role (Optional)</h2>
-          <p className="text-[var(--rv-ink-muted)] text-sm mb-4">
-            Paste a job description to tailor your resume for a specific role. Leave blank for a general export.
-          </p>
-          <label htmlFor="templates-jd" className="label block mb-2">Job Description</label>
-          <textarea
-            id="templates-jd"
-            value={jdText}
-            onChange={(e) => setJdText(e.target.value)}
-            placeholder="Paste job description here..."
-            rows={4}
-            className="textarea text-sm"
-          />
-          <p className="mt-1 text-xs text-[var(--rv-ink-muted)]">
-            This is only used to tailor the export; it is not sent anywhere.
-          </p>
-        </section>
+        </div>
       </div>
 
       {/* Step 3: Pick Template & Export */}
-      {resumeText.trim() || exportResumeData ? (
-        <section className="py-4">
-          <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 3: Pick Template & Download</h2>
-          <p className="text-[var(--rv-ink-muted)] text-sm mb-4">
-            Choose an ATS-safe template and download your resume in PDF, DOCX, Markdown, or JSON.
-          </p>
-          <ExportBox resumeData={exportResumeData} role={role} rawResumeText={resumeText} />
+        <section className="py-2">
+          <ExportBox resumeData={exportResumeData} role={role} rawResumeText={resumeText} pdfItems={pdfItems} links={links} />
         </section>
-      ) : (
-        <div className="text-center py-8">
-          <p className="text-[var(--rv-ink-muted)]">Upload or paste a resume above to enable template export.</p>
-        </div>
-      )}
     </div>
   );
 }

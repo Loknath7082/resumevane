@@ -5,7 +5,7 @@ import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
-import { FaqConsole } from '@/components/islands/FaqConsole';
+import FaqConsole from '@/components/islands/FaqConsole.astro';
 import '@/styles/global.css';
 ---
 
@@ -59,30 +59,24 @@ import '@/styles/global.css';
   <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />
 
-    <main class="max-w-4xl mx-auto px-4 py-12 flex-1">
-      <section aria-labelledby="contact-heading" class="mb-12">
+    <main class="w-full max-w-3xl mx-auto px-4 py-10 flex-1">
+      <section aria-labelledby="contact-heading" class="mb-8">
         <h1 id="contact-heading" class="text-2xl font-semibold text-[var(--rv-ink)] mb-4">Contact &amp; Support</h1>
         <div class="prose prose-gray max-w-none">
           <p class="text-[var(--rv-ink-secondary)] leading-relaxed">
-            We'd love to hear from you. Whether you have a question about a feature, need help with your resume, or want to report a bug, reach out and we'll get back to you within 24 hours.
+            Need help or found a bug? Email us with your browser and the steps that caused the issue.
           </p>
         </div>
 
-        <div class="mt-8 p-6 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-lg">
-          <h2 class="text-lg font-medium text-[var(--rv-ink)] mb-4">Email Us</h2>
-          <p class="text-[var(--rv-ink-secondary)] mb-4">
-            <a href={`mailto:${siteConfig.supportEmail}`} class="text-brand hover:underline font-medium cursor-pointer flex items-center px-3 py-3">
+        <div class="mt-4 mb-8">
+          <p class="text-[var(--rv-ink-secondary)]">
+            <a href={`mailto:${siteConfig.supportEmail}`} class="text-brand hover:underline font-medium inline-flex items-center min-h-11">
               {siteConfig.supportEmail}
             </a>
           </p>
-          <p class="text-sm text-[var(--rv-ink-muted)]">
-            For fastest response, include your browser, the feature you're using, and steps to reproduce any issue.
-          </p>
         </div>
 
-        <div class="mt-6 p-6 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-lg">
-          <FaqConsole client:load />
-        </div>
+        <FaqConsole />
       </section>
     </main>
 

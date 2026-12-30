@@ -107,7 +107,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
     <div className="space-y-4">
       {showWarning && detectionResult.warningMessage && (
         <div
-          className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg flex items-center justify-between"
+          className="p-4 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)] rounded-lg flex items-center justify-between"
           role="alert"
           aria-live="polite"
         >
@@ -115,7 +115,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           <button
             type="button"
             onClick={dismissWarning}
-            className="ml-4 px-3 py-1 text-sm bg-amber-100 text-amber-800 rounded hover:bg-amber-200 transition-colors"
+            className="ml-4 px-3 py-1 text-sm border border-[var(--rv-warning)]/30 rounded bg-[var(--rv-warning-bg)] text-[var(--rv-warning)] hover:bg-[var(--rv-warning)]/50 transition-colors"
             aria-label="Dismiss warning"
           >
             Dismiss

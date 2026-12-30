@@ -5,6 +5,14 @@ vi.mock('pdfmake/build/pdfmake', () => {
   const mockPdfMake = {
     createPdf: vi.fn(() => ({
       getBlob: vi.fn((cb: (blob: Blob) => void) => cb(new Blob(['pdf content'], { type: 'application/pdf' }))),
+      getStream: () => {
+        const listeners: Record<string, (value?: Uint8Array) => void> = {};
+        return {
+          on: (event: string, listener: (value?: Uint8Array) => void) => { listeners[event] = listener; },
+          end: () => { listeners['data']?.(new TextEncoder().encode('pdf content')); listeners['end']?.(); },
+          destroy: vi.fn(),
+        };
+      },
     })),
     addFontContainer: vi.fn(),
   };
@@ -50,7 +58,7 @@ describe('Cover Letter PDF Export', () => {
       expect(def).toBeDefined();
       expect(def.pageSize).toBe('A4');
       expect(def.pageMargins).toEqual([72, 72, 72, 72]);
-      expect(def.defaultStyle.font).toBe('Helvetica');
+      expect(def.defaultStyle.font).toBe('Roboto');
       expect(def.defaultStyle.fontSize).toBe(11);
       expect(def.defaultStyle.lineHeight).toBe(1.5);
       expect(Array.isArray(def.content)).toBe(true);
@@ -88,11 +96,11 @@ describe('Cover Letter PDF Export', () => {
       expect(def.pageMargins).toEqual([54, 54, 54, 54]);
     });
 
-    it('uses only bundled Helvetica font (no external CDN)', () => {
+    it('uses only bundled Roboto font (no external CDN)', () => {
       const def = buildCoverLetterDocDefinition(sampleCoverLetter, sampleCandidateData);
       
       // Verify only Helvetica font is used (bundled in pdfmake VFS)
-      expect(def.defaultStyle.font).toBe('Helvetica');
+      expect(def.defaultStyle.font).toBe('Roboto');
       // Check that no custom fonts are referenced
       const fontNames = Object.keys(def.styles || {}).flatMap(key => {
         const style = def.styles[key];
@@ -100,7 +108,7 @@ describe('Cover Letter PDF Export', () => {
       });
       // All styles should use Helvetica or inherit default
       for (const font of fontNames) {
-        expect(font).toBe('Helvetica');
+        expect(font).toBe('Roboto');
       }
     });
   });

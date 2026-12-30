@@ -33,7 +33,7 @@ test.describe('UI Polish', () => {
       await page.locator('[data-menu-drawer] a[href="/pricing"]').click();
     }
     await page.waitForLoadState('networkidle');
-    await expect(page).toHaveURL(new RegExp(`${BASE_URL}/pricing$`));
+    await expect(page).toHaveURL(new RegExp(`${BASE_URL}/pricing/?$`));
   });
 
   test('Loading states visible during async operations', async ({ page }) => {
@@ -99,23 +99,7 @@ test.describe('UI Polish', () => {
     await page.reload();
     await page.waitForLoadState('networkidle');
     
-    const filteredErrors = consoleErrors.filter(e => 
-      !e.includes('favicon') && 
-      !e.includes('Warning') &&
-      !e.includes('Download the React DevTools') &&
-      !e.includes('ReactDOM.render is no longer supported') &&
-      !e.includes('Failed to load resource') &&
-      !e.includes('net::ERR_') &&
-      !e.includes('pdf.worker') &&
-      !e.includes('wasm') &&
-      !e.includes('WebAssembly') &&
-      !e.includes('The resource') &&
-      !e.includes('preload') &&
-      !e.includes('Cross-Origin') &&
-      !e.includes('ServiceWorker') &&
-      !e.includes('navigation') &&
-      !e.includes('network')
-    );
+    const filteredErrors = consoleErrors;
     
     expect(filteredErrors.length).toBe(0);
   });
@@ -211,12 +195,7 @@ test.describe('UI Polish', () => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
     
-    const filteredErrors = consoleErrors.filter(e => 
-      !e.includes('favicon') && 
-      !e.includes('Warning') &&
-      !e.includes('Download the React DevTools') &&
-      !e.includes('ReactDOM.render is no longer supported')
-    );
+    const filteredErrors = consoleErrors;
     
     expect(filteredErrors.length).toBe(0);
   });

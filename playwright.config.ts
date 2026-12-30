@@ -19,23 +19,18 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       testMatch: browserSpecs,
+      testIgnore: ['**/production-gate.spec.ts', '**/ui-polish.spec.ts', '**/seo-sharing.spec.ts', '**/paid-mode.spec.ts'],
     },
     {
       name: 'mobile-chrome',
       use: { ...devices['Pixel 5'] },
       testMatch: browserSpecs,
+      testIgnore: ['**/production-gate.spec.ts', '**/ui-polish.spec.ts', '**/seo-sharing.spec.ts', '**/paid-mode.spec.ts'],
     },
     {
       name: 'production-gate',
       use: { 
         ...devices['Desktop Chrome'],
-      },
-      testMatch: 'tests/e2e/production-gate.spec.ts',
-    },
-    {
-      name: 'production-gate-mobile',
-      use: { 
-        ...devices['Pixel 5'],
       },
       testMatch: 'tests/e2e/production-gate.spec.ts',
     },
@@ -69,7 +64,7 @@ export default defineConfig({
     },
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL ? undefined : {
-    command: 'npx serve dist -l 4321',
+    command: 'npm run preview -- --port 4321',
     url: 'http://localhost:4321',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

@@ -6,21 +6,7 @@
 
 import type { CoverLetter } from '@/types';
 import type { ExportResumeData } from '@/types';
-
-let pdfMakeInstance: unknown = null;
-
-async function loadPdfMake() {
-  if (pdfMakeInstance) return pdfMakeInstance;
-  
-  const pdfMake = (await import('pdfmake/build/pdfmake')).default;
-  const pdfFonts = await import('pdfmake/build/vfs_fonts');
-  
-  // Register pdfmake's built-in fonts (includes Helvetica via VFS)
-  (pdfMake as Record<string, unknown>)['vfs'] = (pdfFonts as Record<string, unknown>)['vfs'];
-  
-  pdfMakeInstance = pdfMake;
-  return pdfMake;
-}
+import { createPdfBlob } from './pdfmake';
 
 export interface CoverLetterPdfOptions {
   pageSize: 'A4' | 'LETTER';
@@ -40,7 +26,7 @@ export function buildCoverLetterDocDefinition(
   
   const styles = {
     default: {
-      font: 'Helvetica',
+      font: 'Roboto',
       fontSize: 11,
       lineHeight: 1.5,
     },
@@ -129,24 +115,8 @@ export async function generateCoverLetterPdf(
   candidateData: Pick<ExportResumeData, 'name' | 'contact'>,
   options: CoverLetterPdfOptions = { pageSize: 'A4' }
 ): Promise<Blob> {
-  const pdfMake = await loadPdfMake() as { 
-    createPdf: (definition: unknown) => { 
-      getBlob: (callback: (blob: Blob) => void) => void 
-    } 
-  };
-  
   const docDefinition = buildCoverLetterDocDefinition(coverLetter, candidateData, options);
-  const pdf = pdfMake.createPdf(docDefinition);
-  
-  return new Promise((resolve, reject) => {
-    try {
-      pdf.getBlob((blob: Blob) => {
-        resolve(blob);
-      });
-    } catch (error) {
-      reject(error);
-    }
-  });
+  return createPdfBlob(docDefinition);
 }
 
 /**

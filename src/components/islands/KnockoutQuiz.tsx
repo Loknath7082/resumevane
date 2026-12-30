@@ -78,7 +78,7 @@ export function KnockoutQuiz() {
               <legend className="text-sm font-medium text-[var(--rv-ink)] flex items-center gap-2">
                 {question.label}
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ${isRequired ? 'bg-green-100 text-green-800' : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)]'}`}
+                  className={`inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full ${isRequired ? 'bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)]' : 'bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)]'}`}
                   aria-label={isRequired ? 'Required' : 'Optional'}
                 >
                   {isRequired ? 'Apply' : 'Skip'}

@@ -32,6 +32,7 @@ vi.mock('docx', () => ({
   },
   Paragraph: vi.fn(),
   TextRun: vi.fn(),
+  ExternalHyperlink: vi.fn(),
   HeadingLevel: {
     TITLE: 'TITLE',
     HEADING_2: 'HEADING_2',
@@ -60,8 +61,8 @@ vi.mock('pdfjs-dist', () => ({
 // Import after mocks are set up
 const { generateResumePDF } = await import('@/lib/export/pdfmake');
 const { generateResumeDOCX } = await import('@/lib/export/docx');
-const { generateFilename } = await import('@/lib/utils/filename');
-const { exportToMarkdown, exportToJSON, generateExportFilename } = await import('@/lib/export/textExporters');
+const { generateFilename, generateExportFilename } = await import('@/lib/utils/filename');
+const { exportToMarkdown, exportToJSON } = await import('@/lib/export/textExporters');
 const { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates, TemplateId, getDensityConfig } = await import('@/lib/export/pdfTemplates');
 const { ExportBox } = await import('@/components/islands/ExportBox');
 
@@ -142,12 +143,12 @@ describe('Export Functions', () => {
   describe('generateFilename', () => {
     it('produces correct PDF filename format', () => {
       const filename = generateFilename('Software Engineer', 'pdf');
-      expect(filename).toMatch(/^ResumeVane_Software_Engineer_\d{4}-\d{2}-\d{2}\.pdf$/);
+      expect(filename).toBe('Software_Engineer_Resume.pdf');
     });
 
     it('produces correct DOCX filename format', () => {
       const filename = generateFilename('Senior Developer', 'docx');
-      expect(filename).toMatch(/^ResumeVane_Senior_Developer_\d{4}-\d{2}-\d{2}\.docx$/);
+      expect(filename).toBe('Senior_Developer_Resume.docx');
     });
 
     it('sanitizes spaces in role name', () => {
@@ -275,25 +276,25 @@ describe('Export Functions', () => {
     describe('generateExportFilename', () => {
       it('produces correct markdown filename', () => {
         const filename = generateExportFilename('Software Engineer', 'md');
-        expect(filename).toMatch(/^ResumeVane_Software_Engineer_\d{4}-\d{2}-\d{2}\.md$/);
+        expect(filename).toBe('Software_Engineer_Resume.md');
       });
 
       it('produces correct JSON filename', () => {
         const filename = generateExportFilename('Senior Developer', 'json');
-        expect(filename).toMatch(/^ResumeVane_Senior_Developer_\d{4}-\d{2}-\d{2}\.json$/);
+        expect(filename).toBe('Senior_Developer_Resume.json');
       });
 
       it('sanitizes special characters strictly (matches filename.ts)', () => {
         const filename = generateExportFilename('Front-End/Dev (India) @2026', 'md');
         // Only letters, digits, underscore, hyphen survive; runs collapse; leading/trailing trimmed.
-        expect(filename).toMatch(/^ResumeVane_Front-End_Dev_India_2026_\d{4}-\d{2}-\d{2}\.md$/);
+        expect(filename).toBe('Front-End_Dev_India_2026_Resume.md');
         expect(filename).not.toMatch(/[/(){}]/);
         expect(filename).not.toMatch(/__/);
       });
 
       it('falls back to "Resume" when role has no valid characters', () => {
         const filename = generateExportFilename('!!!', 'md');
-        expect(filename).toMatch(/^ResumeVane_Resume_\d{4}-\d{2}-\d{2}\.md$/);
+        expect(filename).toBe('Resume.md');
       });
     });
   });
@@ -344,22 +345,22 @@ describe('PDF Templates', () => {
     it('returns correct config for compact density', () => {
       const config = getDensityConfig('compact');
       expect(config.baseFontSize).toBe(9);
-      expect(config.lineHeight).toBe(1.25);
-      expect(config.margins).toEqual([54, 54, 54, 54]);
+      expect(config.lineHeight).toBe(1.2);
+      expect(config.margins).toEqual([36, 36, 36, 36]);
     });
 
     it('returns correct config for balanced density', () => {
       const config = getDensityConfig('balanced');
       expect(config.baseFontSize).toBe(10.5);
-      expect(config.lineHeight).toBe(1.4);
+      expect(config.lineHeight).toBe(1.25);
       expect(config.margins).toEqual([72, 72, 72, 72]);
     });
 
     it('returns correct config for spacious density', () => {
       const config = getDensityConfig('spacious');
-      expect(config.baseFontSize).toBe(11.5);
-      expect(config.lineHeight).toBe(1.55);
-      expect(config.margins).toEqual([90, 90, 90, 90]);
+      expect(config.baseFontSize).toBe(11);
+      expect(config.lineHeight).toBe(1.35);
+      expect(config.margins).toEqual([61, 61, 61, 61]);
     });
 
     it('compact has smaller font than balanced', () => {
@@ -382,7 +383,7 @@ describe('PDF Templates', () => {
       
       expect(def.pageSize).toBe('A4');
       expect(def.pageMargins).toEqual([72, 72, 72, 72]);
-      expect(def.defaultStyle.font).toBe('Helvetica');
+      expect(def.defaultStyle.font).toBe('Roboto');
       expect(def.content).toBeDefined();
       expect(Array.isArray(def.content)).toBe(true);
       expect(def.content.length).toBeGreaterThan(5);
@@ -436,7 +437,7 @@ describe('PDF Templates', () => {
         templateId: 'classic-ats' as TemplateId,
       };
       const def = buildResumeDocDefinition(context);
-      expect(def.pageMargins).toEqual([54, 54, 54, 54]);
+      expect(def.pageMargins).toEqual([36, 36, 36, 36]);
     });
 
     it('adjusts margins for spacious density', () => {
@@ -446,7 +447,7 @@ describe('PDF Templates', () => {
         templateId: 'classic-ats' as TemplateId,
       };
       const def = buildResumeDocDefinition(context);
-      expect(def.pageMargins).toEqual([90, 90, 90, 90]);
+      expect(def.pageMargins).toEqual([61, 61, 61, 61]);
     });
 
     it('adjusts base font size for different densities', () => {
@@ -477,7 +478,7 @@ describe('PDF Templates', () => {
       
       // Find section headers in content
       const sectionHeaders = def.content
-        .flatMap((c: any) => c.stack || [])
+        .flatMap((c: any) => c.stack?.[0]?.stack || [])
         .filter((c: any) => c.text && typeof c.text === 'string' && c.style === 'sectionHeader')
         .map((c: any) => c.text);
       
@@ -538,9 +539,9 @@ describe('PDF Templates', () => {
       render(React.createElement(ExportBox, { resumeData: sampleData, role: 'Software Engineer' }));
 
       // Expand the custom-text details and paste an oversized input
-      const details = screen.getByText(/✓ Using your uploaded resume/);
+      const details = screen.getByText(/Using your resume/);
       await fireEvent.click(details.closest('details'));
-      const textarea = screen.getByLabelText(/Custom resume text \(overrides uploaded resume\)/);
+      const textarea = screen.getByLabelText(/Paste AI-tailored resume text here/);
       await fireEvent.input(textarea, { target: { value: longText } });
 
       // Trigger a PDF download to run the cap logic
@@ -554,9 +555,9 @@ describe('PDF Templates', () => {
     it('does not show a cap notice when input is under 100,000 chars', async () => {
       render(React.createElement(ExportBox, { resumeData: sampleData, role: 'Software Engineer' }));
 
-      const details = screen.getByText(/✓ Using your uploaded resume/);
+      const details = screen.getByText(/Using your resume/);
       await fireEvent.click(details.closest('details'));
-      const textarea = screen.getByLabelText(/Custom resume text \(overrides uploaded resume\)/);
+      const textarea = screen.getByLabelText(/Paste AI-tailored resume text here/);
       await fireEvent.input(textarea, { target: { value: 'Short resume text.' } });
 
       const pdfBtn = screen.getByRole('button', { name: /Download PDF/ });

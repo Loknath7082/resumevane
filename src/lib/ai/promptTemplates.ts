@@ -6,18 +6,15 @@ import type { TailorOutput } from './tailorSchema.js';
 export const TONE_PROFILES = {
   fresher: `Entry-level tone: eager to learn, academic projects, internships, potential. 
 Focus on: coursework, hackathons, certifications, learning agility, raw potential.
-Tone: eager, foundational, growth-oriented.
-Indian context: CGPA, final year project, internship stipend, placement cell, training period.`,
+Tone: eager, foundational, growth-oriented.`,
 
   junior: `0-2 years tone: hands-on execution, specific tools, measurable contributions, growth trajectory.
 Focus on: early career contributions, specific skills, ownership of features, mentoring received.
-Tone: capable, specific, upward-trending.
-Indian context: LPA/CTC, notice period, relieving letter, variable pay, ESOPs, skill certifications.`,
+Tone: capable, specific, upward-trending.`,
 
   senior: `3+ years tone: leadership, architecture decisions, mentoring, strategic impact, business outcomes.
 Focus on: architecture decisions, team leadership, cross-functional impact, business metrics.
-Tone: authoritative, strategic, outcome-driven.
-Indian context: team size, budget ownership, vendor management, appraisal cycle, promotion track, technical strategy.`,
+Tone: authoritative, strategic, outcome-driven.`,
 } as const;
 
 export type ToneProfile = keyof typeof TONE_PROFILES;
@@ -249,14 +246,14 @@ export function buildFreePrompt(
     `Experience Level: ${experienceLevel}`,
     '',
     'Resume:',
-    resume,
+    cleanResumeForPrompt(resume),
     '',
     'Job Description:',
     jd.trim() || '(none provided, general resume improvement)',
     '',
     'Detected Resume Issues & Checks:',
     keywordsSection,
-    'Missing Keywords: N/A (free mode)',
+    jd.trim() ? 'Missing Keywords: Not assessed' : 'Missing Keywords: N/A (no job description provided)',
   ];
   
   if (bulletsWithMetrics !== undefined) sections.push(`Bullets with metrics: ${bulletsWithMetrics}`);
@@ -284,6 +281,26 @@ export function buildFreePrompt(
   );
   
   return sections.join('\n');
+}
+
+/** Join extraction-only line wraps without swallowing real bullets or headings. */
+export function cleanResumeForPrompt(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim());
+  const output: string[] = [];
+  for (const line of lines) {
+    if (!line) continue;
+    const prev = output.at(-1);
+    const boundary = /^(?:[-*•]\s+|#{1,6}\s|(?:EXPERIENCE|EDUCATION|SKILLS|PROJECTS|SUMMARY|PROFILE)\s*$|[\w &/+-]{2,40}:\s*\S|(?:19|20)\d{2}\b)/i.test(line);
+    if (prev && !boundary && prev.endsWith('-')) {
+      output[output.length - 1] = prev + line;
+    } else if (prev && !boundary && !/[.!?;]$/.test(prev) &&
+        (/^(?:[-*•]\s*)/.test(prev) || (prev.length > 80 && /^[a-z]/.test(line)))) {
+      output[output.length - 1] = `${prev} ${line}`;
+    } else {
+      output.push(line);
+    }
+  }
+  return output.join('\n');
 }
 
 /**

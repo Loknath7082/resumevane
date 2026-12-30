@@ -2,73 +2,76 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
+export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'neutral';
+
 interface HoverFillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
   className?: string;
+  variant?: ButtonVariant;
+  /** Show the crisp inline SVG arrow at the end of the label. */
+  showArrow?: boolean;
+  /** Active/selected state: fills the outline button with accent color. */
+  active?: boolean;
 }
 
-/**
- * Primary CTA that reveals a right-side arrow on hover / focus-visible.
- *
- * Pointer-anchored hover-fill:
- * - onPointerEnter / onFocus set --rv-fill-x / --rv-fill-y so the fill ripple
- *   expands from the pointer position (or center on keyboard focus).
- * - Rest state AND hover reveal both live in @layer components (global.css);
- *   `max-w-0`/`opacity-0` are never applied as utilities on the arrow.
- * - `inline-flex` is only added when `className` does not already carry a
- *   responsive display class (`hidden`, `md:inline-flex`, `lg:inline-flex`).
+/** Shared action button. Encodes the strict button hierarchy:
+ *  - primary: solid Warm Copper/Amber fill (one per screen)
+ *  - outline: neutral border at rest, fills accent on hover/active (downloads)
+ *  - ghost: subtle neutral, no fill
+ *  - neutral: layout pill highlight, inverted neutral
  */
-export function HoverFillButton({ children, className = '', ...props }: HoverFillButtonProps) {
+export function HoverFillButton({
+  children,
+  className = '',
+  variant = 'primary',
+  showArrow = false,
+  active = false,
+  ...props
+}: HoverFillButtonProps) {
   const hasResponsiveDisplay = /(^|\s)(hidden|md:inline-flex|lg:inline-flex)(\s|$)/.test(className);
   const baseDisplay = hasResponsiveDisplay ? '' : 'inline-flex';
 
-  const handlePointerEnter = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    e.currentTarget.style.setProperty('--rv-fill-x', `${x}px`);
-    e.currentTarget.style.setProperty('--rv-fill-y', `${y}px`);
-  };
+  const variantClass = {
+    primary: 'btn-primary',
+    outline: 'btn-outline',
+    ghost: 'btn-ghost',
+    neutral: 'btn-neutral',
+  }[variant];
 
-  const handleFocus = (e: React.FocusEvent<HTMLButtonElement>) => {
-    e.currentTarget.style.setProperty('--rv-fill-x', '50%');
-    e.currentTarget.style.setProperty('--rv-fill-y', '50%');
-  };
-
-  const handleBlur = (e: React.FocusEvent<HTMLButtonElement>) => {
-    e.currentTarget.style.removeProperty('--rv-fill-x');
-    e.currentTarget.style.removeProperty('--rv-fill-y');
-  };
+  const classes = [
+    'hover-fill',
+    'btn-base',
+    baseDisplay,
+    variantClass,
+    active ? 'btn-active' : '',
+    className,
+  ].filter(Boolean).join(' ');
 
   return (
     <button
       type="button"
-      className={`hover-fill relative overflow-hidden ${baseDisplay} ${className}`.trim()}
-      onPointerEnter={handlePointerEnter}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
+      className={classes.trim()}
       {...props}
     >
-      {/* Single centered flex row: label + arrow. `items-center` dead-centers the
-         16x16 (w-4 h-4, strokeWidth 2.25) arrow vertically with the label so it
-         never sits slightly above center. */}
       <span className="relative z-[2] inline-flex items-center justify-center leading-none">
         <span className="relative z-[2]">{children}</span>
-        <span className="hover-fill-arrow relative z-[2] inline-flex items-center justify-center leading-none shrink-0">
-          <svg
-            className="h-4 w-4 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2.5}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M5 12h14" />
-            <path d="m13 6 6 6-6 6" />
-          </svg>
-        </span>
+        {showArrow && (
+          <span className="rv-arrow relative z-[2] inline-flex items-center justify-center leading-none shrink-0">
+            <svg
+              className="h-4 w-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2.5}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
+          </span>
+        )}
       </span>
     </button>
   );

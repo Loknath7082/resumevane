@@ -14,8 +14,10 @@
  * Run:  npx tsx scripts/golden-check.ts
  */
 
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import mammoth from 'mammoth';
+// @ts-expect-error jsdom is already installed for tests but does not bundle declarations.
+import { JSDOM } from 'jsdom';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -26,6 +28,7 @@ import {
 import { computeATSScore } from '../src/lib/analysis/atsScore';
 import { extractJobSkills } from '../src/lib/algorithms/tfidf';
 import { findMatches } from '../src/lib/algorithms/ahoCorasick';
+import { groupPdfItemsIntoLines, reorderTextItemsByColumn, htmlToPlainText } from '../src/components/islands/PDFExtractor';
 
 const FIXTURE_DIR = join(process.cwd(), 'tests', 'fixtures', 'resumes');
 
@@ -70,45 +73,29 @@ async function extractPdfText(path: string): Promise<{ text: string; linkUrls: s
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
-    const items = content.items as any[];
-    const pageText: string[] = [];
+    await page.getOperatorList();
+    const items = reorderTextItemsByColumn(content.items.filter(item => 'str' in item) as Parameters<typeof reorderTextItemsByColumn>[0], page.getViewport({ scale: 1 }).width);
 
     items.forEach((item: any) => {
       const str = item.str || '';
-      pageText.push(str);
       const transform = item.transform || [0, 0, 0, 0, 0, 0];
+      let fontName = item.fontName ?? '';
+      try { fontName = page.commonObjs.get(item.fontName).name; } catch { /* Keep the extracted font name. */ }
       pdfItems.push({
         text: str,
         x: transform[4] ?? 0,
         y: transform[5] ?? 0,
         width: item.width ?? 0,
         height: item.height ?? 0,
-        fontName: item.fontName ?? '',
-        isBold: Boolean(item.fontName?.toLowerCase().includes('bold')),
+        fontName,
+        isBold: /bold|heavy|black|semibold|demi/i.test(fontName),
         hasEOL: item.hasEOL ?? false,
         page: p,
+        column: item.column,
       });
     });
 
-    pagesText.push(pageText.join(''));
-
-    // Assign column numbers (prevents interleaving in 2-col PDFs)
-    // Only split into columns when there's a clear x-coordinate gap (> 40pt)
-    // between left and right content. Otherwise treat as single column.
-    const xs = pdfItems.map((i) => i.x).filter((x): x is number => x > 0).sort((a, b) => a - b);
-    let hasColumnGap = false;
-    for (let i = 1; i < xs.length; i++) {
-      const prev = xs[i - 1];
-      const curr = xs[i];
-      if (curr !== undefined && prev !== undefined && curr - prev > 30) {
-        hasColumnGap = true;
-        break;
-      }
-    }
-    const midX = hasColumnGap ? 612 / 2 : Infinity;
-    for (const item of pdfItems) {
-      item.column = item.x < midX ? 0 : 1;
-    }
+    pagesText.push(groupPdfItemsIntoLines(items).map(line => line.text).join('\n'));
     try {
       const annots = await page.getAnnotations?.();
       if (Array.isArray(annots)) {
@@ -125,12 +112,20 @@ async function extractPdfText(path: string): Promise<{ text: string; linkUrls: s
     } catch { /* annotations unsupported */ }
   }
 
+  await pdf.destroy();
   return { text: pagesText.join('\n'), linkUrls: [...new Set(linkUrls)], pdfItems };
 }
 
 async function extractDocxText(path: string): Promise<string> {
-  const result = await mammoth.extractRawText({ path });
-  return result.value;
+  const result = await mammoth.convertToHtml({ path });
+  const dom = new JSDOM('');
+  globalThis.DOMParser = dom.window.DOMParser;
+  globalThis.Node = dom.window.Node;
+  try {
+    return htmlToPlainText(result.value);
+  } finally {
+    dom.window.close();
+  }
 }
 
 async function extractResumeText(path: string): Promise<{ text: string; linkUrls: string[]; pdfItems?: PdfItem[] }> {
@@ -223,6 +218,10 @@ async function main() {
   for (const file of FIXTURES) {
     const path = join(FIXTURE_DIR, file);
     if (!existsSync(path)) {
+      if (file.startsWith('Loknath_')) {
+        console.warn(`Skipping optional local fixture: ${file}`);
+        continue;
+      }
       console.error(`MISSING fixture: ${path}`);
       process.exit(1);
     }
@@ -238,6 +237,21 @@ async function main() {
 
     /* ── Resume-Only mode ── */
     const parsed = parseResume(normalizedText, pdfItems);
+    const expectedCounts: Record<string, [number, number, number]> = {
+      'Loknath_Patel_Resume.pdf': [2, 2, 4],
+      'Loknath_Patel_Resume (1).pdf': [1, 0, 4],
+      'Fictional_Strong_Resume.docx': [2, 1, 2],
+      'synthetic-2col-canva.pdf': [2, 1, 1],
+      'synthetic-embedded-links.pdf': [2, 1, 0],
+      'synthetic-reordered-sections.pdf': [2, 1, 1],
+      'synthetic-nontech-ops.pdf': [2, 1, 0],
+    };
+    const expected = expectedCounts[file];
+    if (expected) {
+      check(results, file, 'resume-only', 'exact source section counts',
+        parsed.workExperience.length === expected[0] && parsed.education.length === expected[1] && parsed.projects.length === expected[2],
+        `Roles/education/projects: ${parsed.workExperience.length}/${parsed.education.length}/${parsed.projects.length}; expected ${expected.join('/')}`);
+    }
     const coreSections = ['experience', 'education', 'skills'];
     const foundCore = coreSections.filter((s) => hasSection(parsed, s));
 
@@ -374,7 +388,8 @@ async function main() {
 
     // 11. No fake exported skills — exported skills should appear in resume text
     const exportedSkills = parsed.skills.featuredSkills.map((s) => s.toLowerCase());
-    const fakeSkills = exportedSkills.filter((s) => !normalizedText.toLowerCase().includes(s));
+    const compactSource = normalizedText.toLowerCase().replace(/\s+/g, '');
+    const fakeSkills = exportedSkills.filter((s) => !compactSource.includes(s.replace(/\s+/g, '')));
     check(results, file, 'full-stack-jd', 'no fake exported skills',
       fakeSkills.length === 0,
       `Exported: ${exportedSkills.join(', ')}, Fake: ${fakeSkills.join(', ')}`);

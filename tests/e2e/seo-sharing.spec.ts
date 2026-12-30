@@ -169,7 +169,7 @@ test.describe('SEO & Sharing Meta Tags', () => {
       await expect(linkElement).toBeVisible({ timeout: 10000 });
       await linkElement.click();
       await page.waitForLoadState('networkidle');
-      await expect(page).toHaveURL(new RegExp(`${link.href}$`));
+      await expect(page).toHaveURL(new RegExp(`${link.href}/?$`));
       await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 10000 });
       // Go back to home for next link
       await page.goto(BASE_URL);

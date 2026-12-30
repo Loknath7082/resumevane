@@ -35,6 +35,24 @@ export function splitColumns<T extends TextItemWithTransform>(items: T[], pageWi
       boundaries.push(x);
     }
   }
+  // Fragmented PDF words can fill every start-x gap even with a clear gutter.
+  // Look at occupied intervals too, requiring repeated non-date content on
+  // both sides so isolated right-aligned dates do not become a column.
+  if (!boundaries.length && pageWidth && sorted.length > 3) {
+    let rightEdge = sorted[0]!.transform[4]! + sorted[0]!.width;
+    for (let i = 1; i < sorted.length; i++) {
+      const item = sorted[i]!;
+      const x = item.transform[4]!;
+      if (x - rightEdge > Math.max(12, pageWidth * 0.025)) {
+        const left = sorted.slice(0, i);
+        const right = sorted.slice(i);
+        const rows = (group: T[]) => new Set(group.map(part => Math.round(part.transform[5]!))).size;
+        const onlyDates = (group: T[]) => group.every(part => /^[\d\s./–—-]+$|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|present|current)$/i.test(part.str.trim()));
+        if (x > pageWidth * 0.25 && rows(left) >= 2 && rows(right) >= 2 && !onlyDates(right) && !onlyDates(left)) boundaries.push(x);
+      }
+      rightEdge = Math.max(rightEdge, x + item.width);
+    }
+  }
   if (!boundaries.length) return [items];
   const columns = Array.from({ length: boundaries.length + 1 }, (): T[] => []);
   for (const item of items) {

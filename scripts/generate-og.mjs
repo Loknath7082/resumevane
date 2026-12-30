@@ -6,8 +6,8 @@ const OUT = join(process.cwd(), 'public', 'og-image.png');
 const WIDTH = 1200;
 const HEIGHT = 630;
 
-const DARK_OBSIDIAN = '#090C11';
-const DEEP_TEAL = '#14B8A6';
+const DARK_OBSIDIAN = '#111315';
+const DEEP_TEAL = '#2DD4BF';
 
 const html = `
 <!DOCTYPE html>
@@ -29,16 +29,7 @@ const html = `
   }
   body {
     position: relative;
-    /* Radial Deep Teal ambient glow */
-    background:
-      radial-gradient(circle at 78% 22%, rgba(20, 184, 166, 0.14), transparent 55%),
-      radial-gradient(circle at 18% 78%, rgba(20, 184, 166, 0.08), transparent 45%),
-      ${DARK_OBSIDIAN};
-    /* Crisp subtle grid pattern */
-    background-image:
-      linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-    background-size: 40px 40px;
+    background: ${DARK_OBSIDIAN};
   }
 
   /* ---------- Header ---------- */
@@ -120,7 +111,6 @@ const html = `
     height: 10px;
     border-radius: 50%;
     background: ${DEEP_TEAL};
-    box-shadow: 0 0 10px ${DEEP_TEAL};
   }
 
   /* ---------- Right column: floating glass ATS score card ---------- */
@@ -134,12 +124,8 @@ const html = `
     position: relative;
     padding: 28px 26px 26px;
     border-radius: 20px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55),
-                0 0 0 1px rgba(20, 184, 166, 0.12);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: #181B1F;
+    border: 1px solid #272B30;
     overflow: hidden;
   }
   .glass::before {
@@ -199,28 +185,25 @@ const html = `
 <body>
   <header class="header">
     <svg class="rv-mark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="5" y="5" width="54" height="54" rx="13" stroke="${DEEP_TEAL}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M20 19v26" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
-      <path d="M20 25c4 0 7 2 7 6s-3 6-7 6" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <path d="M20 31l8 8" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
-      <path d="M42 19 L32 47 L22 19" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <rect width="64" height="64" rx="14" fill="#0F766E"/>
+      <text x="32" y="40" text-anchor="middle" fill="#FFFFFF" font-family="system-ui" font-weight="900" font-size="28">RV</text>
     </svg>
     <div class="wordmark">Resume<span>Vane</span></div>
     <div class="pill">100% BROWSER-LOCAL</div>
   </header>
 
   <section class="left">
-    <h1 class="headline">See your resume the way ATS does.</h1>
-    <p class="subtitle">Private ATS X-Ray, keyword matcher &amp; clean PDF export — zero data upload.</p>
-    <a class="url-pill" href="https://resumevane.loklabs.workers.dev" target="_blank" rel="noopener">
-      resumevane.loklabs.workers.dev
+    <h1 class="headline">Check your resume for ATS.</h1>
+    <p class="subtitle">Find missing keywords. Export a clearer resume. Free checks stay in your browser.</p>
+    <a class="url-pill" href="https://resumevane.dev" target="_blank" rel="noopener">
+      resumevane.dev
     </a>
   </section>
 
   <section class="right">
     <div class="glass">
-      <div class="score">94<span class="score-slash"> / 100</span></div>
-      <div class="status">ATS Ready</div>
+      <div class="score">A clearer CV.</div>
+      <div class="status">Ready for your next role</div>
       <ul class="checks">
         <li><div class="check">✓</div>Contact &amp; Structure</li>
         <li><div class="check">✓</div>Keyword Match</li>

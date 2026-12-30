@@ -1,0 +1,23 @@
+---
+const questions = [
+  ['Is my data stored?', 'Free checks run locally and drafts stay in your browser. Paid tailoring sends submitted resume text, job details and confirmed facts to an AI provider. ResumeVane keeps payment and credit records.'],
+  ['Do you use cookies or tracking?', 'No cookies, no analytics, no third-party trackers. See our Privacy Policy.'],
+  ['How does Magic Pass work?', 'Magic Pass includes 7 credits for ₹49, valid for one year. Save your private code to restore your pass.'],
+  ['Can I use this for free?', 'Yes. PDF extraction, ATS X-Ray, keyword matching, phrase checks, smart prompts, and resume exports are free.'],
+];
+---
+
+<section aria-labelledby="faq-heading">
+  <h2 id="faq-heading" class="text-xl font-semibold mb-4">Frequently asked questions</h2>
+  <div class="divide-y divide-[var(--rv-border)] border-y border-[var(--rv-border)]">
+    {questions.map(([question, answer], index) => (
+      <details name="contact-faq" open={index === 0} class="group">
+        <summary class="flex items-center justify-between gap-4 py-4 text-left font-medium list-none hover:text-brand">
+          <span>{question}</span>
+          <svg class="w-4 h-4 shrink-0 group-open:rotate-180 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="pb-5 text-sm leading-relaxed text-[var(--rv-ink-secondary)] max-w-2xl">{answer}</p>
+      </details>
+    ))}
+  </div>
+</section>

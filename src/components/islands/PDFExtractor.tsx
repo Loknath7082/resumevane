@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
 import { splitColumns, type PageData } from '@/lib/algorithms/columnDetection';
@@ -253,6 +253,10 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
   const [pdfjsError, setPdfjsError] = useState<string | null>(null);
   const pdfjsLoadPromise = useRef<Promise<void> | null>(null);
   const mammothLoadPromise = useRef<Promise<MammothModule> | null>(null);
+  useEffect(() => {
+    setText(initialText ?? '');
+    setFileName(initialFileName ?? null);
+  }, [initialText, initialFileName]);
 
   // Load pdfjs-dist on demand (when user selects/drops a PDF file)
   const ensurePdfjsLoaded = useCallback(async (): Promise<void> => {

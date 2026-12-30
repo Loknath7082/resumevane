@@ -25,6 +25,7 @@ export interface ExportResumeData {
   experience: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   education: Array<{ degree: string; school: string; year: string; descriptions?: string[] }>;
   skills: string[];
+  additionalSections?: Array<{ heading: string; lines: string[] }>;
 }
 
 interface TextItem {

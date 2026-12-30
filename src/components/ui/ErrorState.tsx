@@ -50,7 +50,7 @@ export function InlineError({
   onDismiss,
 }: ErrorStateProps) {
   return (
-    <div className={`p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-start justify-between gap-4 ${className}`} role="alert" aria-live="assertive">
+    <div className={`p-4 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded-lg flex items-start justify-between gap-4 ${className}`} role="alert" aria-live="assertive">
       <div className="flex-1">
         <p className="text-sm">{message}</p>
       </div>
@@ -64,7 +64,7 @@ export function InlineError({
           <button
             type="button"
             onClick={onDismiss}
-            className="p-1 text-red-600 hover:text-red-800 rounded transition-colors"
+            className="p-1 text-[var(--rv-danger)] hover:text-[var(--rv-danger)] rounded transition-colors"
             aria-label="Dismiss error"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

@@ -12,7 +12,8 @@
  */
 
 import type { ExportResumeData } from '@/types';
-import { parseResume, type ParsedResume, type ProfileData, type WorkExperience, type Education, type Project, type SkillData } from '@/lib/analysis/resumeParser';
+import { parseResume, getAdditionalSections, type ParsedResume, type ProfileData, type WorkExperience, type Education, type Project, type SkillData } from '@/lib/analysis/resumeParser';
+import type { PdfTextItem } from '@/components/islands/PDFExtractor';
 
 // ============================================================================
 // Types
@@ -39,18 +40,20 @@ export interface TemplateOptions {
 export interface TemplateContext {
   data: ExportResumeData;
   options: TemplateOptions;
+  templateId?: TemplateId;
   parsedSections?: ParsedResumeSections;
 }
 
 export interface ParsedResumeSections {
-  profile: { name: string; contact: string; summary: string };
+  profile: { name: string; contact: string; summary: string; links?: Array<{ label: string; url: string }> };
   experience: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   education: Array<{ degree: string; school: string; year: string; descriptions?: string[] }>;
   skills: { featuredSkills: string[]; descriptions: string[] };
-  projects: Array<{ name: string; date: string; descriptions: string[] }>;
+  projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }> }>;
   certifications: Array<{ name: string; issuer: string; year: string }>;
   internships: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   achievements: Array<{ title: string; description: string; year?: string }>;
+  additionalSections?: ExportResumeData['additionalSections'];
 }
 
 // ============================================================================
@@ -71,19 +74,19 @@ export function getDensityConfig(density: Density) {
   }> = {
     compact: {
       baseFontSize: 9,
-      lineHeight: 1.25,
-      sectionSpacing: 6,
-      headerSpacing: 2,
-      margins: [54, 54, 54, 54], // 0.75in
-      headerFontSize: 20,
-      sectionHeaderFontSize: 11,
+      lineHeight: 1.2,
+      sectionSpacing: 4,
+      headerSpacing: 1,
+      margins: [36, 36, 36, 36], // 0.5in
+      headerFontSize: 19,
+      sectionHeaderFontSize: 10.5,
       jobTitleFontSize: 9,
       bulletFontSize: 9,
     },
     balanced: {
       baseFontSize: 10.5,
-      lineHeight: 1.4,
-      sectionSpacing: 10,
+      lineHeight: 1.25,
+      sectionSpacing: 6,
       headerSpacing: 4,
       margins: [72, 72, 72, 72], // 1in
       headerFontSize: 24,
@@ -92,15 +95,15 @@ export function getDensityConfig(density: Density) {
       bulletFontSize: 10.5,
     },
     spacious: {
-      baseFontSize: 11.5,
-      lineHeight: 1.55,
-      sectionSpacing: 14,
-      headerSpacing: 6,
-      margins: [90, 90, 90, 90], // 1.25in
-      headerFontSize: 28,
-      sectionHeaderFontSize: 14,
-      jobTitleFontSize: 11.5,
-      bulletFontSize: 11.5,
+      baseFontSize: 11,
+      lineHeight: 1.35,
+      sectionSpacing: 10,
+      headerSpacing: 4,
+      margins: [61, 61, 61, 61], // 0.85in
+      headerFontSize: 22,
+      sectionHeaderFontSize: 13,
+      jobTitleFontSize: 11,
+      bulletFontSize: 11,
     },
   };
   return configs[density];
@@ -113,7 +116,7 @@ export function getDensityConfig(density: Density) {
 function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typeof getDensityConfig>) {
   const baseStyles: Record<string, any> = {
     default: {
-      font: 'Helvetica',
+      font: 'Roboto',
       fontSize: densityConfig.baseFontSize,
       lineHeight: densityConfig.lineHeight,
     },
@@ -132,11 +135,16 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
       bold: true,
       margin: [0, densityConfig.sectionSpacing, 0, densityConfig.sectionSpacing / 2],
       color: '#111',
+      // Keep a section heading with the first content block so it never
+      // strands alone at the bottom of a page (orphan heading).
+      keepWithNext: true,
     },
     jobTitle: {
       fontSize: densityConfig.jobTitleFontSize,
       bold: true,
       margin: [0, 6, 0, 1],
+      // Keep a role title with its date/first bullet so it never orphans.
+      keepWithNext: true,
     },
     jobDate: {
       fontSize: densityConfig.baseFontSize - 1.5,
@@ -146,11 +154,15 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
     bullet: {
       fontSize: densityConfig.bulletFontSize,
       lineHeight: densityConfig.lineHeight,
-      margin: [18, 1, 0, 1],
+      margin: [18, 0, 0, 0],
+      // Keep a bullet with what follows so a paragraph never splits
+      // mid-sentence across a page break.
+      keepWithNext: true,
     },
     bulletText: {
       fontSize: densityConfig.bulletFontSize,
       lineHeight: densityConfig.lineHeight,
+      keepWithNext: true,
     },
   };
 
@@ -172,10 +184,10 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
         ...baseStyles,
         header: { ...baseStyles['header'], color: '#2c3e50', alignment: 'left' as const },
         subheader: { ...baseStyles['subheader'], alignment: 'left' as const, color: '#34495e' },
-        sectionHeader: { ...baseStyles['sectionHeader'], color: '#2c3e50', decoration: 'underline' as const, decorationColor: '#3498db', decorationStyle: 'dashed' as const },
+        sectionHeader: { ...baseStyles['sectionHeader'], color: '#B45309', decoration: 'underline' as const, decorationColor: '#B45309', decorationStyle: 'solid' as const },
         jobTitle: { ...baseStyles['jobTitle'], color: '#2c3e50' },
         jobDate: { ...baseStyles['jobDate'], alignment: 'right' as const, italics: true },
-        accentLine: { color: '#3498db', margin: [0, 2, 0, 8] },
+        accentLine: { color: '#B45309', margin: [0, 2, 0, 8] },
       };
 
     case 'deedy-eng':
@@ -195,7 +207,7 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
         ...baseStyles,
         header: { ...baseStyles['header'], color: '#2d3748', alignment: 'center' as const },
         subheader: { ...baseStyles['subheader'], alignment: 'center' as const, color: '#4a5568' },
-        sectionHeader: { ...baseStyles['sectionHeader'], color: '#2d3748', decoration: 'underline' as const, decorationColor: '#4299e1' },
+        sectionHeader: { ...baseStyles['sectionHeader'], color: '#2d3748', decoration: 'underline' as const, decorationColor: '#B45309' },
         jobTitle: { ...baseStyles['jobTitle'], color: '#2d3748', fontSize: densityConfig.jobTitleFontSize },
         jobDate: { ...baseStyles['jobDate'], color: '#718096', italics: true, fontSize: densityConfig.baseFontSize - 2 },
         bullet: { ...baseStyles['bullet'], margin: [14, 0, 0, 0] },
@@ -298,9 +310,9 @@ function buildSectionHeader(title: string, styles: ReturnType<typeof getTemplate
     content.push({ 
       canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: 
         templateId === 'executive' ? '#b8860b' : 
-        templateId === 'awesome-cv' ? '#3498db' : 
+        templateId === 'awesome-cv' ? '#B45309' : 
         templateId === 'deedy-eng' ? '#1a1a1a' : 
-        templateId === 'compact-fresher' ? '#4299e1' : 
+        templateId === 'compact-fresher' ? '#B45309' : 
         templateId === 'academic' ? '#16213e' : '#c0c0c0' 
       }] 
     });
@@ -324,17 +336,24 @@ function buildExperience(experience: ExportResumeData['experience'], styles: Ret
   for (const job of experience) {
     const jobContent: any[] = [];
     
-    // Job title and company
-    const titleLine = `${job.title} @ ${job.company}`.trim();
-    jobContent.push({ text: titleLine, style: 'jobTitle' });
+    // Job title and company — no dangling "@" when either side is empty.
+    const titleParts = [job.title, job.company].filter(Boolean);
+    const titleLine = titleParts.length ? titleParts.join(' @ ') : '';
     
-    // Date range
-    const dateRange = `${job.start} – ${job.end}`.trim();
-    if (templateId === 'awesome-cv' || templateId === 'deedy-eng' || templateId === 'executive') {
-      // Right-aligned dates for these templates
-      jobContent.push({ text: dateRange, style: 'jobDate', alignment: 'right' });
-    } else {
-      jobContent.push({ text: dateRange, style: 'jobDate' });
+    // Date range on the same line as the role/company (right column), never a
+    // wasted extra line. No dangling en-dash when start/end are empty.
+    const dateParts = [job.start, job.end].filter(Boolean);
+    const dateRange = dateParts.length ? dateParts.join(' – ') : '';
+    
+    if (titleLine || dateRange) {
+      const dateRight = templateId === 'awesome-cv' || templateId === 'deedy-eng' || templateId === 'executive';
+      jobContent.push({
+        columns: [
+          { text: titleLine, style: 'jobTitle', width: dateRight ? '*' : undefined },
+          ...(dateRange ? [{ text: dateRange, style: 'jobDate', alignment: 'right', width: dateRight ? 'auto' : undefined }] : []),
+        ],
+        columnGap: 6,
+      });
     }
     
     // Bullets
@@ -379,7 +398,7 @@ function buildEducation(education: ExportResumeData['education'], styles: Return
       }
     } else {
       // Other templates: Single line format
-      const parts = [edu.degree, edu.school, edu.year].filter(Boolean);
+      const parts = [edu.degree, edu.school, edu.year].map(part => part?.trim().replace(/,\s*$/, '')).filter(Boolean);
       eduContent.push({ text: parts.join(', '), style: 'bulletText' });
       if (edu.descriptions?.length) {
         for (const desc of edu.descriptions) {
@@ -399,24 +418,38 @@ function buildSkills(skills: ExportResumeData['skills'], styles: ReturnType<type
   
   const content: any[] = [];
   
-  if (templateId === 'deedy-eng') {
-    // Deedy: Categorized skills (we don't have categories, so just list)
-    content.push({ text: skills.join(', '), style: 'skillList' });
-  } else {
-    content.push({ text: skills.join(', '), style: 'bulletText' });
+  const categories = skills.filter(skill => /^[\w &/+-]{2,40}:\s*\S/.test(skill));
+  const others = skills.filter(skill => !categories.includes(skill));
+  if (others.length) content.push({ text: others.join(', '), style: templateId === 'deedy-eng' ? 'skillList' : 'bulletText' });
+  for (const category of categories) {
+    const colon = category.indexOf(':');
+    content.push({ text: [
+      { text: category.slice(0, colon + 1), bold: true },
+      { text: ` ${category.slice(colon + 1).trim()}` },
+    ], style: 'bulletText' });
   }
   
   return content;
 }
 
-function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[] }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }> }>, styles: ReturnType<typeof getTemplateStyles>) {
   if (!projects?.length) return [];
   
   const content: any[] = [];
   
   for (const project of projects) {
     const projectContent: any[] = [];
-    projectContent.push({ text: project.name, style: 'jobTitle' });
+    const projectName = cleanProjectTitle(project.name || project.date || 'Project');
+    // Render the project title as a clickable link when a link is present.
+    if (project.links?.[0]) {
+      projectContent.push({
+        text: `${projectName} (${project.links[0].label})`,
+        link: project.links[0].url,
+        style: 'jobTitle',
+      });
+    } else {
+      projectContent.push({ text: projectName, style: 'jobTitle' });
+    }
     if (project.date) {
       projectContent.push({ text: project.date, style: 'jobDate' });
     }
@@ -497,6 +530,39 @@ function getSectionOrder(templateId: TemplateId): string[] {
   }
 }
 
+/**
+ * Render the contact string as pdfmake segments, turning any URL segment into
+ * a clickable link annotation. Non-URL segments render as plain text.
+ */
+// Strip raw link-text debris from plain project titles (e.g. "Live App |
+// [GitHub]", trailing "Live App", trailing "GitHub", bare "[GitHub]") so
+// exported project titles never carry anchor debris.
+function cleanProjectTitle(title: string): string {
+  return title
+    .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*Live\s*App\s*$/i, '')
+    .replace(/\s*GitHub\s*$/i, '')
+    .replace(/\s*\|\s*$/, '')
+    .trim();
+}
+
+function renderContactSegments(contact: string, links: ParsedResumeSections['profile']['links']): any[] {
+  const segments: any[] = [];
+  const parts = contact.split(/\s*\|\s*/).filter(Boolean);
+  const linkByUrl = new Map(links?.map(l => [normalizeContactKey(l.url), l]) ?? []);
+  parts.forEach((part, i) => {
+    const annotated = linkByUrl.get(normalizeContactKey(part));
+    const url = annotated?.url ?? (/^(?:https?:\/\/|www\.)/i.test(part) ? (part.startsWith('www.') ? `https://${part}` : part) : undefined);
+    const item: any = url
+      ? { text: part, link: url, style: 'subheader' }
+      : { text: part, style: 'subheader' };
+    segments.push(item);
+    if (i < parts.length - 1) segments.push({ text: ' | ', style: 'subheader' });
+  });
+  return segments.length ? segments : [{ text: contact, style: 'subheader' }];
+}
+
 // ============================================================================
 // Main Template Builder
 // ============================================================================
@@ -504,12 +570,13 @@ function getSectionOrder(templateId: TemplateId): string[] {
 export function buildResumeDocDefinition(context: TemplateContext) {
   const { data, options } = context;
   const densityConfig = getDensityConfig(options.density);
-  const styles = getTemplateStyles(options.pageSize === 'A4' ? options.pageSize as TemplateId : 'classic-ats' as TemplateId, densityConfig);
-  // Fix: templateId should come from a parameter, not pageSize
-  // We'll pass templateId separately
-  
-  const templateId = (context as any).templateId as TemplateId || 'classic-ats';
+  const templateId = (context.templateId ?? 'classic-ats') as TemplateId;
   const templateStyles = getTemplateStyles(templateId, densityConfig);
+  
+  // Usable content width (points) for the selected page size, used to size
+  // full-width rules dynamically instead of hardcoding 515pt.
+  const pageWidth = options.pageSize === 'LETTER' ? 612 : 595.28; // A4
+  const contentWidth = pageWidth - densityConfig.margins[1] - densityConfig.margins[3];
   
   const content: any[] = [];
   const sectionOrder = getSectionOrder(templateId);
@@ -519,18 +586,18 @@ export function buildResumeDocDefinition(context: TemplateContext) {
   switch (templateId) {
     case 'classic-ats': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
-        canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: '#c0c0c0' }], 
+        canvas: [{ type: 'line', x1: 0, y1: 0, x2: Math.max(contentWidth, 100), y2: 0, lineWidth: 0.5, lineColor: '#c0c0c0' }], 
         margin: [0, 2, 0, 10] 
       });
       break;
     }
     case 'awesome-cv': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
-        canvas: [{ type: 'line', x1: 0, y1: 0, x2: 120, y2: 0, lineWidth: 2, lineColor: '#3498db' }], 
+        canvas: [{ type: 'line', x1: 0, y1: 0, x2: 120, y2: 0, lineWidth: 2, lineColor: '#B45309' }], 
         margin: [0, 2, 0, 12] 
       });
       break;
@@ -547,22 +614,22 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'compact-fresher': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
-        canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1, lineColor: '#4299e1' }], 
+        canvas: [{ type: 'line', x1: 0, y1: 0, x2: Math.max(contentWidth, 100), y2: 0, lineWidth: 1, lineColor: '#B45309' }], 
         margin: [0, 1, 0, 8] 
       });
       break;
     }
     case 'minimalist': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ margin: [0, 8, 0, 4] }); // Generous whitespace
       break;
     }
     case 'executive': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 150, y1: 0, x2: 365, y2: 0, lineWidth: 1.5, lineColor: '#b8860b' }], 
         margin: [0, 4, 0, 14] 
@@ -571,7 +638,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'academic': {
       content.push({ text: data.name, style: 'header' });
-      content.push({ text: data.contact, style: 'subheader' });
+       content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 100, y1: 0, x2: 415, y2: 0, lineWidth: 1, lineColor: '#16213e' }], 
         margin: [0, 2, 0, 10] 
@@ -579,15 +646,25 @@ export function buildResumeDocDefinition(context: TemplateContext) {
       break;
     }
     case 'soft-accent': {
-      // Dark accent band header
+      // Compact mode uses a tighter header band so a ~500-word 1-page resume
+      // fits one page on both A4 and US Letter; no oversized purple block.
+      const bandPadding = options.density === 'compact' ? [8, 6, 8, 6]
+        : options.density === 'spacious' ? [12, 12, 12, 10]
+        : [10, 10, 10, 8];
+      const bandBottom = options.density === 'compact' ? 6
+        : options.density === 'spacious' ? 14
+        : 10;
       content.push({
-        stack: [
-          { text: data.name, style: 'header', color: '#fff' },
-          { text: data.contact, style: 'subheader', color: '#94a3b8' },
-        ],
-        fillColor: '#1e293b',
-        margin: [densityConfig.margins[0] * -1, densityConfig.margins[1] * -1, densityConfig.margins[2] * -1, 12],
-        padding: [densityConfig.margins[0], 16, densityConfig.margins[2], 12],
+        table: { widths: ['*'], body: [[{
+          stack: [
+            { text: data.name, style: 'header', color: '#fff' },
+             { text: renderContactSegments(data.contact, context.parsedSections?.profile.links), color: '#fff', style: 'subheader' },
+          ],
+          fillColor: '#B45309',
+          margin: bandPadding,
+        }]] },
+        layout: 'noBorders',
+        margin: [0, 0, 0, bandBottom],
       });
       break;
     }
@@ -676,16 +753,39 @@ export function buildResumeDocDefinition(context: TemplateContext) {
         break;
     }
     
+    const isLastSection = sectionKey === sectionOrder[sectionOrder.length - 1];
     if (sectionContent.length > 0) {
-      content.push({ stack: sectionContent, margin: [0, 0, 0, 4] });
+      const [heading, firstEntry, ...rest] = sectionContent;
+      // Only the title/date/first bullet need to travel with the heading.
+      // Keeping an entire long role unbreakable strands most of the preceding
+      // page (and can add an almost empty extra page at spacious density).
+      const firstStack = firstEntry?.stack as any[] | undefined;
+      const shortEntry = firstStack && firstStack.length > 3
+        ? { ...firstEntry, stack: firstStack.slice(0, 3) }
+        : firstEntry;
+      const remainingBullets = firstStack && firstStack.length > 3 ? firstStack.slice(3) : [];
+      // No bottom margin on the final section so a trailing spacer can never
+      // create a blank last page.
+      content.push({
+        stack: [{ stack: [heading, shortEntry], unbreakable: true }, ...remainingBullets, ...rest],
+        margin: [0, 0, isLastSection ? 0 : 4, 0],
+      });
     }
   }
   
   // --- DOC DEFINITION ---
+  for (const section of context.data.additionalSections ?? context.parsedSections?.additionalSections ?? []) {
+    const [first, ...rest] = section.lines;
+    if (!first) continue;
+    content.push({ stack: [
+      { stack: [{ text: section.heading, style: 'sectionHeader' }, { text: first, style: 'bulletText' }], unbreakable: true },
+      ...rest.map(text => ({ text, style: 'bulletText', margin: [0, 0, 0, 3] })),
+    ] });
+  }
   return {
     pageSize: options.pageSize,
     pageMargins: densityConfig.margins,
-    defaultStyle: { font: 'Helvetica', fontSize: densityConfig.baseFontSize, lineHeight: densityConfig.lineHeight },
+    defaultStyle: { font: 'Roboto', fontSize: densityConfig.baseFontSize, lineHeight: densityConfig.lineHeight },
     content,
     styles: templateStyles,
   };
@@ -725,10 +825,10 @@ export const TEMPLATE_META: TemplateMeta[] = [
     id: 'awesome-cv',
     name: 'Awesome-CV',
     audience: 'Tech & Freshers',
-    bestFor: 'Modern tech roles - bold left header with blue accent',
+    bestFor: 'Modern tech roles - left header with indigo accent',
     fontStyle: 'sans',
     dividerStyle: 'left-border',
-    preview: { headerStyle: 'left', hasAccentLine: true, accentColor: '#3498db', dateAlignment: 'right' },
+    preview: { headerStyle: 'left', hasAccentLine: true, accentColor: '#B45309', dateAlignment: 'right' },
   },
   {
     id: 'deedy-eng',
@@ -746,7 +846,7 @@ export const TEMPLATE_META: TemplateMeta[] = [
     bestFor: 'One-page student resumes - tight spacing, fits everything',
     fontStyle: 'sans',
     dividerStyle: 'rule',
-    preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#4299e1', dateAlignment: 'left' },
+    preview: { headerStyle: 'centered', hasAccentLine: true, accentColor: '#B45309', dateAlignment: 'left' },
   },
   {
     id: 'minimalist',
@@ -779,10 +879,10 @@ export const TEMPLATE_META: TemplateMeta[] = [
     id: 'soft-accent',
     name: 'Soft Accent Pro',
     audience: 'Professional, Cross-Industry',
-    bestFor: 'Cross-industry professional - subtle navy header band',
+    bestFor: 'Cross-industry professional - warm copper header band',
     fontStyle: 'sans',
     dividerStyle: 'pill',
-    preview: { headerStyle: 'band', hasAccentLine: true, accentColor: '#64748b', dateAlignment: 'left' },
+    preview: { headerStyle: 'band', hasAccentLine: true, accentColor: '#B45309', dateAlignment: 'left' },
   },
 ];
 
@@ -790,22 +890,134 @@ export const TEMPLATE_META: TemplateMeta[] = [
 // Helper: Parse full resume text into structured sections for templates
 // ============================================================================
 
-export function parseResumeForTemplates(text: string): ParsedResumeSections {
-  const parsed = parseResume(text);
+// Contact-link detection (kept local to this module so template building stays
+// self-contained; mirrors the patterns used by the ATS scorer).
+const EMAIL_RE = /\S+@\S+\.\S+/;
+const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
+const LINKEDIN_RE = /linkedin\.com\/in\/[\w-]+/i;
+// Genuine portfolio/personal-website URLs only (http(s):// or www. prefixed,
+// excluding linkedin.com and github.com profile URLs, or explicit portfolio
+// domains). Does NOT match bare dotted tokens/abbreviations or email domains.
+const PORTFOLIO_RE =
+  /(?:https?:\/\/|www\.)(?!linkedin\.com|github\.com)[\w.-]+\.[a-z]{2,}(?:\/[^\s]*)?|\b(?:github\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|behance\.net|dribbble\.com)\b/i;
+
+/**
+ * Normalize a contact URL/token for dedup: strip protocol, mailto:/tel:, www.,
+ * and trailing slashes, then lowercase. So "HTTPS://LinkedIn.com/In/Ravi/",
+ * "https://linkedin.com/in/ravi" and "linkedin.com/in/ravi" all collapse to one
+ * key and never repeat in profile.contact.
+ */
+function normalizeContactKey(u: string): string {
+  let s = u.trim().toLowerCase();
+  s = s.replace(/^(https?:\/\/|mailto:|tel:)/, '');
+  s = s.replace(/^www\./, '');
+  s = s.replace(/\/$/, '');
+  return s;
+}
+
+/**
+ * True when `u` is a genuine header contact link (LinkedIn profile, GitHub
+ * profile, mailto/tel, or a portfolio domain). Generic https:// project/demo
+ * and repo URLs are excluded so body/project link annotations never leak into
+ * profile.contact.
+ */
+function isContactUrl(u: string): boolean {
+  const s = normalizeContactKey(u);
+  if (LINKEDIN_RE.test(s)) return true;
+  // GitHub profile only: a single username path segment, never a repo link.
+  if (/^github\.com\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(s)) return true;
+  if (PORTFOLIO_RE.test(s)) return true;
+  return false;
+}
+
+/** True when a header contact token is contact info (email/phone/URL). */
+function isContactToken(t: string): boolean {
+  return EMAIL_RE.test(t) || PHONE_RE.test(t) || isContactUrl(t);
+}
+
+export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], links: string[] = []): ParsedResumeSections {
+  const parsed = parseResume(text, pdfItems);
+  // Header contact lines (profile section, minus the name).
+  const headerLines = parsed.sections.find(section => section.name === 'profile')?.lines
+    .map(line => line.items.map(item => item.text).join(' '))
+    .filter(line => line.trim() && line.trim() !== parsed.profile.name) ?? [];
   
+  // Collect contact-ish items: header contact tokens + contact-only link
+  // annotations. Body/project URLs are deliberately excluded from contact.
+  const contactItems: string[] = [];
+  for (const line of headerLines) {
+    for (const token of line.split(/[|]/)) {
+      const t = token.trim();
+      if (t && isContactToken(t)) contactItems.push(t);
+    }
+  }
+  // Split link annotations into contact URLs (header) and project URLs (body).
+  const contactUrls: string[] = [];
+  const projectUrls: string[] = [];
+  const projectSlugs = parsed.projects.map(proj =>
+    proj.name.split(/[–—|([]/)[0]!.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase(),
+  ).filter(slug => slug.length > 3);
+  for (const link of links) {
+    const compactUrl = link.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    if (projectSlugs.some(slug => compactUrl.includes(slug))) projectUrls.push(link);
+    else if (isContactUrl(link)) contactUrls.push(link);
+    else projectUrls.push(link);
+  }
+  for (const link of contactUrls) contactItems.push(link);
+  
+  // Deduplicate by normalized key so GitHub/LinkedIn never repeat whether they
+  // arrive as plain text or as a link annotation, with or without https://.
+  const seen = new Set<string>();
+  const contact: string[] = [];
+  for (const item of contactItems) {
+    const key = normalizeContactKey(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      contact.push(item);
+    }
+  }
+  
+  const contactStr = contact.join(' | ') ||
+    [parsed.profile.email, parsed.profile.phone, parsed.profile.location, parsed.profile.url]
+      .filter(Boolean).join(' | ');
+  
+  // Profile contact links (LinkedIn / GitHub / Portfolio) for clickable header.
+  const profileLinks: Array<{ label: string; url: string }> = contactUrls.map(url => ({ label: linkLabel(url), url }));
+
+  // Derive a friendly label from a URL: platform name for known hosts, else
+  // "Live App" / "Portfolio".
+  function linkLabel(url: string): string {
+    const u = url.toLowerCase();
+    if (u.includes('linkedin.com')) return 'LinkedIn';
+    if (u.includes('github.com')) return 'GitHub';
+    if (u.includes('vercel.app') || u.includes('netlify.app') || u.includes('pages.dev') || u.includes('workers.dev') || u.includes('herokuapp.com')) return 'Live App';
+    return 'Portfolio';
+  }
+  
+  // Match a URL only when its slug identifies the project. Positional cycling
+  // invents associations (e.g. assigning an unrelated article to a project).
+  const projectsWithLinks = parsed.projects.map(proj => {
+    const slug = proj.name.split(/[–—|([]/)[0]!.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    const url = slug.length > 3
+      ? projectUrls.find(link => link.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase().includes(slug))
+      : undefined;
+    return {
+      name: proj.name, date: proj.date, descriptions: proj.descriptions,
+      links: url ? [{ label: linkLabel(url), url }] : undefined,
+    };
+  });
+
   return {
     profile: {
       name: parsed.profile.name || 'Your Name',
-      contact: [parsed.profile.email, parsed.profile.phone, parsed.profile.location, parsed.profile.url].filter((s) => Boolean(s && s.trim())).join(' | ') || 'email@example.com | +91-XXXXXXXXXX',
+      contact: contactStr || '',
       summary: parsed.profile.summary || '',
+      links: profileLinks.length ? profileLinks : undefined,
     },
-    experience: parsed.workExperience.map(exp => ({
-      title: exp.jobTitle,
-      company: exp.company,
-      start: exp.date.split('–')[0]?.trim() || exp.date.split('-')[0]?.trim() || '',
-      end: exp.date.split('–')[1]?.trim() || exp.date.split('-')[1]?.trim() || 'Present',
-      bullets: exp.descriptions,
-    })),
+    experience: parsed.workExperience.map(exp => {
+      const [start = '', end = ''] = exp.date.trim().split(/\s+to\s+|\s*[–—]\s*|\s+-\s+|(?<=\d{4})\s*-\s*(?=\d{4}|[a-z])/i, 2);
+      return { title: exp.jobTitle, company: exp.company, start, end, bullets: exp.descriptions };
+    }),
     education: parsed.education.map(edu => ({
       degree: edu.degree,
       school: edu.school,
@@ -816,13 +1028,10 @@ export function parseResumeForTemplates(text: string): ParsedResumeSections {
       featuredSkills: parsed.skills.featuredSkills,
       descriptions: parsed.skills.descriptions,
     },
-    projects: parsed.projects.map(proj => ({
-      name: proj.name,
-      date: proj.date,
-      descriptions: proj.descriptions,
-    })),
+    projects: projectsWithLinks,
     certifications: [],
     internships: [],
     achievements: [],
+    additionalSections: getAdditionalSections(parsed),
   };
 }

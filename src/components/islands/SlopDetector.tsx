@@ -9,17 +9,19 @@ interface SlopDetectorProps {
 }
 
 const SIGNAL_COLORS: Record<SlopSignal['type'], string> = {
-  'em-dash': 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-500/30',
-  'buzzword': 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-400 border-red-300 dark:border-red-500/30',
-  'reveal-bridge': 'bg-orange-100 dark:bg-orange-900/30 text-orange-800 dark:text-orange-400 border-orange-300 dark:border-orange-500/30',
-  'staged-opener': 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 border-yellow-300 dark:border-yellow-500/30',
-  'forced-triad': 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-purple-300 dark:border-purple-500/30',
-  'inflated-verb': 'bg-pink-100 dark:bg-pink-900/30 text-pink-800 dark:text-pink-400 border-pink-300 dark:border-pink-500/30',
-  'sentence-structure': 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 border-blue-300 dark:border-blue-500/30',
-  'passive-duty': 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-400 border-indigo-300 dark:border-indigo-500/30',
-  'ai-cliche': 'bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 border-rose-300 dark:border-rose-500/30',
-  'missing-metrics': 'bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-400 border-teal-300 dark:border-teal-500/30',
-  'repeated-verbs': 'bg-lime-100 dark:bg-lime-900/30 text-lime-800 dark:text-lime-400 border-lime-300 dark:border-lime-500/30',
+  // Warm editorial palette: amber for cautions, red for issues, neutral warm
+  // for informational signals. No blue / indigo / purple / neon lime.
+  'em-dash': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
+  'buzzword': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
+  'reveal-bridge': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
+  'staged-opener': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
+  'forced-triad': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
+  'inflated-verb': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
+  'sentence-structure': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
+  'passive-duty': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
+  'ai-cliche': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
+  'missing-metrics': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
+  'repeated-verbs': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
 };
 
 const SIGNAL_LABELS: Record<SlopSignal['type'], string> = {
@@ -69,9 +71,9 @@ export function SlopDetector({ text }: SlopDetectorProps) {
 
   if (signals.length === 0) {
     return (
-      <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-[var(--rv-border)] dark:border-emerald-500/20" aria-live="polite">
-        <p className="text-emerald-800 dark:text-emerald-400 font-medium">No robotic phrases or clichés detected ✓</p>
-        <p className="text-emerald-700 dark:text-emerald-300 text-sm mt-1">Your resume reads clean and specific.</p>
+      <div className="p-4 rounded-lg bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)]" aria-live="polite">
+        <p className="font-medium">No robotic phrases or clichés detected ✓</p>
+        <p className="text-sm mt-1 text-[var(--rv-ink-secondary)]">Your resume reads clean and specific.</p>
       </div>
     );
   }
@@ -156,7 +158,7 @@ export function SlopDetector({ text }: SlopDetectorProps) {
                   <h5 className="font-medium text-[var(--rv-ink)] text-sm">Stronger alternatives:</h5>
                   <ul className="space-y-1.5">
                     {signal.strongerAlternatives.map((alt, i) => (
-                      <li key={i} className="text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/35 px-2 py-1 rounded border border-[var(--rv-border)] dark:border-emerald-500/20">
+                      <li key={i} className="text-sm text-[var(--rv-success)] bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 rounded px-2 py-1">
                         {alt}
                       </li>
                     ))}

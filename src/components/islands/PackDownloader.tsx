@@ -156,7 +156,7 @@ export function PackDownloader({ pack, role }: PackDownloaderProps) {
       </div>
       
       {downloadStatus === 'complete' && (
-        <div className="mt-4 p-3 bg-green-50 border border-green-200 text-green-800 rounded-lg" role="status">
+        <div className="mt-4 p-3 bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded-lg" role="status">
           File downloaded successfully!
         </div>
       )}

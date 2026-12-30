@@ -40,16 +40,16 @@ describe('ExportBox Accessibility', () => {
     vi.clearAllMocks();
   });
 
-  it('renders section with aria-live and aria-atomic', () => {
+  it('labels the export region without announcing the whole form on every selection', () => {
     render(<ExportBox resumeData={sampleData} role="Software Engineer" />);
     const section = screen.getByRole('region', { name: /export your resume/i });
-    expect(section).toHaveAttribute('aria-live', 'polite');
-    expect(section).toHaveAttribute('aria-atomic', 'true');
+    expect(section).toHaveAttribute('aria-labelledby', 'export-heading');
+    expect(section).not.toHaveAttribute('aria-atomic');
   });
 
   it('has accessible textarea with label and description', () => {
     render(<ExportBox resumeData={sampleData} role="Software Engineer" />);
-    const textarea = screen.getByLabelText(/custom resume text \(overrides uploaded resume\)/i);
+    const textarea = screen.getByLabelText(/Paste AI-tailored resume text here/i);
     expect(textarea).toBeInTheDocument();
     expect(textarea).toHaveAttribute('maxlength', '50000');
     expect(textarea).toHaveAttribute('aria-describedby', 'ai-output-hint');
@@ -91,7 +91,7 @@ describe('ExportBox Accessibility', () => {
 
   it('textarea has 50KB character limit enforcement', () => {
     render(<ExportBox resumeData={sampleData} role="Software Engineer" />);
-    const textarea = screen.getByLabelText(/custom resume text \(overrides uploaded resume\)/i);
+    const textarea = screen.getByLabelText(/Paste AI-tailored resume text here/i);
     expect(textarea).toHaveAttribute('maxlength', '50000');
   });
 });

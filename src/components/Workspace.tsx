@@ -10,7 +10,6 @@ import { KeywordMatcher } from './islands/KeywordMatcher';
 import { KnockoutQuiz } from './islands/KnockoutQuiz';
 import { SlopDetector } from './islands/SlopDetector';
 import { ConsistencyCheck } from './islands/ConsistencyCheck';
-import { ExportBox } from './islands/ExportBox';
 import { RazorpayCheckout } from './islands/RazorpayCheckout';
 import { AITailorUI } from './islands/AITailorUI';
 import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState';
@@ -23,6 +22,7 @@ import { detectSlop } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
 import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
 import type { ParsedResume } from '../lib/analysis/resumeParser';
+import { getAdditionalSections, formatSkillsForExport, getLogicalBullets } from '../lib/analysis/resumeParser';
 import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
 import {
   normalizeResumeDates,
@@ -31,6 +31,7 @@ import {
   type DateChange,
 } from '../lib/analysis/dateNormalizer';
 import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftStorage';
+import { clearExportSession, loadExportSession, saveExportSession } from '../lib/storage/exportSession';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { HoverFillButton } from '@/components/ui/HoverFillButton';
 
@@ -92,7 +93,7 @@ const SUB_SCORE_LABELS: Record<string, string> = {
 export function buildWorkspaceResume(parsed: ParsedResume, rawResumeText: string, links: string[] = []) {
   const { profile, workExperience, education, projects } = parsed;
   const urls = [...new Set([profile.url, ...links].filter(Boolean))];
-  const skills = [...new Set([...parsed.skills.featuredSkills, ...parsed.skills.descriptions])];
+  const skills = formatSkillsForExport(parsed.skills);
   const resumeData = {
     name: profile.name,
     contact: [profile.email, profile.phone, profile.location, ...urls].filter(Boolean).join(' | '),
@@ -104,6 +105,7 @@ export function buildWorkspaceResume(parsed: ParsedResume, rawResumeText: string
     education: education.map(({ degree, school, date, descriptions }) => ({ degree, school, year: date, descriptions })),
     projects,
     skills,
+    additionalSections: getAdditionalSections(parsed),
   } satisfies ExportResumeData & { projects: ParsedResume['projects'] };
 
   // Look for a role in the header only; mentions in the summary score separately.
@@ -120,7 +122,7 @@ export function buildWorkspaceResume(parsed: ParsedResume, rawResumeText: string
       website: urls.find(url => !/linkedin\.com|github\.com/i.test(url)),
     },
     workExperience, education, personalProjects: projects,
-    additional: { technicalSkills: skills },
+    additional: { technicalSkills: parsed.skills.featuredSkills },
     summary: profile.summary,
   };
   return { resumeData, rawResumeText, refinedResume };
@@ -151,7 +153,10 @@ export function Workspace() {
     return resumeText
       .split('\n')
       .filter((line) => /^[\s]*[•\-\*]\s/.test(line.trim()) && !/\d/.test(line))
-      .map((line) => line.trim().replace(/^[•\-\*]\s*/, '').slice(0, 90));
+      .map((line) => {
+        const bullet = line.trim().replace(/^[•\-\*]\s*/, '');
+        return bullet.length > 90 ? `${bullet.slice(0, 90).replace(/\s+\S*$/, '')}...` : bullet;
+      });
   }, [resumeText]);
   const outputText = confirmed.length ? `${resumeText}\n\nSkills\n${confirmed.join(', ')}` : resumeText;
   useEffect(() => {
@@ -169,14 +174,16 @@ export function Workspace() {
   useEffect(() => setGeneratedPrompt(''), [outputText, jdText, jdInputForKeywords]);
   const [experienceLevel] = useState<'fresher' | 'junior' | 'senior'>('junior');
   const [promptCopied, setPromptCopied] = useState(false);
+  const [promptFeedback, setPromptFeedback] = useState<string | null>(null);
+  const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Export state
-  const [exportRole, setExportRole] = useState('Software Engineer');
 
   // UI state
   const [showResults, setShowResults] = useState(false);
   const [submitWarning, setSubmitWarning] = useState(false);
   const [activeTab, setActiveTab] = useState<ResultTab>('readability');
+  const [jdInlineCollapsed, setJdInlineCollapsed] = useState(true);
   const [showJobFit, setShowJobFit] = useState(false);
   const [showConsistency, setShowConsistency] = useState(false);
   const [showKnockoutQuiz, setShowKnockoutQuiz] = useState(false);
@@ -186,6 +193,7 @@ export function Workspace() {
 
   // Feature 1: Browser Autosave (localStorage) + One-Click Clear Data
   const [draftRestored, setDraftRestored] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
   const [showDraftBar, setShowDraftBar] = useState(false);
 
   // Feature 2: Auto-Detect Role & Company from JD
@@ -223,6 +231,7 @@ export function Workspace() {
     setResumeLinkUrls([]);
     setShowResults(false);
     setSubmitWarning(false);
+    clearExportSession();
   }, []);
 
   // Resume completeness validation (must be defined before handleCheckResume
@@ -305,9 +314,9 @@ export function Workspace() {
 
   // Run slop detection when resume text changes
   const runSlopDetection = useCallback(() => {
-    const detected = detectSlop(resumeText);
+    const detected = detectSlop(resumeText, resumeValidation.parsedData ?? undefined);
     setSlopSignals(detected);
-  }, [resumeText]);
+  }, [resumeText, resumeValidation.parsedData]);
 
   const handleCopyPrompt = useCallback(async () => {
     try {
@@ -351,7 +360,8 @@ export function Workspace() {
       missingKeywords,
       [], // injectable keywords - would come from master resume
       resumeText, // raw text: computeParseabilityStats/computeImpactStats/computeContactEssentials always evaluate full normalized text
-      resumeLinkUrls // clickable PDF link-annotation URLs for LinkedIn / GitHub / Portfolio contact detection
+      resumeLinkUrls, // clickable PDF link-annotation URLs for LinkedIn / GitHub / Portfolio contact detection
+      resumeValidation.parsedData ? getLogicalBullets(resumeValidation.parsedData) : undefined, // continuation-merged logical bullets shared with export / slop detection
     );
   }, [workspaceResume, resumeText, effectiveJdTextForScore, jdMetadata.role, matchedKeywords, missingKeywords, resumeLinkUrls]);
 
@@ -365,6 +375,16 @@ export function Workspace() {
       matchedKeywords.map(m => m.keyword), slopSignals,
       atsScore?.breakdown?.parseability_readability.bulletsWithMetrics));
     setPromptCopied(false);
+    // Immediate click feedback: status announcement, then scroll + focus the
+    // generated prompt card so the user can copy it right away.
+    setPromptFeedback('Prompt generated — copy it to use with ChatGPT, Claude, or Gemini.');
+    setTimeout(() => {
+      const textarea = promptTextareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 0);
   }, [resumeText, outputText, jdText, jdInputForKeywords, matchedKeywords, slopSignals, experienceLevel, atsScore]);
 
   // Run effects
@@ -376,25 +396,56 @@ export function Workspace() {
     runSlopDetection();
   }, [runSlopDetection]);
 
-  // Feature 1: Load draft on mount (browser-only)
+  // Feature 1: Load draft + active export session on mount (browser-only).
+  // sessionStorage holds the active results session (Home <-> /templates) so
+  // returning to Home restores the uploaded resume AND re-opens the results
+  // view immediately instead of a blank upload screen. localStorage draft is
+  // the text fallback; sessionStorage wins when both exist.
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const session = loadExportSession();
     const draft = getDraft();
-    if (draft && !resumeText && !jdText) {
-      setResumeText(draft.resumeText);
-      setResumeFileName(draft.resumeFileName);
-      setJdText(draft.jdText);
-      setDraftRestored(true);
-      setShowDraftBar(true);
+    const source = session ?? draft;
+    if (source && !resumeText && !jdText) {
+      setResumeText(source.resumeText);
+      setResumeFileName(source.resumeFileName);
+      setJdText(source.jdText);
+      if (session) {
+        setPdfItems(session.pdfItems ?? []);
+        setResumeLinkUrls(session.links ?? []);
+        setShowResults(session.showResults);
+        setActiveTab(session.activeTab);
+        setDraftRestored(true);
+        setShowDraftBar(true);
+      } else if (draft) {
+        setShowResults(true);
+        setDraftRestored(true);
+        setShowDraftBar(true);
+      }
     }
+    setStorageReady(true);
   }, []);
+
+  // Persist the active export session (Home <-> /templates) so returning to
+  // Home restores the uploaded resume and the results view.
+  useEffect(() => {
+    if (!showResults) return;
+    saveExportSession({
+      resumeText,
+      resumeFileName,
+      jdText,
+      showResults,
+      activeTab,
+      pdfItems,
+      links: resumeLinkUrls,
+    });
+  }, [showResults, resumeText, resumeFileName, jdText, activeTab, pdfItems, resumeLinkUrls]);
 
   // Feature 1: Auto-save draft when resume or JD changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!resumeText.trim() && !jdText.trim()) return;
-    // Don't save if we just restored (avoid immediate re-save)
-    if (draftRestored) return;
+    if (!storageReady) return;
+    if (!resumeText.trim() && !jdText.trim()) { clearDraft(); return; }
     
     const data = {
       resumeText,
@@ -402,7 +453,7 @@ export function Workspace() {
       jdText,
     };
     saveDraft(data);
-  }, [resumeText, jdText, resumeFileName, draftRestored]);
+  }, [resumeText, jdText, resumeFileName, storageReady]);
 
   // Feature 2: Extract JD metadata when JD changes
   useEffect(() => {
@@ -616,9 +667,10 @@ export function Workspace() {
     clearDraft();
     setShowDraftBar(false);
     setDraftRestored(false);
-    // Note: We don't clear resumeText/jdText here - user can still edit
-    // The bar just goes away
-  }, []);
+    handleResumeReset();
+    setJdText('');
+    setJdInputForKeywords('');
+  }, [handleResumeReset]);
 
   // Feature 1: Dismiss draft bar (keep the data)
   const handleDismissDraftBar = useCallback(() => {
@@ -724,15 +776,15 @@ export function Workspace() {
 
             {/* Feature 3: Date Normalization Notice */}
             {showDateNotice && dateChanges.length > 0 && (
-              <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950/35 border border-[var(--rv-border)]" role="region" aria-label="Date format inconsistencies detected">
+              <div className="p-4 rounded-lg bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]" role="region" aria-label="Date format inconsistencies detected">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <svg className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-5 h-5 text-[var(--rv-warning)] flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div>
-                      <p className="font-medium text-blue-900 dark:text-blue-400">Inconsistent date formats detected</p>
-                      <p className="text-sm text-blue-800 dark:text-blue-500 mt-1">
+                      <p className="font-medium">Inconsistent date formats detected</p>
+                      <p className="text-sm mt-1">
                         Your resume uses {dateChanges.length} date format{dateChanges.length !== 1 ? 's' : ''} 
                         (e.g., {dateChanges.slice(0, 3).map(c => c.before).join(', ')}{dateChanges.length > 3 ? '...' : ''}).
                         Standardizing to <strong>MMM YYYY</strong> (e.g., <code className="bg-[var(--rv-card)] px-1 rounded">Jan 2023 - Present</code>) 
@@ -965,9 +1017,11 @@ export function Workspace() {
                           </div>
                         </div>
                         <p className="text-xs text-[var(--rv-ink-muted)]">
-                          {atsScore.breakdown.parseability_readability.hasGarbledText 
-                            ? '⚠ Possible text extraction issues detected' 
-                            : '✓ Text extracts cleanly from PDF'}
+                          {atsScore.breakdown.parseability_readability.hasGarbledText
+                            ? '⚠ Possible text extraction issues detected'
+                            : resumeFileName?.toLowerCase().endsWith('.pdf')
+                              ? '✓ Text extracts cleanly from PDF'
+                              : '✓ Text extracts cleanly from document'}
                         </p>
                       </div>
                     </details>
@@ -1257,9 +1311,9 @@ export function Workspace() {
             )}
 
             {!effectiveJdText && !jdText.trim() && (
-              <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950/35 border border-[var(--rv-border)]" role="region" aria-label="Add Job Description for keyword matching">
-                <h4 className="font-medium text-blue-900 dark:text-blue-400 mb-3">No Job Description provided</h4>
-                <p className="text-blue-800 dark:text-blue-500 text-sm mb-4">Paste a job description below to see keyword matches, missing keywords, and match scores.</p>
+              <div className="p-4 rounded-lg bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]" role="region" aria-label="Add Job Description for keyword matching">
+                <h4 className="font-medium mb-3">No Job Description provided</h4>
+                <p className="text-sm mb-4">Paste a job description below to see keyword matches, missing keywords, and match scores.</p>
                 <div className="space-y-3">
                   <div>
                     <label htmlFor="jd-input-keywords" className="label">Paste Job Description</label>
@@ -1272,7 +1326,7 @@ export function Workspace() {
                       placeholder="Paste the job description here to analyze keyword matches..."
                       aria-describedby="jd-keywords-hint"
                     />
-                    <p id="jd-keywords-hint" className="text-xs text-blue-700 dark:text-blue-400 mt-1">
+                    <p id="jd-keywords-hint" className="text-xs mt-1">
                       Keywords will be extracted and matched against your resume automatically.
                     </p>
                   </div>
@@ -1490,7 +1544,7 @@ export function Workspace() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Left card: Free Export & AI Prompt */}
               <section className="card p-6" aria-labelledby="free-export-heading">
-                <h2 id="free-export-heading" className="text-xl font-semibold text-[var(--rv-ink)] mb-4">Free Export &amp; AI Prompt</h2>
+                <h2 id="free-export-heading" className="text-xl font-semibold text-[var(--rv-ink)] mb-4">Free AI Prompt</h2>
                 
                 <p className="text-[var(--rv-ink-muted)] text-sm mb-6">
                   Copy this prompt and paste it into ChatGPT, Gemini, or Claude to get tailored resume bullets for free. No payment needed.
@@ -1535,24 +1589,42 @@ export function Workspace() {
                   <span>Generate Free AI Prompt</span>
                 </button>
 
-                {/* Inline optional JD textarea — tailor prompt without leaving the card */}
+                {/* Inline optional JD textarea — collapsed by default with a clear toggle */}
                 <div className="mt-4 border-t border-[var(--rv-border)] pt-4">
-                  <label htmlFor="inline-jd" className="label block mb-2 text-sm">
-                    Optional: Paste a Job Description here to tailor your prompt for a specific role
-                  </label>
-                  <textarea
-                    id="inline-jd"
-                    value={jdText}
-                    onChange={(e) => setJdText(e.target.value)}
-                    placeholder="Paste job description here..."
-                    rows={3}
-                    className="textarea text-sm"
-                  />
-                  <p className="mt-1 text-xs text-[var(--rv-ink-muted)]">
-                    Leave blank to generate a general "fix resume flaws" prompt instead.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setJdInlineCollapsed(!jdInlineCollapsed)}
+                    className="btn-ghost text-sm w-full text-left font-medium"
+                    aria-expanded={!jdInlineCollapsed}
+                    aria-controls="inline-jd-box"
+                  >
+                    {jdInlineCollapsed ? 'Add a job description (optional)' : 'Collapse job description'}
+                  </button>
+                  {!jdInlineCollapsed && (
+                    <div id="inline-jd-box" className="mt-3 space-y-2">
+                      <label htmlFor="inline-jd" className="label block mb-2 text-sm">
+                        Optional: Paste a Job Description here to tailor your prompt for a specific role
+                      </label>
+                      <textarea
+                        id="inline-jd"
+                        value={jdText}
+                        onChange={(e) => setJdText(e.target.value)}
+                        placeholder="Paste job description here..."
+                        rows={3}
+                        className="textarea text-sm"
+                      />
+                      <p className="mt-1 text-xs text-[var(--rv-ink-muted)]">
+                        Leave blank to generate a general "fix resume flaws" prompt instead.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
+                {promptFeedback && (
+                  <div className="mb-3 p-3 rounded-lg bg-[var(--rv-brand-tint)] border border-[var(--rv-brand)]/30 text-[var(--rv-brand)] text-sm" role="status" aria-live="polite">
+                    {promptFeedback}
+                  </div>
+                )}
                 {generatedPrompt && (
                   <div className="space-y-3 border-t border-[var(--rv-border)] pt-4">
                     <div className="flex items-center justify-between">
@@ -1566,6 +1638,7 @@ export function Workspace() {
                       </button>
                     </div>
                     <textarea
+                      ref={promptTextareaRef}
                       value={generatedPrompt}
                       readOnly
                       className="textarea font-mono text-sm min-h-[200px]"
@@ -1582,20 +1655,14 @@ export function Workspace() {
                 )}
 
                 <div className="border-t border-[var(--rv-border)] pt-4 mt-6">
-                  <h4 className="font-medium text-[var(--rv-ink)] mb-3">Download ATS-Optimized Resume</h4>
-                  {workspaceResume ? (
-                    <ExportBox resumeData={{ ...workspaceResume.resumeData, skills: [...workspaceResume.resumeData.skills, ...confirmed] }} role={exportRole} rawResumeText={outputText} />
-                  ) : (
-                    <div className="p-4 bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)] border border-[var(--rv-border)] rounded-lg text-center">
-                      <p className="text-[var(--rv-ink-muted)] text-sm">Upload a resume or paste tailored text above to download.</p>
-                      <p className="text-xs text-[var(--rv-ink-muted)] mt-1">The export will use your actual resume content (or AI-tailored text if provided).</p>
-                    </div>
-                  )}
+                  <a href="/templates/" className="btn-primary">
+                    Format &amp; Export in 4 ATS Templates →
+                  </a>
                 </div>
               </section>
 
-              {/* Right card: AI Tailor Pack — 7 Resumes for ₹49 */}
-              <section className="card p-6 border-brand/20 bg-brand/5 lg:sticky lg:top-24" aria-labelledby="ai-tailor-heading">
+              {/* Right card: AI Tailor Pack — 7 Resumes for ₹49 (no sticky, aligns side by side) */}
+              <section className="card p-6 border-[var(--rv-border)] bg-[var(--rv-card)]" aria-labelledby="ai-tailor-heading">
                 <h2 id="ai-tailor-heading" className="text-xl font-semibold text-[var(--rv-ink)] mb-4">AI Tailor Pack - 7 Resumes for ₹49</h2>
                 
                 <p className="text-[var(--rv-ink-muted)] text-sm mb-6">
@@ -1648,16 +1715,16 @@ export function Workspace() {
   if (!showResults || !resumeText.trim()) {
     return (
       <ErrorBoundary>
-        <div className="min-h-screen">
+        <div>
           {/* Hero Section */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12" aria-labelledby="hero-heading">
-            <div className="max-w-3xl mx-auto text-center">
-              <span className="hero-badge mb-6">FREE CHECKS RUN 100% IN YOUR BROWSER</span>
+            <div className="max-w-4xl">
+              <span className="hero-badge mb-4">FREE CHECKS RUN 100% IN YOUR BROWSER</span>
               <h1 id="hero-heading" className="text-3xl sm:text-5xl font-bold tracking-tight leading-tight">
-                Check your resume for ATS and see what to fix
+                Check your resume for ATS
               </h1>
-              <p className="mt-5 text-body-lg text-[var(--rv-ink-secondary)] max-w-2xl mx-auto leading-relaxed">
-                Upload your resume to find missing keywords and formatting issues in seconds. Free, private, and no sign-up.
+              <p className="mt-4 text-body-lg text-[var(--rv-ink-secondary)] leading-relaxed">
+                Find missing keywords and formatting issues. Free, private, no sign-up.
               </p>
             </div>
           </section>
@@ -1679,10 +1746,10 @@ export function Workspace() {
 
               {/* Step 2: Job Description (Optional) */}
               <div className="flex flex-col">
-                <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Paste Job Description (Optional)</h2>
+                <h2 className="text-lg font-semibold text-[var(--rv-ink)] mb-4">Step 2: Job Description <span className="text-sm font-normal text-[var(--rv-ink-muted)]">(optional)</span></h2>
 
                 <div className="flex flex-1 flex-col">
-                  <label htmlFor="jd-input" className="label">Job Description</label>
+                  <label htmlFor="jd-input" className="sr-only">Job Description</label>
                   <textarea
                     id="jd-input"
                     value={jdText}
@@ -1699,8 +1766,8 @@ export function Workspace() {
               </div>
             </div>
 
-            {/* Primary CTA */}
-            <div className="mt-8 flex flex-col items-center gap-2">
+            {/* Primary CTA — centered below both input columns on desktop */}
+            <div className="mt-6 flex flex-col items-center sm:items-center gap-2">
               {submitWarning && (!resumeText.trim() || !resumeValidation.isValidResume) && (
                 <div className="w-full max-w-md p-3 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)] rounded-lg text-[var(--rv-warning)] text-sm" role="alert">
                   {!resumeText.trim()
@@ -1768,9 +1835,9 @@ export function Workspace() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-[var(--rv-card)] border border-[var(--rv-border)] rounded-xl">
               <div className="flex items-center gap-4">
                 {resumeValidation.isValidResume ? (
-                  <div className="w-2 h-2 bg-green-500 rounded-full" aria-hidden="true" />
+                  <div className="w-2 h-2 bg-[var(--rv-success)] rounded-full" aria-hidden="true" />
                 ) : (
-                  <div className="w-2 h-2 bg-[#D97706] rounded-full" aria-hidden="true" />
+                  <div className="w-2 h-2 bg-[var(--rv-warning)] rounded-full" aria-hidden="true" />
                 )}
                 <span className="font-medium text-[var(--rv-ink)]">
                   {resumeValidation.isValidResume ? 'Resume loaded' : 'Document loaded - not a valid resume'}
@@ -1780,7 +1847,7 @@ export function Workspace() {
                 </span>
                 {jdText.trim() && (
                   <>
-                    <span className="w-2 h-2 bg-blue-500 rounded-full" aria-hidden="true" />
+                    <span className="w-2 h-2 bg-[var(--rv-warning)] rounded-full" aria-hidden="true" />
                     <span className="font-medium text-[var(--rv-ink)]">JD pasted</span>
                   </>
                 )}

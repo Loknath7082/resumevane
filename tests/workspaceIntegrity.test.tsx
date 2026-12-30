@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { buildWorkspaceResume, Workspace } from '@/components/Workspace';
 import { findMatches } from '@/lib/algorithms/ahoCorasick';
@@ -8,10 +8,12 @@ import { extractJDMetadata } from '@/lib/analysis/jdMetadata';
 import { parseResume } from '@/lib/analysis/resumeParser';
 
 vi.mock('@/lib/storage/idb', () => ({}));
-vi.mock('@/lib/storage/draftStorage', () => ({ getDraft: vi.fn(), saveDraft: vi.fn() }));
-vi.mock('@/components/islands/ExportBox', () => ({
-  ExportBox: (props: unknown) => <output data-testid="export">{JSON.stringify(props)}</output>,
-}));
+vi.mock('@/lib/storage/draftStorage', () => ({ getDraft: vi.fn(), saveDraft: vi.fn(), clearDraft: vi.fn() }));
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 const summary = 'Built customer dashboards with ReactJS. '.repeat(15).trim();
 const text = `Jane Smith
@@ -56,15 +58,12 @@ describe('Workspace data integrity', () => {
     expect(screen.getByRole('table', { name: 'Soft skills' })).toHaveTextContent(/communication/i);
     fireEvent.click(check);
     fireEvent.click(document.querySelector('#tab-ai-tailor')!);
-    const data = () => JSON.parse(screen.getByTestId('export').textContent!);
-    expect(data().resumeData.skills).toContain('kubernetes');
-    expect(data().rawResumeText).not.toMatch(/communication/i);
+    expect(screen.getByRole('link', { name: /Format & Export in 4 ATS Templates/ })).toHaveAttribute('href', '/templates/');
     fireEvent.click(screen.getByText('Generate Free AI Prompt'));
     expect((screen.getByLabelText(/Generated prompt/i) as HTMLTextAreaElement).value.split('Job Description:')[0]).toContain('kubernetes');
     fireEvent.click(document.querySelector('#tab-keywords')!);
     fireEvent.click(screen.getByRole('checkbox', { name: /I have this.*kubernetes/i }));
     fireEvent.click(document.querySelector('#tab-ai-tailor')!);
-    expect(data().rawResumeText).toBe(text.replace('Built dashboards', 'Worked on dashboards'));
     expect(screen.queryByLabelText(/Generated prompt/i)).toBeNull();
   });
   it.each(['', jd])('guards the workspace prompt with or without a JD: %s', async job => {
@@ -82,7 +81,7 @@ describe('Workspace data integrity', () => {
     expect(prompt).toContain('Never fill missing sections');
     expect(prompt).not.toMatch(/add measurable metrics|bullets without metrics/i);
   });
-  it('passes the actual resume and no missing JD skills to ExportBox after scoring', async () => {
+  it('links to the dedicated exporter after scoring', async () => {
     render(<Workspace />);
     fireEvent.click(screen.getByText(/Paste resume text instead/i));
     fireEvent.change(document.querySelector('#paste-text')!, { target: { value: text } });
@@ -92,11 +91,8 @@ describe('Workspace data integrity', () => {
     expect((await screen.findByText('Skills Coverage')).parentElement?.textContent).toContain('66.7/100');
     expect(screen.getByText('Title Match').parentElement?.textContent).toContain('100/100');
     fireEvent.click(screen.getByRole('tab', { name: /Export & AI Tailor/ }));
-    const props = JSON.parse((await screen.findByTestId('export')).textContent!);
-    expect(props.rawResumeText.trim()).toBe(text);
-    expect(props.resumeData.skills.join(' ')).not.toMatch(/kubernetes/i);
-    expect(props.resumeData.experience.length).toBeGreaterThan(0);
-    expect(props.resumeData.education.length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Format & Export in 4 ATS Templates/ })).toHaveAttribute('href', '/templates/');
+    expect(screen.queryByRole('heading', { name: 'Choose Template' })).not.toBeInTheDocument();
   });
 
   it('handles inline skill sections, slash lists and aliases without conflating them', () => {

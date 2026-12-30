@@ -40,6 +40,7 @@ test.describe('Workspace', () => {
     if (isMobile) await page.locator('[data-menu-toggle]').click();
     await page.locator(`${isMobile ? '[data-menu-drawer]' : 'header'} a[href="/pricing"]`).click();
     await expect(page.locator('main')).toContainText('Check and export your resume for free');
+    await page.getByText('Compare every feature', { exact: true }).click();
     await expect(page.locator('thead')).toContainText('Paid (₹49 / 7 credits)');
   });
 
@@ -60,7 +61,7 @@ test.describe('Workspace', () => {
       await expect(tab).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tabpanel', { name })).toBeVisible();
     }
-    await expect(page.locator('#export-heading')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Format & Export in 4 ATS Templates/ })).toBeVisible();
     await page.getByRole('button', { name: 'Generate Free AI Prompt' }).click();
     await expect(page.locator('textarea[aria-label^="Generated prompt"]')).toHaveValue(/Built React dashboards/);
   });

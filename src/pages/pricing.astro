@@ -20,13 +20,40 @@ import '@/styles/global.css';
     <SiteHeader />
 
     <main class="w-full max-w-4xl mx-auto px-4 py-12 flex-1">
-      <section aria-labelledby="pricing-heading" class="mb-12">
-        <h1 id="pricing-heading" class="text-3xl sm:text-5xl font-bold tracking-tight mb-4">Pricing &amp; Credits</h1>
+      <section aria-labelledby="pricing-heading" class="mb-8">
+        <h1 id="pricing-heading" class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Simple pricing</h1>
         <p class="text-[var(--rv-ink-secondary)] max-w-2xl mb-8">
           Check and export your resume for free. <strong class="text-brand">₹{siteConfig.priceInr}</strong> buys {siteConfig.creditsPerPack} AI application kits. Each completed kit uses one credit.
         </p>
 
-        <div class="overflow-x-auto">
+        <div class="grid md:grid-cols-2 gap-6 mb-8">
+          <section class="card p-6">
+            <h2 class="text-xl font-semibold mb-2">Resume checker</h2>
+            <p class="text-3xl font-bold mb-4">Free</p>
+            <ul class="space-y-3 text-sm text-[var(--rv-ink-secondary)] mb-6">
+              <li>Resume readability and section checks</li>
+              <li>Job description and keyword comparison</li>
+              <li>Phrase checks and a free tailoring prompt</li>
+              <li>PDF, DOCX, Markdown and JSON exports</li>
+            </ul>
+            <a href="/" data-astro-prefetch class="btn-primary">Check your resume</a>
+          </section>
+          <section class="card p-6">
+            <h2 class="text-xl font-semibold mb-2">AI application kits</h2>
+            <p class="text-3xl font-bold mb-1">₹{siteConfig.priceInr} <span class="text-sm font-normal text-[var(--rv-ink-muted)]">/ {siteConfig.creditsPerPack} credits</span></p>
+            <p class="text-sm text-[var(--rv-ink-muted)] mb-4">One completed kit per credit. Valid for one year.</p>
+            <ul class="space-y-3 text-sm text-[var(--rv-ink-secondary)] mb-6">
+              <li>Role-specific tailoring grounded in your experience</li>
+              <li>Review and accept each change</li>
+              <li>Cover letter, outreach and interview preparation</li>
+            </ul>
+            <div class="pricing-cta"><RazorpayCheckout client:load /></div>
+          </section>
+        </div>
+
+        <details class="border-y border-[var(--rv-border)]">
+          <summary class="py-4 font-medium">Compare every feature</summary>
+          <div class="overflow-x-auto pb-4">
           <table class="w-full border-collapse" role="table">
             <thead>
               <tr class="bg-[var(--rv-subtle)] border-b border-[var(--rv-border)]">
@@ -45,16 +72,8 @@ import '@/styles/global.css';
               ))}
             </tbody>
           </table>
-        </div>
-
-        <div class="mt-8 py-6 border-t-2 border-brand text-center">
-          <p class="text-sm text-[var(--rv-ink-muted)] mb-4">
-            Magic Pass: {siteConfig.creditsPerPack} credits for ₹{siteConfig.priceInr}. No signup. Valid for one year. Save your private code for recovery.
-          </p>
-          <div class="max-w-md mx-auto text-center pricing-cta">
-            <RazorpayCheckout client:load />
           </div>
-        </div>
+        </details>
       </section>
     </main>
 

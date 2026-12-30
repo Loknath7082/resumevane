@@ -81,11 +81,21 @@ export interface Project {
   name: string;
   date: string;
   descriptions: string[];
+  links?: Array<{ label: string; url: string }>;
 }
 
 export interface SkillData {
   featuredSkills: string[];
   descriptions: string[];
+}
+
+/** Keep labeled rows intact while retaining skills from unlabeled rows. */
+export function formatSkillsForExport(skills: SkillData): string[] {
+  const categories = skills.descriptions.filter(line => /^[\w &/+-]{2,40}:\s*\S/.test(line));
+  if (!categories.length) return [...new Set([...skills.featuredSkills, ...skills.descriptions])];
+  const listed = categories.flatMap(line => line.slice(line.indexOf(':') + 1).split(/[,|;]/))
+    .map(part => part.trim().toLowerCase());
+  return [...skills.featuredSkills.filter(skill => !listed.includes(skill.toLowerCase())), ...skills.descriptions];
 }
 
 // ============================================================================
@@ -724,21 +734,12 @@ function getHasText(searchText: string) {
 }
 
 // Date features
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
 function hasYear(item: TextItem): boolean {
   return /(?:19|20)\d{2}/.test(item.text);
 }
 
 function hasMonth(item: TextItem): boolean {
-  return MONTHS.some(month => 
-    item.text.includes(month) || item.text.includes(month.slice(0, 3))
-  );
+  return /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.test(item.text);
 }
 
 function hasSeason(item: TextItem): boolean {
@@ -789,10 +790,25 @@ const INDIAN_PHONE_REGEX = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
 // Feature Sets for Profile Extraction (from OpenResume's extract-profile)
 // ============================================================================
 
+// Generic tokens and section headings that must never be treated as a person's
+// name (e.g. "Objective", "Summary", "resume.", "Profile").
+const NON_NAME_WORDS = new Set([
+  'objective', 'summary', 'profile', 'resume', 'curriculum', 'vitae', 'cv',
+  'candidate', 'name', 'your name', 'unknown',
+]);
+function isNonNameWord(text: string): boolean {
+  const n = text.trim().toLowerCase();
+  if (!n) return false;
+  if (NON_NAME_WORDS.has(n)) return true;
+  const words = n.split(/\s+/).filter(Boolean);
+  return words.length === 1 && NON_NAME_WORDS.has(words[0]!);
+}
+
 const NAME_FEATURE_SETS: FeatureSet[] = [
   [(item) => item.text.match(/^[a-zA-Z\s\.]+$/), 3, true],
   [(item) => item.isBold, 2],
   [(item) => item.isUpperCase, 2],
+  [(item) => isNonNameWord(item.text), -4],
   [hasAt, -4],
   [hasNumber, -4],
   [hasParenthesis, -4],
@@ -893,7 +909,7 @@ const DATE_FEATURE_SETS: FeatureSet[] = [
 // "2023 - 2026", "Jan 2025 – Jan 2026" (en-dash, hyphen, or em-dash separators).
 // Used to pull right-aligned dates off role/company lines in both positional
 // (pdfItems x-coordinate) and plain-text (line-end) modes.
-const DATE_RANGE_RE = /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}|(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing)/i;
+const DATE_RANGE_RE = /(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:-\d{2})?\s*(?:[–—]|\s-\s|(?<=\d{4})-(?=\d{4})|\bto\b)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:-\d{2})?|present|current|now|ongoing)/i;
 
 // ============================================================================
 // Feature Sets for Education (from OpenResume's extract-education + Indian degrees)
@@ -1106,6 +1122,7 @@ function getDescriptionsLineIdx(subsectionLines: Line[]): number | undefined {
 
 function getBulletPointsFromLines(lines: Line[]): string[] {
   const bullets: string[] = [];
+  let previousLine: Line | undefined;
   
   for (const line of lines) {
     const text = lineText(line);
@@ -1113,9 +1130,47 @@ function getBulletPointsFromLines(lines: Line[]): string[] {
     
     // Remove bullet markers
     const cleaned = text.replace(BULLET, '').trim();
-    if (cleaned) {
-      bullets.push(cleaned);
+    if (!cleaned) continue;
+    
+    const prev = bullets[bullets.length - 1];
+    
+    // De-hyphenation: a line-wrapped hyphenated word rejoins without a space,
+    // keeping the hyphen — "Aho-" + "Corasick" -> "Aho-Corasick". A trailing
+    // hyphen on the previous bullet is a strong wrap signal, so the next line
+    // is always treated as its continuation (even if it starts with a capital).
+    if (prev && prev.endsWith('-') && !BULLET.test(text) &&
+        !DATE_RANGE_RE.test(cleaned) && !isSectionTitle(line, line.lineIndex)) {
+      bullets[bullets.length - 1] = prev + cleaned;
+      previousLine = line;
+      continue;
     }
+    
+    // A wrapped continuation line merges back into the previous bullet instead
+    // of becoming a fake extra bullet. A line that starts with a metric
+    // (digit immediately followed by % or $, e.g. "50% faster builds") is a
+    // standalone quantified bullet, not a continuation, so it is kept separate.
+    const isMetricLead = /^\d[\d.,]*[%$]/.test(cleaned);
+    const newEntry = isEntryTitleLine(line, 'project') &&
+      (DATE_RANGE_RE.test(cleaned) || /\b(?:19|20)\d{2}\b/.test(cleaned) ||
+        line.items[0]?.isBold || /^(?:[A-Z][\w.+-]*\s+){1,6}[A-Z][\w.+-]*$/.test(cleaned));
+    const heading = isSectionTitle(line, line.lineIndex);
+    const gap = previousLine?.y !== undefined && line.y !== undefined
+      ? previousLine.y - line.y
+      : 0;
+    const normalGap = line.gapToPrev ?? gap;
+    const wrapped = prev && !/[.!?;]\s*$/.test(prev) && !BULLET.test(text) &&
+      !heading && !newEntry && !DATE_RANGE_RE.test(cleaned) &&
+      !/^(?:19|20)\d{2}\b/.test(cleaned) && gap <= Math.max(normalGap * 1.4, 22);
+    if (prev && !/[.!?;]\s*$/.test(prev) && !isMetricLead && !heading && !newEntry && !DATE_RANGE_RE.test(cleaned) &&
+        !/^(?:19|20)\d{2}\b/.test(cleaned) &&
+        (wrapped || (isContinuationLine(line) && !BULLET.test(text)))) {
+      bullets[bullets.length - 1] = prev + ' ' + cleaned;
+      previousLine = line;
+      continue;
+    }
+    
+    bullets.push(cleaned);
+    previousLine = line;
   }
   
   return bullets;
@@ -1180,11 +1235,13 @@ function isEntryTitleLine(
   }
 
   if (sectionType === 'experience') {
-    const hasJobTitle = JOB_TITLES.some((j) => trimmed.toLowerCase().includes(j.toLowerCase()));
+    if (words > 12 && (/\.\s+[A-Z]/.test(trimmed) || /[.!?]$/.test(trimmed))) return false;
+    const firstWords = trimmed.split(/\s+/).slice(0, 4).join(' ');
+    const hasJobTitle = JOB_TITLES.some((j) => new RegExp(`\\b${j.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(firstWords));
     const hasYear = /\b(19|20)\d{2}\b/.test(trimmed);
     const hasDateRange = DATE_RANGE_RE.test(trimmed);
     // A short line that is just a date range is never a role title.
-    if (words <= 6 && hasDateRange) return false;
+    if (hasDateRange && !trimmed.replace(DATE_RANGE_RE, '').replace(/[()]/g, '').trim()) return false;
     // Role header lines carry a date range (e.g. "Role | Company Jan 2020 – Present")
     // or start with a known job title. Long lines that carry company + date on
     // one line are still headers, so allow up to 18 words.
@@ -1195,6 +1252,7 @@ function isEntryTitleLine(
   // terminal punctuation (a wrapped sentence fragment) with no date is a
   // continuation, not a title.
   if (sectionType === 'project') {
+    if (/[.!?]\s*$/.test(trimmed)) return false;
     if (
       words > 7 &&
       /[.!?]\s*$/.test(trimmed) &&
@@ -1238,6 +1296,17 @@ function splitSubsectionIntoEntries(
   return entries.length > 0 ? entries : [lines];
 }
 
+function getEntries(lines: Line[], sectionType: 'project' | 'experience'): Line[][] {
+  const groups = divideSectionIntoSubsections(lines).flatMap(group => splitSubsectionIntoEntries(group, sectionType));
+  const entries: Line[][] = [];
+  for (const group of groups) {
+    const hasTitle = group.slice(0, 2).some(line => isEntryTitleLine(line, sectionType)) || group[0]?.items[0]?.isBold;
+    if (entries.length && !hasTitle) entries[entries.length - 1]!.push(...group);
+    else entries.push(group);
+  }
+  return entries;
+}
+
 /**
  * Extract a clean date substring (range or single year) from a potentially
  * long line, so ".date" never swallows the whole role/degree line.
@@ -1246,7 +1315,7 @@ function cleanDateString(date: string): string {
   if (!date || date.length <= 16) return date;
   const rangeMatch = date.match(DATE_RANGE_RE);
   if (rangeMatch) return rangeMatch[0];
-  const yearMatch = date.match(/\b(19|20)\d{2}\b/);
+  const yearMatch = date.match(/\b(?:19|20)\d{2}(?:-\d{2})?\b/);
   if (yearMatch) return yearMatch[0];
   return date;
 }
@@ -1403,7 +1472,7 @@ function reconstructProfileLineItems(items: TextItem[]): TextItem[] {
 function extractWorkExperience(sections: Section[]): WorkExperience[] {
   const experiences: WorkExperience[] = [];
   const lines = getSectionLinesByKeywords(sections, ['experience', 'work', 'employment', 'career', 'job', 'history']);
-  const subsections = divideSectionIntoSubsections(lines);
+  const subsections = getEntries(lines, 'experience');
   
   for (const subsectionLines of subsections) {
     // Split on content-detected role title lines so each role becomes its own
@@ -1411,7 +1480,8 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
     const entries = splitSubsectionIntoEntries(subsectionLines, 'experience');
     
     for (const entryLines of entries) {
-      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines) ?? 2;
+      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines) ??
+        (entryLines[1] && lineText(entryLines[1]).length > 90 ? 1 : 2);
       
       const entryInfoTextItems = entryLines
         .slice(0, descriptionsLineIdx)
@@ -1438,11 +1508,11 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
       
       const entryInfoText = entryInfoTextItems.map((i) => i.text).join(' ').trim();
       // Job title + company: cut at date, then split title from company.
-      const preDate = extractLeadingTitle(entryInfoText);
+      const preDate = (date ? entryInfoText.replace(date, '') : entryInfoText).replace(/\(\s*\)/g, '').trim();
       const { title: leadingTitle, company: leadingCompany } = splitTitleCompany(preDate);
       // Job title: prefer the boldest info item, else the cleaned leading title.
       const [jobTitleFeature] = getTextWithHighestFeatureScore(entryInfoTextItems, JOB_TITLE_FEATURE_SET);
-      let jobTitle = jobTitleFeature || leadingTitle || '';
+      let jobTitle = leadingCompany ? leadingTitle : jobTitleFeature || leadingTitle || '';
       // If the detected title still carries the date, strip it down.
       if (jobTitle && date && jobTitle.includes(date)) {
         jobTitle = jobTitle.replace(date, '').replace(/[|,]\s*$/, '').trim();
@@ -1454,11 +1524,11 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
       const [companyRaw] = getTextWithHighestFeatureScore(entryInfoTextItems, COMPANY_FEATURE_SET, false);
       // Clean company: strip the detected date and any leading role/title words
       // so "Senior Engineer | Acme Corp Jan 2020 – Present" -> "Acme Corp".
-      let company = companyRaw || leadingCompany || '';
+      let company = leadingCompany || companyRaw || '';
       if (company) {
         if (date) company = company.replace(date, '').trim();
         if (jobTitle) company = company.replace(jobTitle, '').trim();
-        company = company.replace(/^[|,–—-]\s*|\s*[|,–—-]$/, '').replace(/[\(\)]+$/, '').trim();
+        company = company.replace(/^[|,–—-]\s*|\s*[|,–—-]$/, '').replace(/\(\s*$/, '').trim();
         if (company.toLowerCase() === (jobTitle ?? '').toLowerCase()) company = '';
       }
 
@@ -1521,9 +1591,21 @@ function extractEducation(sections: Section[]): Education[] {
         date = featureDate;
       }
       date = cleanDateString(date);
+      if (!school) {
+        school = entryLines.slice(1).map(lineText).find(text =>
+          /\b(?:university|college|school|institute|academy)\b/i.test(text) &&
+          !BULLET.test(text) && !DEGREES.some(degree => text.includes(degree))
+        ) ?? '';
+      }
       // Strip the detected date from degree/school so they don't carry the year.
       if (degree && date) degree = degree.replace(date, '').trim();
       if (school && degree) school = school.replace(degree, '').trim();
+      degree = degree.replace(/\(\s*\)/g, '').replace(/[|,\s]+$/, '').trim();
+      const inlineSchool = degree.split(/\s*\|\s*|\s*,\s*|\s+at\s+/i);
+      if (inlineSchool.length > 1 && /university|college|school|institute|academy/i.test(inlineSchool.slice(1).join(' '))) {
+        degree = inlineSchool[0]!;
+        school = inlineSchool.slice(1).join(', ').replace(/[|,\s]+$/, '').trim();
+      }
       
       let descriptions: string[] = [];
       const descriptionsLineIdx = getDescriptionsLineIdx(entryLines);
@@ -1562,7 +1644,7 @@ function extractEducation(sections: Section[]): Education[] {
 function extractProjects(sections: Section[]): Project[] {
   const projects: Project[] = [];
   const lines = getSectionLinesByKeywords(sections, ['project']);
-  const subsections = divideSectionIntoSubsections(lines);
+  const subsections = getEntries(lines, 'project');
   
   for (const subsectionLines of subsections) {
     // Split on content-detected project title lines so each project becomes
@@ -1609,11 +1691,32 @@ function extractSkills(sections: Section[]): SkillData {
   const lines = getSectionLinesByKeywords(sections, ['skill', 'technology', 'tool', 'language', 'framework', 'platform', 'database', 'competenc', 'proficienc', 'tech stack']);
   const skills = new Set<string>();
   const descriptions: string[] = [];
+  const skillLines: string[] = [];
   for (const line of lines) {
-    for (const item of line.items) {
-      const text = item.text.trim().replace(BULLET, '');
+    const text = lineText(line).trim();
+    const previous = skillLines.at(-1);
+    // De-hyphenation: a line-wrapped hyphenated skill rejoins without a space,
+    // keeping the hyphen — "Aho-" + "Corasick" -> "Aho-Corasick".
+    if (previous && previous.endsWith('-')) {
+      skillLines[skillLines.length - 1] += text;
+    } else if (previous && /\/$/.test(previous)) {
+      skillLines[skillLines.length - 1] += text;
+    } else if (previous && /(?:vendor|customer|team|project|risk|inventory|quality|data|business)$/i.test(previous) &&
+        /^(?:relations|service|leadership|management|control|assurance|analysis|intelligence)\b/i.test(text)) {
+      skillLines[skillLines.length - 1] += ` ${text}`;
+    } else skillLines.push(text);
+  }
+  for (const textLine of skillLines) {
+      const text = textLine.replace(BULLET, '');
       if (!text) continue;
       if (/^(?:category|level|proficiency|rating|type|name)\s*(?:\||$)/i.test(text)) continue;
+      if (/^[\w &/+-]{2,40}:\s*\S/.test(text)) {
+        descriptions.push(text);
+        for (const part of text.slice(text.indexOf(':') + 1).split(/[,|;]/)) {
+          if (part.trim()) skills.add(part.trim());
+        }
+        continue;
+      }
       if (wordCount(text) > 6 && !/[|;•]/.test(text) && text.endsWith('.')) {
         descriptions.push(text);
         continue;
@@ -1621,9 +1724,30 @@ function extractSkills(sections: Section[]): SkillData {
       for (const part of text.split(/[,|;•▪◦‣]/)) {
         if (part.trim()) skills.add(part.trim());
       }
-    }
   }
   return { featuredSkills: [...skills], descriptions };
+}
+
+/**
+ * Collect every continuation-merged logical bullet from a parsed resume
+ * (work experience, education and project descriptions). This is the single
+ * source of truth used by scoring, slop detection and export so that bullet
+ * identity never differs between Home and export.
+ */
+export function getLogicalBullets(parsed: ParsedResume): string[] {
+  const bullets: string[] = [];
+  const push = (b: string | undefined) => { if (b && b.trim()) bullets.push(b.trim()); };
+  for (const exp of parsed.workExperience) for (const b of exp.descriptions) push(b);
+  for (const edu of parsed.education) for (const b of edu.descriptions ?? []) push(b);
+  for (const proj of parsed.projects) for (const b of proj.descriptions) push(b);
+  return bullets;
+}
+
+export function getAdditionalSections(parsed: ParsedResume): Array<{ heading: string; lines: string[] }> {
+  const core = ['profile', 'summary', 'objective', 'experience', 'work', 'employment', 'career', 'job', 'history', 'education', 'academic', 'qualification', 'degree', 'project', 'skill', 'technology', 'tool', 'language', 'framework', 'platform', 'database', 'competenc', 'proficienc', 'tech stack'];
+  return parsed.sections
+    .filter(section => !core.some(keyword => section.name.toLowerCase().includes(keyword)))
+    .map(section => ({ heading: section.name.toUpperCase(), lines: section.lines.map(lineText).filter(Boolean) }));
 }
 
 // ============================================================================

@@ -1,6 +1,11 @@
 // 7-Signal AI-Slop Detection Rules + Extended Resume Worded/Enhancv-style checks
 // Shared constants for both detection and humanization
 
+import { getLogicalBullets, type ParsedResume } from '@/lib/analysis/resumeParser';
+
+// Metric regex shared by scoring and slop detection so Quantified == Total − Missing.
+export const BULLET_METRIC_RE = /[\d%$]/;
+
 export const BUZZWORDS = [
   'spearheaded',
   'leveraged',
@@ -331,7 +336,7 @@ function truncateAtWordBoundary(text: string, maxLen: number): string {
   return cut.slice(0, lastSpace) + '…';
 }
 
-export function detectSlop(text: string): SlopSignal[] {
+export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSignal[] {
   const signals: SlopSignal[] = [];
 
   // 1. Em-dash overuse
@@ -562,65 +567,42 @@ export function detectSlop(text: string): SlopSignal[] {
   const ADDRESS_RE =
     /(?:[a-z]+,\s*[a-z]{2,})|(?:current\s*location\s*[:=]\s*\S)|(?:\b(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)\b)|(?:\bIndia\.?\b)|(?:\b[A-Za-z][A-Za-z'-]*\s+(?:m\.?p\.?|u\.?p\.?|a\.?p\.?|h\.?p\.?|t\.?n\.?|m\.?h\.?|k\.?a\.?)[\s,.]*\s*india\.?)/i;
 
-  const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
-  const isContactOrAddressBullet = (line: string) => {
-    const t = line.trim();
-    return (
-      EMAIL_RE.test(t) ||
-      PHONE_RE.test(t) ||
-      INDIAN_PHONE_RE.test(t) ||
-      URL_RE.test(t) ||
-      ADDRESS_RE.test(t)
-    );
-  };
-  const isShortMetadataBullet = (line: string) => line.trim().split(/\s+/).filter(Boolean).length < 5;
-  const bulletsWithoutMetrics = bulletLines.filter(
-    (line) =>
-      !/\d/.test(line) &&
-      !/%/.test(line) &&
-      !isContactOrAddressBullet(line) &&
-      !isShortMetadataBullet(line)
-  );
-  if (bulletsWithoutMetrics.length > 0 && bulletLines.length > 0) {
+  // Logical bullets (continuation-merged) are the single source of truth shared
+  // with scoring and export. Fall back to raw physical-line splits when no
+  // parsed resume is supplied.
+  let logicalBullets: string[] | undefined;
+  if (parsedResume) {
+    logicalBullets = getLogicalBullets(parsedResume);
+  }
+  const metricBullets = (logicalBullets ?? text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim())))
+    .filter(line => !/^\s*(?:[•*-]\s*)?[A-Za-z][A-Za-z .'-]*,\s*India\.?\s*$/i.test(line));
+  const bulletsWithoutMetrics = metricBullets.filter(line => !BULLET_METRIC_RE.test(line));
+  if (bulletsWithoutMetrics.length > 0 && metricBullets.length > 0) {
     const locations: number[] = [];
     const matches: RegExpMatchArray[] = [];
     bulletsWithoutMetrics.forEach((bullet) => {
       const index = text.indexOf(bullet);
       if (index >= 0) {
         locations.push(index);
-        // Create a fake match object for context extraction
         matches.push({ index, [0]: bullet, input: text, groups: undefined } as unknown as RegExpMatchArray);
       }
     });
-    signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${bulletLines.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => truncateAtWordBoundary(b.trim(), 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'], contextLines: extractContextLines(text, matches) });
+    signals.push({ type: 'missing-metrics', message: `${bulletsWithoutMetrics.length} of ${metricBullets.length} bullets lack numbers/metrics`, count: bulletsWithoutMetrics.length, locations, matchedPhrases: bulletsWithoutMetrics.map(b => truncateAtWordBoundary(b.trim(), 80)), strongerAlternatives: ['Add percentages, dollar amounts, counts, or timeframes (e.g., "increased revenue by 23%", "managed team of 12", "reduced latency 40%")'], contextLines: extractContextLines(text, matches) });
   }
 
-  // 11. Repeated opening action verbs (check first verb of each bullet).
-  // Only lines that actually start a bullet marker (•, -, *) are inspected -
-  // wrapped continuation lines are never flagged. Only verbs that open >= 2
-  // bullets are flagged (never unique words). contextLines / matchedPhrases /
-  // locations are built 1-to-1 from the exact same matched bullet objects so
-  // every "Flagged: \"<verb>\"" badge always sits under its exact bullet line.
-  const allLines = text.split('\n');
-  const verbBulletLines: Array<{ line: string; index: number }> = [];
-  let lineOffset = 0;
-  for (let li = 0; li < allLines.length; li++) {
-    const line = allLines[li]!;
-    if (/^[\s]*[•\-\*]\s/.test(line)) {
-      verbBulletLines.push({ line, index: lineOffset });
-    }
-    lineOffset += line.length + 1; // +1 for the newline separator
-  }
-
-  // Normalize each bullet's opening word.
+  // 11. Repeated opening action verbs (check first verb of each logical bullet).
+  // Uses continuation-merged logical bullets shared with scoring/export so
+  // Home slop detection never diverges from export bullet identity. Only verbs
+  // that open >= 2 bullets are flagged (never unique words).
+  const verbBullets: string[] = metricBullets;
   const firstVerbs: Array<{ verb: string; line: string; index: number }> = [];
-  for (const { line, index } of verbBulletLines) {
-    const trimmed = line.replace(/^[•\-\*]\s*/, '');
-    const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase();
+  verbBullets.forEach((line, i) => {
+    const trimmed = line.trim();
+    const firstWord = trimmed.replace(/^(?:[•*-]|\d+\.)\s*/, '').split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
     if (firstWord && /^[a-z]+$/.test(firstWord)) {
-      firstVerbs.push({ verb: firstWord, line, index });
+      firstVerbs.push({ verb: firstWord, line: trimmed, index: i });
     }
-  }
+  });
 
   const verbCounts: Record<string, number> = {};
   firstVerbs.forEach(v => { verbCounts[v.verb] = (verbCounts[v.verb] || 0) + 1; });
@@ -635,15 +617,17 @@ export function detectSlop(text: string): SlopSignal[] {
     const contextLines: string[] = [];
     for (const { verb, line, index } of firstVerbs) {
       if (!repeatedSet.has(verb)) continue;
-      // Location = character offset of the verb within its own bullet line.
-      const trimmed = line.replace(/^[•\-\*]\s*/, '');
-      const verbOffset = index + trimmed.indexOf(verb);
+      const verbOffset = line.indexOf(verb);
       locations.push(verbOffset);
       matches.push({ index: verbOffset, [0]: verb, input: text, groups: undefined } as unknown as RegExpMatchArray);
       matchedPhrases.push(verb);
       contextLines.push(line);
     }
-    signals.push({ type: 'repeated-verbs', message: `Repeated opening verbs: ${repeatedVerbs.join(', ')}`, count: repeatedVerbs.length, locations, matchedPhrases, strongerAlternatives: ['Vary your action verbs: led, built, created, improved, reduced, increased, delivered, launched, optimized, designed'], contextLines });
+    // Filter flagged verbs out of the suggested stronger alternatives so a
+    // flagged verb (e.g. "built") is never recommended as its own replacement.
+    const defaultAlternatives = ['led', 'created', 'improved', 'reduced', 'increased', 'delivered', 'launched', 'optimized', 'designed'];
+    const alternatives = defaultAlternatives.filter(a => !repeatedSet.has(a));
+    signals.push({ type: 'repeated-verbs', message: `Repeated opening verbs: ${repeatedVerbs.join(', ')}`, count: repeatedVerbs.length, locations, matchedPhrases, strongerAlternatives: [`Vary your action verbs: ${alternatives.join(', ')}`], contextLines });
   }
 
   return signals;

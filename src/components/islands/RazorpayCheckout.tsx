@@ -213,7 +213,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
         email,
       },
       theme: {
-        color: '#2563eb',
+        color: '#B45309',
       },
       handler: () => {
         setLoading(false);
@@ -238,7 +238,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   if (scriptError) {
     return (
       <div className="space-y-4" role="alert">
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg">
+        <div className="p-4 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded-lg">
           Failed to load payment system. Please refresh the page and try again.
         </div>
         <button
@@ -257,8 +257,8 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   if (!isCheckoutConfigured) {
     return (
       <div className="space-y-3" role="status">
-        <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg">
-          <p className="font-medium text-amber-900">
+        <div className="p-4 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)] rounded-lg">
+          <p className="font-medium">
             AI Tailor Pass is coming soon. Free ATS checks and clean PDF/DOCX exports are ready to use now.
           </p>
         </div>
@@ -315,7 +315,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       }}>Remove saved pass</button>}
 
       {turnstileError && (
-        <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg" role="alert">
+        <div className="p-4 bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)] rounded-lg" role="alert">
           {turnstileError}
         </div>
       )}
@@ -333,7 +333,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+        <div className="p-4 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded-lg" role="alert">
           {error}
         </div>
       )}

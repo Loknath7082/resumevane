@@ -1,19 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { generateFilename } from '@/lib/utils/filename';
 
 describe('generateFilename (F-14: filename sanitization)', () => {
-  // Pin the clock so date-based assertions pass on ANY calendar date.
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-20T00:00:00Z'));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it('sanitizes spaces to single underscores', () => {
-    expect(generateFilename('Software Engineer', 'pdf')).toBe('ResumeVane_Software_Engineer_2026-12-20.pdf');
+    expect(generateFilename('Software Engineer', 'pdf')).toBe('Software_Engineer_Resume.pdf');
   });
 
   it('removes path traversal characters (../)', () => {
@@ -27,21 +17,21 @@ describe('generateFilename (F-14: filename sanitization)', () => {
   });
 
   it('collapses multiple consecutive underscores into one', () => {
-    expect(generateFilename('A___B   C', 'pdf')).toBe('ResumeVane_A_B_C_2026-12-20.pdf');
+    expect(generateFilename('A___B   C', 'pdf')).toBe('A_B_C_Resume.pdf');
   });
 
   it('strips leading and trailing underscores', () => {
-    expect(generateFilename('___Engineer___', 'pdf')).toBe('ResumeVane_Engineer_2026-12-20.pdf');
+    expect(generateFilename('___Engineer___', 'pdf')).toBe('Engineer_Resume.pdf');
   });
 
   it('defaults to "Resume" when role is empty or only sanitizable characters', () => {
-    expect(generateFilename('', 'pdf')).toBe('ResumeVane_Resume_2026-12-20.pdf');
-    expect(generateFilename('   ', 'pdf')).toBe('ResumeVane_Resume_2026-12-20.pdf');
-    expect(generateFilename('!!!', 'pdf')).toBe('ResumeVane_Resume_2026-12-20.pdf');
+    expect(generateFilename('', 'pdf')).toBe('Resume.pdf');
+    expect(generateFilename('   ', 'pdf')).toBe('Resume.pdf');
+    expect(generateFilename('!!!', 'pdf')).toBe('Resume.pdf');
   });
 
   it('keeps valid alphanumeric, hyphen, and underscore characters', () => {
-    expect(generateFilename('Sr_Dev-2', 'pdf')).toBe('ResumeVane_Sr_Dev-2_2026-12-20.pdf');
+    expect(generateFilename('Sr_Dev-2', 'pdf')).toBe('Sr_Dev-2_Resume.pdf');
   });
 
   it('returns .docx extension when requested', () => {

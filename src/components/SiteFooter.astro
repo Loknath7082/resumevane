@@ -20,13 +20,13 @@ const legalLinks = [
 ---
 
 <footer class="border-t border-[var(--rv-border)] mt-auto" role="contentinfo">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="grid grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr] gap-x-6 gap-y-4">
       {/* Column 1: Brand — full-width on mobile */}
-      <div class="col-span-2 md:col-span-1 space-y-3 min-w-0 break-words">
+      <div class="col-span-2 lg:col-span-1 space-y-2 min-w-0 break-words">
         <div class="flex items-center gap-2">
           <svg class="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true">
-            <rect width="24" height="24" rx="5" fill="#1947CB" />
+            <rect width="24" height="24" rx="5" fill="#B45309" />
             <text
               x="12"
               y="15"
@@ -42,12 +42,10 @@ const legalLinks = [
           </svg>
           <span class="text-base font-bold tracking-tight">ResumeVane</span>
         </div>
-        <p class="text-sm text-[var(--rv-ink-secondary)] leading-relaxed">
-          ATS-ready resume checks that never leave your browser.
-        </p>
-        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-full border border-[var(--rv-border)] bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)]">
+        <span class="inline-flex text-[10px] font-semibold tracking-wide text-[var(--rv-ink-muted)]">
           FREE CHECKS RUN 100% IN YOUR BROWSER
         </span>
+        <a href={`mailto:${siteConfig.supportEmail}`} class="block w-fit py-1 text-sm text-brand hover:underline">{siteConfig.supportEmail}</a>
       </div>
 
       {/* Column 2: Product */}
@@ -57,9 +55,10 @@ const legalLinks = [
           <ul class="space-y-1.5" role="list">
             {brandLinks.map((link) => (
               <li>
-                <a
-                  href={link.href}
-                  class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer flex items-center px-3 py-3"
+                  <a
+                    href={link.href}
+                    data-astro-prefetch
+                    class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors flex items-center min-h-9"
                 >
                   {link.label}
                 </a>
@@ -78,7 +77,8 @@ const legalLinks = [
               <li>
                 <a
                   href={link.href}
-                  class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer flex items-center px-3 py-3"
+                  data-astro-prefetch
+                  class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors flex items-center min-h-9"
                 >
                   {link.label}
                 </a>
@@ -89,53 +89,29 @@ const legalLinks = [
       </div>
 
       {/* Column 4: Legal + Support — full-width on mobile */}
-      <div class="col-span-2 md:col-span-1 space-y-2 min-w-0 break-words">
+      <div class="col-span-2 lg:col-span-1 space-y-2 min-w-0 break-words">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--rv-ink-muted)] mb-3">Legal</h2>
         <ul class="space-y-1.5" role="list">
           {legalLinks.map((link) => (
             <li>
               <a
                 href={link.href}
-                class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer flex items-center px-3 py-3"
+                data-astro-prefetch
+                class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors flex items-center min-h-9"
               >
                 {link.label}
               </a>
             </li>
           ))}
-          <li>
-            <a
-              href={`mailto:${siteConfig.supportEmail}`}
-              class="text-sm text-[var(--rv-ink-secondary)] hover:text-[var(--rv-ink)] hover:underline transition-colors cursor-pointer flex items-center gap-1.5 px-3 py-3"
-            >
-              <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              {siteConfig.supportEmail}
-            </a>
-          </li>
         </ul>
-        <p class="mt-3 text-[12px] text-[var(--rv-ink-muted)] leading-relaxed">
-          Free checks run in your browser. Paid tailoring sends your submissions to an AI provider.
-        </p>
       </div>
     </div>
 
     {/* Bottom bar */}
-    <div class="mt-6 pt-6 border-t border-[var(--rv-border)] flex flex-col sm:flex-row items-center justify-between gap-3">
-      <p class="text-sm text-[var(--rv-ink-muted)]">
+    <div class="mt-4 pt-4 border-t border-[var(--rv-border)]">
+      <p class="text-xs text-[var(--rv-ink-muted)]">
         © {new Date().getFullYear()} {siteConfig.name}. All rights reserved.
       </p>
-      <nav class="flex items-center gap-5 min-h-[36px]" aria-label="Footer navigation">
-        <a href="/privacy" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer flex items-center px-3 py-3">
-          Privacy
-        </a>
-        <a href="/terms" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer flex items-center px-3 py-3">
-          Terms
-        </a>
-        <a href="/refund" class="text-sm text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] transition-colors cursor-pointer flex items-center px-3 py-3">
-          Refund Policy
-        </a>
-      </nav>
     </div>
   </div>
 </footer>

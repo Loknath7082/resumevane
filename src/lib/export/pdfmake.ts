@@ -2,17 +2,54 @@ import type { ExportResumeData } from '../../types';
 
 let pdfMakeInstance: unknown = null;
 
-async function loadPdfMake() {
+export async function loadPdfMake() {
   if (pdfMakeInstance) return pdfMakeInstance;
   
   const pdfMake = (await import('pdfmake/build/pdfmake')).default;
   const pdfFonts = await import('pdfmake/build/vfs_fonts');
   
-  // Register pdfmake's built-in fonts (includes Helvetica, Times, Courier, etc.)
-  (pdfMake as Record<string, unknown>)['vfs'] = (pdfFonts as Record<string, unknown>)['vfs'];
+  const container = ('default' in pdfFonts ? pdfFonts.default : pdfFonts) as unknown as Record<string, unknown>;
+  (pdfMake as unknown as Record<string, unknown>)['vfs'] = container['vfs'] ?? container;
   
   pdfMakeInstance = pdfMake;
   return pdfMake;
+}
+
+export async function createPdfBlob(definition: unknown): Promise<Blob> {
+  const pdfMake = await loadPdfMake() as {
+    createPdf: (definition: unknown) => {
+      getStream: () => {
+        on: (event: string, listener: (value: Uint8Array | Error) => void) => void;
+        end: () => void;
+        destroy: () => void;
+      };
+    };
+  };
+  // The installed 0.2 runtime's synchronous stream surfaces layout/font errors
+  // to this promise; getBlob's callback path otherwise leaves them unhandled.
+  return new Promise((resolve, reject) => {
+    const chunks: BlobPart[] = [];
+    let stream: ReturnType<ReturnType<typeof pdfMake.createPdf>['getStream']> | undefined;
+    const timer = setTimeout(() => {
+      stream?.destroy();
+      reject(new Error('PDF generation timed out. Please retry with Compact spacing.'));
+    }, 20_000);
+    try {
+      stream = pdfMake.createPdf(definition).getStream();
+      stream.on('data', chunk => chunks.push(new Uint8Array(chunk as Uint8Array).buffer));
+      stream.on('error', error => { clearTimeout(timer); reject(error); });
+      stream.on('end', () => {
+        clearTimeout(timer);
+        const blob = new Blob(chunks, { type: 'application/pdf' });
+        if (!blob.size) reject(new Error('The generated PDF is empty.'));
+        else resolve(blob);
+      });
+      stream.end();
+    } catch (error) {
+      clearTimeout(timer);
+      reject(error);
+    }
+  });
 }
 
 export async function generateResumePDF(data: ExportResumeData) {
@@ -21,7 +58,7 @@ export async function generateResumePDF(data: ExportResumeData) {
   const docDefinition = {
     pageSize: 'LETTER',
     pageMargins: [72, 72, 72, 72], // 1in margins
-    defaultStyle: { font: 'Helvetica', fontSize: 11, lineHeight: 1.4 },
+    defaultStyle: { font: 'Roboto', fontSize: 11, lineHeight: 1.4 },
     content: [
       { text: data.name, style: 'header' },
       { text: data.contact, style: 'subheader' },

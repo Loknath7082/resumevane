@@ -61,12 +61,12 @@ describe('promptTemplates', () => {
     expect(prompt).toContain('Action Verb + Metric + Context + Outcome');
   });
 
-  it('buildFreePrompt includes Indian conventions', () => {
+  it('buildFreePrompt does not impose country-specific conventions', () => {
     const prompt = buildFreePrompt(sampleResume, sampleJD, 'junior', matchedKeywords, slopSignals);
     
-    expect(prompt).toContain('LPA/CTC');
-    expect(prompt).toContain('notice period');
-    expect(prompt).toContain('relieving letter');
+    expect(prompt).not.toContain('LPA/CTC');
+    expect(prompt).not.toContain('notice period');
+    expect(prompt).not.toContain('relieving letter');
   });
 
   it('buildFreePrompt includes slop signals when present', () => {

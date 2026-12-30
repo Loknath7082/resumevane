@@ -7,6 +7,17 @@
 
 import type { ExportResumeData } from '../../types';
 import type { ParsedResumeSections } from './pdfTemplates';
+import { generateCandidateFilename } from '../utils/filename';
+
+function cleanProjectTitle(title: string): string {
+  return title
+    .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*Live\s*App\s*$/i, '')
+    .replace(/\s*GitHub\s*$/i, '')
+    .replace(/\s*\|\s*$/, '')
+    .trim();
+}
 
 /**
  * Export resume as clean structured Markdown
@@ -34,12 +45,14 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     lines.push('');
     
     for (const job of data.experience) {
-      const titleLine = `${job.title} @ ${job.company}`.trim();
-      const dateLine = `${job.start} – ${job.end}`.trim();
+      const titleParts = [job.title, job.company].filter(Boolean);
+      const titleLine = titleParts.length ? titleParts.join(' @ ') : '';
+      const dateParts = [job.start, job.end].filter(Boolean);
+      const dateLine = dateParts.length ? dateParts.join(' – ') : '';
       
-      lines.push(`### ${titleLine}`);
-      lines.push(`*${dateLine}*`);
-      lines.push('');
+      if (titleLine) lines.push(`### ${titleLine}`);
+      if (dateLine) lines.push(`*${dateLine}*`);
+      if (titleLine || dateLine) lines.push('');
       
       if (job.bullets?.length) {
         for (const bullet of job.bullets) {
@@ -56,7 +69,7 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     lines.push('');
     
     for (const edu of data.education) {
-      const parts = [edu.degree, edu.school, edu.year].filter(Boolean);
+      const parts = [edu.degree, edu.school, edu.year].map(part => part?.trim().replace(/,\s*$/, '')).filter(Boolean);
       lines.push(`- **${parts.join(', ')}**`);
       
       if (edu.descriptions?.length) {
@@ -72,7 +85,13 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
   if (data.skills?.length) {
     lines.push('## Skills');
     lines.push('');
-    lines.push(data.skills.join(', '));
+    const categories = data.skills.filter(skill => /^[\w &/+-]{2,40}:\s*\S/.test(skill));
+    const others = data.skills.filter(skill => !categories.includes(skill));
+    if (others.length) lines.push(others.join(', '));
+    for (const skill of categories) {
+      const colon = skill.indexOf(':');
+      lines.push(`**${skill.slice(0, colon + 1)}** ${skill.slice(colon + 1).trim()}`);
+    }
     lines.push('');
   }
   
@@ -83,8 +102,10 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     lines.push('');
     
     for (const proj of projects) {
-      const projectName = proj.name || proj.date || 'Project';
-      lines.push(`### ${projectName}`);
+      const projectName = cleanProjectTitle(proj.name || proj.date || 'Project');
+      const link = proj.links?.[0];
+      const heading = link ? `### [${projectName}](${link.url})` : `### ${projectName}`;
+      lines.push(heading);
       if (proj.date && proj.date !== proj.name) lines.push(`*${proj.date}*`);
       lines.push('');
       
@@ -117,12 +138,14 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     lines.push('');
     
     for (const intern of internships) {
-      const titleLine = `${intern.title} @ ${intern.company}`.trim();
-      const dateLine = `${intern.start} – ${intern.end}`.trim();
+      const titleParts = [intern.title, intern.company].filter(Boolean);
+      const titleLine = titleParts.length ? titleParts.join(' @ ') : '';
+      const dateParts = [intern.start, intern.end].filter(Boolean);
+      const dateLine = dateParts.length ? dateParts.join(' – ') : '';
       
-      lines.push(`### ${titleLine}`);
-      lines.push(`*${dateLine}*`);
-      lines.push('');
+      if (titleLine) lines.push(`### ${titleLine}`);
+      if (dateLine) lines.push(`*${dateLine}*`);
+      if (titleLine || dateLine) lines.push('');
       
       if (intern.bullets?.length) {
         for (const bullet of intern.bullets) {
@@ -148,6 +171,9 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     }
   }
   
+  for (const section of data.additionalSections ?? parsedSections?.additionalSections ?? []) {
+    lines.push(`## ${section.heading}`, '', ...section.lines, '');
+  }
   return lines.join('\n').trim() + '\n';
 }
 
@@ -169,7 +195,9 @@ export function exportToJSON(data: ExportResumeData, parsedSections?: ParsedResu
   // Add parsed sections if available
   if (parsedSections) {
     if (parsedSections['projects']?.length) {
-      output['projects'] = parsedSections['projects'];
+      output['projects'] = parsedSections['projects'].map(project => ({
+        ...project, name: cleanProjectTitle(project.name),
+      }));
     }
     if (parsedSections['certifications']?.length) {
       output['certifications'] = parsedSections['certifications'];
@@ -186,6 +214,8 @@ export function exportToJSON(data: ExportResumeData, parsedSections?: ParsedResu
   }
   
   // Add metadata
+  const additionalSections = data.additionalSections ?? parsedSections?.additionalSections;
+  if (additionalSections?.length) output['additionalSections'] = additionalSections;
   output['_meta'] = {
     exportedAt: new Date().toISOString(),
     source: 'ResumeVane',
@@ -195,11 +225,4 @@ export function exportToJSON(data: ExportResumeData, parsedSections?: ParsedResu
   return JSON.stringify(output, null, 2);
 }
 
-/**
- * Generate filename for export
- */
-export function generateExportFilename(role: string, ext: 'md' | 'json'): string {
-  const sanitizedRole = role.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'Resume';
-  const date = new Date().toISOString().split('T')[0];
-  return `ResumeVane_${sanitizedRole}_${date}.${ext}`;
-}
+

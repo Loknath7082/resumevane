@@ -80,22 +80,22 @@ describe('PDF Templates - Core Functionality', () => {
     it('returns correct config for compact density', () => {
       const config = getDensityConfig('compact');
       expect(config.baseFontSize).toBe(9);
-      expect(config.lineHeight).toBe(1.25);
-      expect(config.margins).toEqual([54, 54, 54, 54]);
+      expect(config.lineHeight).toBe(1.2);
+      expect(config.margins).toEqual([36, 36, 36, 36]);
     });
 
     it('returns correct config for balanced density', () => {
       const config = getDensityConfig('balanced');
       expect(config.baseFontSize).toBe(10.5);
-      expect(config.lineHeight).toBe(1.4);
+      expect(config.lineHeight).toBe(1.25);
       expect(config.margins).toEqual([72, 72, 72, 72]);
     });
 
     it('returns correct config for spacious density', () => {
       const config = getDensityConfig('spacious');
-      expect(config.baseFontSize).toBe(11.5);
-      expect(config.lineHeight).toBe(1.55);
-      expect(config.margins).toEqual([90, 90, 90, 90]);
+      expect(config.baseFontSize).toBe(11);
+      expect(config.lineHeight).toBe(1.35);
+      expect(config.margins).toEqual([61, 61, 61, 61]);
     });
 
     it('compact has smaller font than balanced', () => {
@@ -116,7 +116,7 @@ describe('PDF Templates - Core Functionality', () => {
         expect(def).toBeDefined();
         expect(def.pageSize).toBe('A4');
         expect(def.pageMargins).toEqual([72, 72, 72, 72]);
-        expect(def.defaultStyle.font).toBe('Helvetica');
+        expect(def.defaultStyle.font).toBe('Roboto');
         expect(Array.isArray(def.content)).toBe(true);
         expect(def.content.length).toBeGreaterThan(0);
         expect(def.styles).toBeDefined();
@@ -226,7 +226,7 @@ describe('PDF Templates - Core Functionality', () => {
       const def = buildResumeDocDefinition(context);
       
       expect(def.styles.header.alignment).toBe('left');
-      expect(def.styles.sectionHeader.decorationColor).toBe('#3498db');
+      expect(def.styles.sectionHeader.decorationColor).toBe('#B45309');
     });
 
     it('deedy-eng has two-column header', () => {
@@ -238,13 +238,13 @@ describe('PDF Templates - Core Functionality', () => {
       expect(firstItem.columns).toBeDefined();
     });
 
-    it('compact-fresher has tight margins and blue accent', () => {
+    it('compact-fresher has tight margins and copper accent', () => {
       const compactOptions = { pageSize: 'A4' as const, density: 'compact' as const };
       const context = { data: techData, options: compactOptions, templateId: 'compact-fresher' as TemplateId };
       const def = buildResumeDocDefinition(context);
       
-      expect(def.pageMargins).toEqual([54, 54, 54, 54]);
-      expect(def.styles.sectionHeader.decorationColor).toBe('#4299e1');
+      expect(def.pageMargins).toEqual([36, 36, 36, 36]);
+      expect(def.styles.sectionHeader.decorationColor).toBe('#B45309');
     });
 
     it('minimalist has generous whitespace and left header', () => {
@@ -252,7 +252,7 @@ describe('PDF Templates - Core Functionality', () => {
       const def = buildResumeDocDefinition(context);
       
       expect(def.styles.header.alignment).toBe('left');
-      expect(def.styles.sectionHeader.margin[1]).toBeGreaterThan(10); // Extra spacing
+      expect(def.styles.sectionHeader.margin[1]).toBeGreaterThan(getDensityConfig('balanced').sectionSpacing);
     });
 
     it('executive has centered header and gold divider', () => {
@@ -270,8 +270,8 @@ describe('PDF Templates - Core Functionality', () => {
       
       // First item should be a stack with fillColor
       const firstItem = def.content[0];
-      expect(firstItem.stack).toBeDefined();
-      expect(firstItem.fillColor).toBe('#1e293b');
+      expect(firstItem.table.body[0][0].stack).toBeDefined();
+      expect(firstItem.table.body[0][0].fillColor).toBe('#B45309');
     });
   });
 

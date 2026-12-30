@@ -623,6 +623,19 @@ interface ParseabilityStats {
   avgBulletLength: number;
 }
 
+/** Metric regex shared by scoring and slop detection so Quantified == Total − Missing. */
+const BULLET_METRIC_RE = /[\d%$]/;
+
+/**
+ * Compute stats from continuation-merged logical bullets (single source of
+ * truth shared with export and slop detection).
+ */
+function logicalBulletStats(bullets: string[]): { total: number; withMetrics: number } {
+  const total = bullets.length;
+  const withMetrics = bullets.filter(b => BULLET_METRIC_RE.test(b)).length;
+  return { total, withMetrics };
+}
+
 /**
  * Compute parseability & readability stats (single source of truth for both the
  * score and the UI breakdown — previously the breakdown hardcoded zeros).
@@ -631,25 +644,38 @@ interface ParseabilityStats {
  * structured fields, so word count, bullet count, and metrics are computed from
  * the complete document text — guaranteeing top-banner word count and the
  * Parseability & Readability Word Count match.
+ *
+ * When `logicalBullets` (continuation-merged bullets from resumeParser) is
+ * supplied, bullet counting uses those logical bullets instead of raw physical
+ * line splits, keeping Home scoring identical to export.
  */
-function computeParseabilityStats(resume: Record<string, any>, rawText?: string): ParseabilityStats {
+function computeParseabilityStats(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): ParseabilityStats {
   const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-  // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
-  const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
-  const bulletCount = bulletLines.length;
   
-  // Bullets with metrics
-  const bulletsWithMetrics = bulletLines.filter(line => /[\d%]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
+  let bulletCount: number;
+  let bulletsWithMetrics: number;
+  let avgBulletLength: number;
+  if (logicalBullets && logicalBullets.length > 0) {
+    const m = logicalBulletStats(logicalBullets);
+    bulletCount = m.total;
+    bulletsWithMetrics = m.withMetrics;
+    avgBulletLength = bulletCount > 0
+      ? logicalBullets.reduce((sum, b) => sum + b.split(/\s+/).length, 0) / bulletCount
+      : 0;
+  } else {
+    // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
+    const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+    bulletCount = bulletLines.length;
+    bulletsWithMetrics = bulletLines.filter(line => BULLET_METRIC_RE.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
+    avgBulletLength = bulletCount > 0
+      ? bulletLines.reduce((sum, line) => sum + line.trim().split(/\s+/).length, 0) / bulletCount
+      : 0;
+  }
   
   // Check for garbled text (excessive special chars, repeated chars, mojibake)
   const garbledIndicators = (text.match(/[^\x00-\x7F]/g) || []).length / Math.max(text.length, 1);
   const hasGarbledText = garbledIndicators > 0.15; // >15% non-ASCII
-  
-  // Average bullet length
-  const avgBulletLength = bulletCount > 0
-    ? bulletLines.reduce((sum, line) => sum + line.trim().split(/\s+/).length, 0) / bulletCount
-    : 0;
   
   return { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText, avgBulletLength };
 }
@@ -658,8 +684,8 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string)
  * Compute parseability & readability score (0-100)
  * Text extraction quality, bullet structure, length sanity, no garbled text
  */
-function computeParseabilityReadability(resume: Record<string, any>, rawText?: string): number {
-  const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume, rawText);
+function computeParseabilityReadability(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): number {
+  const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume, rawText, logicalBullets);
   
   // Scoring components
   let score = 0;
@@ -732,29 +758,41 @@ interface ImpactStats {
  * Always evaluates the full normalized raw text (when provided) in addition to
  * structured fields, so action verbs, quantified bullets, clichés, and passive
  * phrases are computed from the complete document text.
+ *
+ * When `logicalBullets` (continuation-merged bullets from resumeParser) is
+ * supplied, bullet counting, quantified-bullet count and opening-verb analysis
+ * use those logical bullets instead of raw physical line splits, keeping Home
+ * scoring identical to export. Cliché and passive-phrase scans remain full-text.
  */
-function computeImpactStats(resume: Record<string, any>, rawText?: string): ImpactStats {
+function computeImpactStats(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): ImpactStats {
   const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const textLower = text.toLowerCase();
   
-  // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
-  const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
-  const totalBullets = bulletLines.length;
-  
-  // Quantified bullets (contain numbers, percentages, $, counts)
-  const quantifiedBullets = bulletLines.filter(line => /[\d%$]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
-  
-  // Strong action verbs at start of bullets
+  let totalBullets: number;
+  let quantifiedBullets: number;
   let strongActionVerbs = 0;
   const firstVerbs: string[] = [];
-  bulletLines.forEach(line => {
-    const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
-    const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
-    if (firstWord && isStrongActionVerb(firstWord)) {
-      strongActionVerbs++;
+  
+  if (logicalBullets && logicalBullets.length > 0) {
+    totalBullets = logicalBullets.length;
+    quantifiedBullets = logicalBullets.filter(b => BULLET_METRIC_RE.test(b)).length;
+    for (const bullet of logicalBullets) {
+      const firstWord = bullet.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
+      if (firstWord && isStrongActionVerb(firstWord)) strongActionVerbs++;
+      if (firstWord) firstVerbs.push(firstWord);
     }
-    if (firstWord) firstVerbs.push(firstWord);
-  });
+  } else {
+    // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
+    const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+    totalBullets = bulletLines.length;
+    quantifiedBullets = bulletLines.filter(line => /[\d%$]/.test(line.replace(/^\s*\d+\.\s+/, ''))).length;
+    bulletLines.forEach(line => {
+      const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
+      const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
+      if (firstWord && isStrongActionVerb(firstWord)) strongActionVerbs++;
+      if (firstWord) firstVerbs.push(firstWord);
+    });
+  }
   
   // Cliché count
   let clicheCount = 0;
@@ -784,8 +822,8 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string): Impa
  * Compute impact & language quality score (0-100)
  * Quantified results, action verbs, low cliché density
  */
-function computeImpactLanguageQuality(resume: Record<string, any>, rawText?: string): number {
-  const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume, rawText);
+function computeImpactLanguageQuality(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): number {
+  const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume, rawText, logicalBullets);
   
   // Scoring
   let score = 0;
@@ -1163,6 +1201,19 @@ function generateRecommendations(
       'Strengthen your bullets: start with strong action verbs (built, led, improved, reduced), add numbers/percentages, and remove clichés like "results-driven" or "team player".'
     );
   }
+  if (subScores.keyword_match === null) {
+    if (breakdown?.impact_language_quality.passivePhraseCount) {
+      tips.push('Replace passive duty phrases with specific actions you took and outcomes you can verify.');
+    }
+    if (breakdown?.impact_language_quality.repeatedVerbCount) {
+      tips.push('Vary repeated opening verbs across your achievement bullets.');
+    }
+    if (breakdown?.impact_language_quality.totalBullets &&
+        breakdown.impact_language_quality.quantifiedBullets < breakdown.impact_language_quality.totalBullets) {
+      tips.push('Add measurable results to unquantified bullets where you have verified numbers.');
+    }
+    tips.push('Paste a job description for role-specific keyword matching.');
+  }
   
   // Date chronology issues
   if (breakdown?.date_issues) {
@@ -1187,7 +1238,7 @@ function generateRecommendations(
     }
   }
   
-  if (keywordScore >= 80 && skillsScore >= 80) {
+  if (subScores.keyword_match !== null && keywordScore >= 80 && skillsScore >= 80) {
     tips.push(
       'Strong keyword and skills alignment. Consider quantifying your achievements with metrics and numbers.'
     );
@@ -1219,7 +1270,8 @@ export function computeATSScore(
   missingKeywords: string[],
   injectableKeywords: string[],
   rawResumeText?: string, // raw normalized text — stats functions always evaluate full text in addition to structured fields
-  pdfLinkUrls?: string[] // clickable hyperlink annotation URLs extracted from the PDF (contact detection)
+  pdfLinkUrls?: string[], // clickable hyperlink annotation URLs extracted from the PDF (contact detection)
+  logicalBullets?: string[] // continuation-merged logical bullets shared with export / slop detection
 ): ATSScoreResult {
   // Validate resume first
   const personalInfo = refinedResume['personalInfo'] || {};
@@ -1296,7 +1348,7 @@ export function computeATSScore(
       details: [],
     },
     parseability_readability: (() => {
-      const s = computeParseabilityStats(refinedResume, rawResumeText);
+      const s = computeParseabilityStats(refinedResume, rawResumeText, logicalBullets);
       return {
         score: subScores.parseability_readability || 0,
         wordCount: s.wordCount,
@@ -1308,7 +1360,7 @@ export function computeATSScore(
       };
     })(),
     impact_language_quality: (() => {
-      const s = computeImpactStats(refinedResume, rawResumeText);
+      const s = computeImpactStats(refinedResume, rawResumeText, logicalBullets);
       return {
         score: subScores.impact_language_quality || 0,
         quantifiedBullets: s.quantifiedBullets,

@@ -38,11 +38,11 @@ const FIELD_LABELS: Record<InterviewQuestion['field'], string> = {
 };
 
 const FIELD_COLORS: Record<InterviewQuestion['field'], string> = {
-  metric: 'bg-blue-100 text-blue-800',
-  scope: 'bg-green-100 text-green-800',
-  tech_stack: 'bg-purple-100 text-purple-800',
-  outcome: 'bg-amber-100 text-amber-800',
-  timeline: 'bg-pink-100 text-pink-800',
+  metric: 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
+  scope: 'bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)]',
+  tech_stack: 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
+  outcome: 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
+  timeline: 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
 };
 
 export function EvidenceInterviewer({ 
@@ -99,15 +99,15 @@ export function EvidenceInterviewer({
   if (submitted && extractedFacts && extractedFacts.length > 0) {
     return (
       <div className="space-y-4" role="region" aria-live="polite" aria-label="Extracted facts">
-        <div className="p-4 bg-green-50 border border-green-200 rounded-lg" role="status">
-          <h3 className="font-semibold text-green-800 mb-2">Facts Extracted</h3>
-          <p className="text-green-700 text-sm mb-3">
+        <div className="p-4 bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded-lg" role="status">
+          <h3 className="font-semibold mb-2">Facts Extracted</h3>
+          <p className="text-sm mb-3">
             The following verifiable facts were extracted from your answers:
           </p>
           <ul className="space-y-2">
             {extractedFacts.map((fact, index) => (
-              <li key={index} className="text-sm text-green-800">
-                <span className="font-mono text-green-600">{fact.confidence ? Math.round(fact.confidence * 100) + '%' : 'N/A'}</span>{' '}
+              <li key={index} className="text-sm">
+                <span className="font-mono">{fact.confidence ? Math.round(fact.confidence * 100) + '%' : 'N/A'}</span>{' '}
                 {fact.fact}
               </li>
             ))}

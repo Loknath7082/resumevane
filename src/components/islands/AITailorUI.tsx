@@ -668,7 +668,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   return (
     <div className="space-y-6" role="region" aria-label="AI Tailor paid mode">
       {/* Privacy disclosure shown above the paid AI Tailor action */}
-      <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-sm" role="note">
+      <div className="p-4 border border-[var(--rv-border)] rounded-lg bg-[var(--rv-subtle)] text-[var(--rv-ink-secondary)] text-sm" role="note">
         <span className="font-semibold">How AI Tailor works:</span> Paid AI Tailor sends your resume and job description to our AI provider to generate tailored suggestions. Nothing is stored on ResumeVane servers. Free checks and free prompts run entirely in your browser.
       </div>
 
@@ -740,8 +740,8 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
 
       {/* Credits Display */}
       {credits > 0 && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-3" role="status">
-          <p className="text-sm font-medium text-green-800">
+        <div className="bg-[var(--rv-success-bg)] border border-[var(--rv-success)]/30 text-[var(--rv-success)] rounded-lg p-3" role="status">
+          <p className="text-sm font-medium">
             Credits Remaining: <span className="font-mono">{credits}</span> / 7
           </p>
         </div>
@@ -749,7 +749,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
 
       {/* Error Display */}
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg" role="alert">
+        <div className="p-4 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded-lg" role="alert">
           {error}
         </div>
       )}

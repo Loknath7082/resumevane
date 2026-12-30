@@ -130,7 +130,7 @@ export function TurnstileWidget({
   if (isVisible && scriptError) {
     return (
       <div className="space-y-4" role="alert">
-        <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-lg">
+        <div className="p-4 bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)] rounded-lg">
           Failed to load Turnstile. Please refresh the page and try again.
         </div>
         <button

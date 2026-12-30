@@ -33,7 +33,7 @@ const navLinks = [
       {/* Logo / Wordmark — bold solid square RV geometric brand tile (Monochrome Ink + Deep Teal) */}
       <a href="/" class="flex items-center gap-2.5 min-h-[36px]">
         <svg class="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true">
-          <rect width="24" height="24" rx="5" fill="#1947CB" />
+          <rect width="24" height="24" rx="5" fill="#B45309" />
           <text
             x="12"
             y="15"
@@ -57,6 +57,7 @@ const navLinks = [
         {centerLinks.map((link) => (
           <a
             href={link.href}
+            data-astro-prefetch
             class={[
               'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
               isActive(link.href)
@@ -72,29 +73,14 @@ const navLinks = [
 
       {/* Right actions */}
       <div class="flex items-center gap-2">
-        {/* Desktop-only primary Pricing CTA (right pill, hover-fill + arrow reveal) */}
+        {/* Desktop-only Pricing button: clean subtle bordered/neutral pill,
+             not a screaming solid accent. Fills Warm Copper/Amber on hover. */}
         <a
           href="/pricing"
-          class="hover-fill rounded-full min-h-[38px] px-4 py-1.5 text-sm whitespace-nowrap hidden sm:inline-flex"
+          data-astro-prefetch
+          class="btn-outline rounded-full min-h-[38px] px-4 py-1.5 text-sm whitespace-nowrap hidden sm:inline-flex"
         >
-          <span class="relative z-[2] inline-flex items-center justify-center leading-none">
-            <span class="relative z-[2]">Pricing</span>
-            <span class="hover-fill-arrow relative z-[2] inline-flex items-center justify-center leading-none shrink-0">
-              <svg
-                class="h-4 w-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2.5"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M5 12h14" />
-                <path d="m13 6 6 6-6 6" />
-              </svg>
-            </span>
-          </span>
+          Pricing
         </a>
 
         {/* ThemeToggle + mobile hamburger grouped on the right (< 768px) in a single flex container */}
@@ -143,6 +129,7 @@ const navLinks = [
         return (
           <a
             href={link.href}
+            data-astro-prefetch
             class={[
               'block px-4 py-3 text-sm font-medium rounded-lg whitespace-nowrap transition-colors',
               active

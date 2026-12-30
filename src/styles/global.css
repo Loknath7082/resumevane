@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -13,81 +14,95 @@
   --color-ink-muted: var(--rv-ink-muted);
   --color-border: var(--rv-border);
 
-  /* Cobalt links adapt to the surface; filled controls keep white ink. */
+  /* Semantic accent colors adapt independently from filled controls. */
   --color-brand: var(--rv-brand);
-  --color-brand-hover: #143899;
+  --color-brand-hover: var(--rv-action-hover);
 
-  /* Semantic state colors (kept on crisp ink-aligned values) */
+  /* Semantic state colors (translucent dark-safe backgrounds) */
   --color-success: var(--rv-success);
-  --color-success-bg: rgba(5, 150, 105, 0.10);
+  --color-success-bg: var(--rv-success-bg);
   --color-warning: var(--rv-warning);
-  --color-warning-bg: rgba(217, 119, 6, 0.10);
+  --color-warning-bg: var(--rv-warning-bg);
   --color-error: var(--rv-danger);
-  --color-error-bg: rgba(220, 38, 38, 0.10);
+  --color-error-bg: var(--rv-danger-bg);
 
-  --font-sans: 'Inter', ui-sans-serif, system-ui;
+  --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui;
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --spacing: 4px;
 }
 
 /* ─────────────────────────────────────────────
-   Design tokens: Ink + Cobalt
-   Light (default) on :root, Dark on html.dark
+   Design tokens: 60-30-10 Warm Copper / Amber
+   Editorial Bronze. Light on :root, Dark on html.dark.
+   60% background / 30% cards / 10% accent.
    ───────────────────────────────────────────── */
 :root {
-  /* Surfaces */
-  --rv-bg: #FFFFFF;
-  --rv-card: #FFFFFF;
-  --rv-card-elevated: #FFFFFF;
-  --rv-subtle: #F1F5F9;
-  /* Ink */
-  --rv-ink: #10131A;
-  --rv-ink-secondary: #334155;
-  --rv-ink-muted: #475569;
-  /* Border / brand */
-  --rv-border: #CFD5DF;
-  --rv-border-strong: #717D90;
-  --rv-bevel: rgba(15, 23, 42, 0.16);
-  --rv-input-bg: #F8FAFC;
-  --rv-brand: #1746C5;
-  --rv-brand-solid: #163CAD;
-  --rv-brand-tint: #E9F0FF;
-  --rv-action: #1947CB;
-  /* Semantic */
-  --rv-success: #096044;
-  --rv-success-bg: rgba(5, 150, 105, 0.10);
-  --rv-warning: #844100;
-  --rv-warning-bg: rgba(217, 119, 6, 0.10);
+  /* Surfaces — 60% Warm Ivory background */
+  --rv-bg: #FAFAF8;
+  /* Surfaces — 30% Warm Stone cards */
+  --rv-card: #F2F0EB;
+  --rv-card-elevated: #F2F0EB;
+  --rv-subtle: #FAFAF8;
+  /* Ink — warm neutrals, never blue/slate */
+  --rv-ink: #3E372F;
+  --rv-ink-secondary: #6E6658;
+  --rv-ink-muted: #70685D;
+  /* Border / brand — Warm Stone borders */
+  --rv-border: #E5E1D8;
+  --rv-border-strong: #D6CFC4;
+  --rv-bevel: rgba(62, 55, 47, 0.10);
+  --rv-input-bg: #FFFFFF;
+  /* 10% accent — Warm Copper */
+  --rv-brand: #A84C08;
+  --rv-brand-solid: #A84C08;
+  --rv-brand-tint: #FDF3E7;
+  --rv-action: #B45309;
+  --rv-action-hover: #92400E;
+  --rv-on-action: #FFFFFF;
+  /* Semantic — translucent, dark-safe */
+  --rv-success: #047857;
+  --rv-success-bg: rgba(4, 120, 87, 0.10);
+  --rv-warning: #92400E;
+  --rv-warning-bg: rgba(146, 64, 14, 0.10);
   --rv-danger: #A21B28;
-  --rv-danger-bg: rgba(220, 38, 38, 0.10);
+  --rv-danger-bg: rgba(162, 27, 40, 0.10);
 }
 
 html.dark {
-  /* Surfaces */
-  --rv-bg: #090C11;
-  --rv-card: #111622;
-  --rv-card-elevated: #182030;
-  --rv-subtle: #182030;
-  /* Ink */
-  --rv-ink: #F8FAFC;
-  --rv-ink-secondary: #CBD5E1;
-  --rv-ink-muted: #B4C0D1;
-  /* Border / brand */
-  --rv-border: rgba(255, 255, 255, 0.14);
-  --rv-border-strong: #8492A8;
-  --rv-bevel: rgba(255, 255, 255, 0.18);
-  --rv-input-bg: #0D121D;
-  --rv-brand: #A3C0FF;
-  --rv-brand-solid: #C1D3FF;
-  --rv-brand-tint: #162749;
-  /* Semantic */
-  --rv-success: #73E5BC;
-  --rv-success-bg: rgba(16, 185, 129, 0.14);
-  --rv-warning: #FFCA79;
-  --rv-warning-bg: rgba(245, 158, 11, 0.14);
-  --rv-danger: #FFA6AB;
-  --rv-danger-bg: rgba(239, 68, 68, 0.14);
+  color-scheme: dark;
+  /* Surfaces — 60% Deep Charcoal background */
+  --rv-bg: #121211;
+  /* Surfaces — 30% Soft Charcoal cards */
+  --rv-card: #1C1B19;
+  --rv-card-elevated: #1C1B19;
+  --rv-subtle: #121211;
+  /* Ink — warm neutrals, never blue/slate */
+  --rv-ink: #F5F5F0;
+  --rv-ink-secondary: #C9C2B8;
+  --rv-ink-muted: #9E9688;
+  /* Border / brand — Soft Charcoal borders */
+  --rv-border: #2E2C28;
+  --rv-border-strong: #454139;
+  --rv-bevel: rgba(255, 255, 255, 0.06);
+  --rv-input-bg: #1C1B19;
+  /* 10% accent — Warm Amber */
+  --rv-brand: #E59A38;
+  --rv-brand-solid: #E59A38;
+  --rv-brand-tint: #3E2A0E;
+  --rv-action: #E59A38;
+  --rv-action-hover: #D98824;
+  --rv-on-action: #121211;
+  /* Semantic — translucent dark-safe, never bright light boxes */
+  --rv-success: #34D399;
+  --rv-success-bg: rgba(52, 211, 153, 0.12);
+  --rv-warning: #FBBF24;
+  --rv-warning-bg: rgba(251, 191, 36, 0.12);
+  --rv-danger: #F87171;
+  --rv-danger-bg: rgba(248, 113, 113, 0.12);
 }
+
+/* Hex tokens above remain the fallback for browsers without relative OKLCH. */
 
 @layer base {
   html {
@@ -97,9 +112,21 @@ html.dark {
     overflow-x: hidden;
   }
   body {
+    font-family: var(--font-sans);
     background-color: var(--rv-bg);
     color: var(--rv-ink);
   }
+
+  /* Headings / Display: Bricolage Grotesque — tight tracking, crisp weights. */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+  h1 { font-weight: 700; }
+  h2 { font-weight: 700; }
+  h3 { font-weight: 600; }
+  h4, h5, h6 { font-weight: 600; }
 
   /* WCAG 3:1 focus ring */
   *:focus-visible {
@@ -153,141 +180,148 @@ html.dark {
 }
 
 @layer components {
-  /* ─── Buttons ─── */
-  .btn-primary {
-    @apply relative inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white rounded-full overflow-hidden;
-    background-color: var(--rv-action);
-    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  /* ─── Buttons: strict hierarchy ───
+     btn-primary: solid Warm Copper/Amber — only ONE per screen.
+     btn-outline: neutral border at rest, fills accent on hover/active (downloads).
+     btn-ghost: subtle neutral, no fill (secondary actions).
+     btn-neutral: layout pill highlight, dark/light inverted neutral.
+  ─── */
+  .btn-base {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    border-radius: 0.5rem;
+    min-height: 44px;
+    font-size: 0.9375rem;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
   }
-  .btn-primary::before {
-    content: '';
-    @apply absolute inset-0;
-    background: var(--color-brand-hover);
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
-  }
-  .btn-primary:hover::before {
-    transform: translateX(0);
-  }
-  .btn-primary:active {
-    transform: scale(0.98);
-  }
-  .btn-primary span {
-    @apply relative z-10;
+  .btn-base svg {
+    display: block;
   }
 
-  .btn-secondary {
-    @apply inline-flex items-center justify-center px-6 py-3 text-sm font-medium rounded-full border;
-    background-color: var(--rv-card);
-    border-color: var(--rv-border);
+  .btn-primary {
+    padding: 0.75rem 1.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background-color: var(--rv-action);
+    border: 1px solid var(--rv-action);
+    color: var(--rv-on-action);
+  }
+  .btn-primary:not(:disabled):hover {
+    background-color: var(--rv-action-hover);
+    border-color: var(--rv-action-hover);
+  }
+  .btn-primary:focus-visible {
+    outline: 2px solid var(--rv-action);
+    outline-offset: 2px;
+  }
+
+  .btn-outline {
+    padding: 0.75rem 1.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    background-color: transparent;
+    border: 1.5px solid var(--rv-border-strong);
     color: var(--rv-ink-secondary);
-    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease, color 0.2s ease;
   }
-  .btn-secondary:hover {
-    background-color: var(--rv-subtle);
-    border-color: var(--rv-ink-muted);
+  .btn-outline:not(:disabled):hover,
+  .btn-outline.btn-active {
+    background-color: var(--rv-action);
+    border-color: var(--rv-action);
+    color: var(--rv-on-action);
   }
-  .btn-secondary:active {
-    transform: scale(0.98);
+  .btn-outline:focus-visible {
+    outline: 2px solid var(--rv-action);
+    outline-offset: 2px;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center px-4 py-2 text-sm font-medium rounded-full;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 9999px;
     background-color: transparent;
     color: var(--rv-ink-secondary);
-    transition: background-color 0.2s ease, color 0.2s ease;
   }
   .btn-ghost:hover {
     background-color: var(--rv-subtle);
     color: var(--rv-ink);
   }
 
-  .btn-primary:disabled,
-  .btn-secondary:disabled,
-  .btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  .btn-neutral {
+    padding: 0.375rem 1rem;
+    min-height: 36px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 9999px;
+    border: 1px solid var(--rv-border);
+    background-color: var(--rv-subtle);
+    color: var(--rv-ink-secondary);
+  }
+  .btn-neutral:hover {
+    border-color: var(--rv-ink-muted);
+    color: var(--rv-ink);
   }
 
-  /* ─── Hover-fill button with revealing right-side arrow ──
-     Rest state AND hover reveal BOTH live in @layer components.
-     Never use max-w-0 / opacity-0 Tailwind utilities on the arrow span.
-     Pointer-anchored fill: onPointerEnter/onFocus set --rv-fill-x/--rv-fill-y.
-     ─── */
-  .hover-fill {
-    @apply relative inline-flex items-center justify-center overflow-hidden;
-    min-height: 44px;
-    border-radius: 9999px;
-    white-space: nowrap;
-    /* Monochrome Ink base: #0F172A light / #FFFFFF dark */
-    background-color: var(--rv-ink);
-    color: var(--rv-card);
-    transition: color 0.25s ease, background-color 0.25s ease;
-  }
-  html.dark .hover-fill {
-    color: #0F172A;
-  }
-  .hover-fill:not(:disabled):hover,
-  .hover-fill:focus-visible {
-    background-color: var(--rv-action);
-    color: #FFFFFF;
-  }
-  .hover-fill span {
-    @apply relative z-10;
-  }
-  /* Pointer-anchored fill ripple: expands from --rv-fill-x/--rv-fill-y on hover/focus */
-  .hover-fill::before {
-    content: '';
-    @apply absolute inset-0 rounded-full;
-    background-color: var(--color-brand-hover);
-    transform: translate(-50%, -50%) scale(0);
-    transform-origin: var(--rv-fill-x, 50%) var(--rv-fill-y, 50%);
-    transition: transform 0.45s ease;
-    z-index: 0;
-  }
-  .hover-fill:hover::before,
-  .hover-fill:focus-visible::before {
-    transform: translate(-50%, -50%) scale(2.2);
-  }
-  .hover-fill .hover-fill-arrow {
-    @apply relative flex-shrink-0;
-    max-width: 0;
-    opacity: 0;
-    transform: translateX(-6px);
-    margin-left: 0;
-    transition: max-width 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
-  }
-  .hover-fill:hover .hover-fill-arrow,
-  .hover-fill:focus-visible .hover-fill-arrow {
-    max-width: 20px;
-    opacity: 1;
-    transform: translateX(0);
-    margin-left: 8px;
+  .btn-base:disabled,
+  .btn-primary:disabled,
+  .btn-outline:disabled,
+  .btn-ghost:disabled,
+  .btn-neutral:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   /* ─── Sticky header: single definition, consistent across Light & Dark modes ──
        Higher opacity + deeper blur to kill scroll bleed-through. Do NOT duplicate. */
   .sticky-header {
-    @apply sticky top-0 z-40 h-16 border-b;
-    background-color: rgba(248, 249, 250, 0.94);
-    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 4rem;
+    border-bottom-style: solid;
+    border-bottom-width: 1px;
+    background-color: var(--rv-bg);
     border-color: var(--rv-border);
   }
   html.dark .sticky-header {
-    background-color: rgba(9, 12, 17, 0.94);
+    background-color: var(--rv-bg);
   }
 
   /* ─── Cards ─── */
   .card {
-    @apply border rounded-xl;
+    border-style: solid;
+    border-width: 1px;
+    border-radius: 0.75rem;
     background-color: var(--rv-card);
     border-color: var(--rv-border);
   }
   .resume-inputs {
-    @apply grid grid-cols-1 lg:grid-cols-2 gap-8 py-7;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    padding-block: 1.75rem;
     border-block: 1px solid var(--rv-border);
   }
+  @media (min-width: 1024px) {
+    .resume-inputs {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
   .resume-inputs > * { min-width: 0; }
+  .resume-inputs > * > h2 { min-height: 28px; }
+  .resume-inputs > * > .flex { padding: 20px; border: 1px solid var(--rv-border); border-radius: 12px; background: var(--rv-card); }
+  .resume-inputs [role="button"], .resume-inputs textarea { min-height: 180px; }
+  .template-upload { min-width: 0; }
+  .template-paper > div:first-child { min-height: 38px; }
+  .template-card { background: var(--rv-card); min-width: 0; }
+  .export-actions {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--rv-border);
+  }
+  .export-actions button { padding-inline: 10px; }
   .resume-inputs [role="button"] { border-color: var(--rv-border-strong); }
   .resume-inputs h2 { letter-spacing: -.02em; }
   .priority-list [data-level="Critical"] { color: var(--rv-danger); }
@@ -309,7 +343,9 @@ html.dark {
   /* ─── Inputs & Textarea ─── */
   .input,
   .textarea {
-    @apply w-full px-4 py-3 rounded-lg;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
     background-color: var(--rv-input-bg);
     border: 1.5px solid var(--rv-border-strong);
     color: var(--rv-ink);
@@ -326,10 +362,12 @@ html.dark {
     box-shadow: 0 0 0 3px var(--rv-brand-tint);
   }
   .textarea {
-    @apply resize-y min-h-[120px];
+    resize: vertical;
+    min-height: 120px;
   }
   .input-sm {
-    @apply px-3 py-2 text-sm;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
   }
   .input-error {
     border-color: var(--color-error);
@@ -338,24 +376,36 @@ html.dark {
 
   /* ─── Labels ─── */
   .label {
-    @apply block text-sm font-medium mb-1.5;
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-bottom: 0.375rem;
     color: var(--rv-ink-secondary);
   }
 
   /* ─── Section container ─── */
   .section {
-    @apply border rounded-xl p-6;
+    border-style: solid;
+    border-width: 1px;
+    border-radius: 0.75rem;
+    padding: 1.5rem;
     background-color: var(--rv-card);
     border-color: var(--rv-border);
   }
 
   /* ─── Analysis navigation ─── */
   .tab-list {
-    @apply flex flex-wrap gap-1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     border-bottom: 1px solid var(--rv-border);
   }
   .tab {
-    @apply px-4 py-2.5 min-h-11 text-sm font-semibold whitespace-nowrap;
+    padding: 0.625rem 1rem;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
     border-bottom: 3px solid transparent;
     color: var(--rv-ink-secondary);
     transition: color 0.15s ease, background-color 0.15s ease;
@@ -372,9 +422,18 @@ html.dark {
 
   /* ─── Accordion ─── */
   .accordion-trigger {
-    @apply w-full flex items-center justify-between px-4 py-3 text-left font-medium rounded-lg;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-weight: 500;
+    border-radius: 0.5rem;
     background-color: var(--rv-card);
     border-color: var(--rv-border);
+    border-style: solid;
+    border-width: 1px;
     color: var(--rv-ink);
     transition: background-color 0.15s ease, border-color 0.15s ease;
   }
@@ -382,34 +441,45 @@ html.dark {
     background-color: var(--rv-subtle);
   }
   .accordion-content {
-    @apply overflow-hidden transition-all duration-200 ease-out;
+    overflow: hidden;
+    transition: all 0.2s ease-out;
   }
 
   /* ─── Badges ─── */
+  .badge-success,
+  .badge-warning,
+  .badge-error,
+  .badge-neutral {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 9999px;
+  }
   .badge-success {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
     background-color: var(--rv-success-bg);
     color: var(--rv-success);
   }
   .badge-warning {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
     background-color: var(--rv-warning-bg);
     color: var(--rv-warning);
   }
   .badge-error {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
     background-color: var(--rv-danger-bg);
     color: var(--rv-danger);
   }
   .badge-neutral {
-    @apply inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full;
     background-color: var(--rv-subtle);
     color: var(--rv-ink-muted);
   }
 
   /* ─── Hero badge ─── */
   .hero-badge {
-    @apply inline-flex text-xs font-bold tracking-widest;
+    display: inline-flex;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
     color: var(--rv-brand);
   }
 
@@ -452,13 +522,27 @@ html.dark {
    causing spurious horizontal overflow at narrow viewports. This override keeps
    the content clipped without shifting the layout. */
 @layer utilities {
+  .template-paper [class*="text-[5px]"] { font-size: 7px; line-height: 1.5; }
+  .template-paper [class*="text-[6px]"] { font-size: 8px; }
+  .template-paper [class*="text-[7px]"] { font-size: 11px; }
+  .template-paper [class*="text-current/"] { color: inherit; }
   .switching-theme * { transition: none !important; }
-  .bg-brand.text-white { background-color: var(--rv-action); }
+  .bg-brand.text-white { background-color: var(--rv-action); color: var(--rv-on-action); }
   .text-amber-600 { color: var(--rv-warning); }
   .text-emerald-600, .text-green-600 { color: var(--rv-success); }
   .text-red-600 { color: var(--rv-danger); }
   .text-gray-400, .text-gray-500 { color: var(--rv-ink-muted); }
-  .check-resume.hover-fill { color: white; background: var(--rv-action); border-radius: .55rem; }
+  .check-resume { color: var(--rv-on-action); border-radius: .55rem; }
+  /* Shared crisp inline SVG arrow used by all filled/action buttons — replaces
+     raw thin Unicode arrows everywhere. */
+  .rv-arrow {
+    @apply inline-flex flex-shrink-0 items-center justify-center leading-none;
+    transition: transform 0.2s ease;
+  }
+  .btn-primary:not(:disabled):hover .rv-arrow,
+  .btn-outline:not(:disabled):hover .rv-arrow {
+    transform: translateX(3px);
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }

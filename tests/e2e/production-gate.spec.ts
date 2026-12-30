@@ -42,23 +42,7 @@ function collectConsoleErrors(page: any) {
 
 /** Filter out known-benign browser/resource noise so only real errors remain. */
 function filterErrors(errors: string[]) {
-  return errors.filter((e) =>
-    !e.includes('favicon') &&
-    !e.includes('Warning') &&
-    !e.includes('Download the React DevTools') &&
-    !e.includes('ReactDOM.render is no longer supported') &&
-    !e.includes('Failed to load resource') &&
-    !e.includes('net::ERR_') &&
-    !e.includes('pdf.worker') &&
-    !e.includes('wasm') &&
-    !e.includes('WebAssembly') &&
-    !e.includes('The resource') &&
-    !e.includes('preload') &&
-    !e.includes('Cross-Origin') &&
-    !e.includes('ServiceWorker') &&
-    !e.includes('navigation') &&
-    !e.includes('network')
-  );
+  return errors;
 }
 
 /** Force the html.dark class (+ persist to localStorage) after a navigation. */
@@ -244,15 +228,15 @@ test.describe('Production Gate - FaqConsole accordion', () => {
       await page.goto(`${BASE_URL}/contact`);
       await page.waitForLoadState('networkidle');
 
-      const tabButtons = page.locator('button[aria-controls="faq-answer"]');
-      expect(await tabButtons.count()).toBeGreaterThan(0);
+      const items = page.locator('details[name="contact-faq"]');
+      expect(await items.count()).toBe(4);
 
       // Click the second tab to switch active answer
-      await tabButtons.nth(1).click();
-      await expect(tabButtons.nth(1)).toHaveAttribute('aria-expanded', 'true');
+      await items.nth(1).locator('summary').click();
+      await expect(items.nth(1)).toHaveAttribute('open', '');
 
       // The answer panel should show the selected question's answer
-      await expect(page.locator('#faq-answer-heading')).toHaveText('Do you use cookies or tracking?');
+      await expect(items.nth(1).locator('p')).toContainText('No cookies, no analytics');
     });
   });
 
@@ -263,16 +247,16 @@ test.describe('Production Gate - FaqConsole accordion', () => {
       await page.goto(`${BASE_URL}/contact`);
       await page.waitForLoadState('networkidle');
 
-      const tabButtons = page.locator('button[aria-controls^="faq-panel-"]');
-      expect(await tabButtons.count()).toBeGreaterThan(0);
+      const items = page.locator('details[name="contact-faq"]');
+      expect(await items.count()).toBe(4);
 
       // On mobile, the first panel is expanded by default
-      await expect(tabButtons.first()).toHaveAttribute('aria-expanded', 'true');
+      await expect(items.first()).toHaveAttribute('open', '');
 
       // Click a different tab to collapse first and expand second
-      await tabButtons.nth(1).click();
-      await expect(tabButtons.first()).toHaveAttribute('aria-expanded', 'false');
-      await expect(tabButtons.nth(1)).toHaveAttribute('aria-expanded', 'true');
+      await items.nth(1).locator('summary').click();
+      await expect(items.first()).not.toHaveAttribute('open');
+      await expect(items.nth(1)).toHaveAttribute('open', '');
     });
   });
 });
