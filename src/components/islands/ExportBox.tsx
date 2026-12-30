@@ -33,25 +33,68 @@ interface PDFVerificationResult {
 
 export function isCompleteExport(text: string, data: ResumeWithProjects): boolean {
   if (data.name === 'Your Name' || data.contact === 'email@example.com | +91-XXXXXXXXXX') return false;
-  const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-  const [header = '', ...sections] = text.split(/\b(PROFESSIONAL\s+SUMMARY|EXPERIENCE|EDUCATION|SKILLS|PROJECTS)\b/);
-  const identity = normalize(header);
-  if (![data.name, data.contact].every(s => s.trim() && identity.includes(normalize(s)))) return false;
 
-  const expected = [
-    ['PROFESSIONAL SUMMARY', [data.summary]],
-    ['EXPERIENCE', data.experience.flatMap(j => [j.title, j.company, j.start, j.end, ...j.bullets])],
+  // Collapse all whitespace (pdfjs line wraps included) and normalize so the
+  // check is order-independent and tolerant of the pdfjs text stream. Sections
+  // and contact tokens no longer need to appear contiguously or in stream order.
+  const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const digits = (s: string) => s.replace(/\D/g, '');
+  const full = normalize(text);
+  const fullCompact = full.replace(/\s+/g, '');
+  const fullDigits = digits(full);
+
+  // Candidate name must appear somewhere in the export.
+  if (!data.name?.trim() || !full.includes(normalize(data.name))) return false;
+
+  // Contact: each non-empty token (email, phone digits, link handle) must appear
+  // somewhere — order-independent, tolerant of '|' separators and line wraps.
+  const contactTokens = data.contact
+    ?.split(/[\|•]/)
+    .flatMap(part => part.trim().split(/\s+/).filter(Boolean))
+    .filter(Boolean);
+  for (const token of contactTokens) {
+    const n = normalize(token);
+    const compact = n.replace(/\s+/g, '');
+    if (n && full.includes(n)) continue;
+    if (compact && fullCompact.includes(compact)) continue;
+    // Phone numbers may be spaced/dashed differently in the pdf stream: compare
+    // digits only when a substring match fails.
+    const d = digits(n);
+    if (d.length >= 4 && fullDigits.includes(d)) continue;
+    return false;
+  }
+
+  // Sections: every non-empty section's heading must appear, and each of its
+  // key entries/bullets must appear somewhere after that heading.
+  const sections: Array<[string, string[]]> = [
+    ['PROFESSIONAL SUMMARY', data.summary ? [data.summary] : []],
+    ['EXPERIENCE', data.experience.flatMap(j => [j.title, j.company, j.start, j.end, ...(j.bullets ?? [])])],
     ['EDUCATION', data.education.flatMap(e => [e.degree, e.school, e.year, ...(e.descriptions ?? [])])],
     ['SKILLS', data.skills],
-    ['PROJECTS', (data.projects ?? []).flatMap(p => [p.name, p.date, ...p.descriptions])],
-  ] as const;
+    ['PROJECTS', (data.projects ?? []).flatMap(p => [p.name, p.date, ...(p.descriptions ?? [])])],
+  ];
+
   let hasCore = false;
-  for (const [heading, fields] of expected) {
-    if (!fields.some(s => s.trim())) continue;
-    const index = sections.findIndex((s, i) => i % 2 === 0 && normalize(s) === normalize(heading));
-    if (index < 0) return false;
-    const body = normalize(sections[index + 1] ?? '');
-    if (!fields.every(s => body.includes(normalize(s)))) return false;
+  for (const [heading, fields] of sections) {
+    const nonEmpty = fields.filter(f => f.trim());
+    if (nonEmpty.length === 0) continue;
+
+    const pattern = new RegExp(`\\b${escapeRe(normalize(heading))}\\b`);
+    const m = full.match(pattern);
+    if (!m) return false;
+    const afterHeading = m.index! + m[0].length;
+    const body = full.slice(afterHeading);
+
+    for (const field of nonEmpty) {
+      const fn = normalize(field);
+      const fcompact = fn.replace(/\s+/g, '');
+      if (fn && body.includes(fn)) continue;
+      // Tolerate pdfjs splitting hyphenated / line-wrapped words (e.g. "E-
+      // Commerce" extracted as "E- Commerce") by comparing space-stripped text.
+      if (fcompact && fullCompact.includes(fcompact)) continue;
+      return false;
+    }
     if (heading !== 'PROFESSIONAL SUMMARY') hasCore = true;
   }
   return hasCore;
@@ -431,6 +474,7 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
     if (!resumeData && !sourceText && !rawResumeText?.trim()) return;
     setDownloadStatus('docx');
     setDownloadError(null);
+    setPdfVerification({ status: 'idle' });
     try {
       const blob = await generateResumeDOCX(exportData(sourceText ? null : resumeData, parsedSections), {
         templateId: selectedTemplate,
@@ -454,6 +498,7 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
     if (!resumeData && !sourceText && !rawResumeText?.trim()) return;
     setDownloadStatus('md');
     setDownloadError(null);
+    setPdfVerification({ status: 'idle' });
     try {
       const data = exportData(sourceText ? null : resumeData, parsedSections);
       const markdown = exportToMarkdown(data, parsedSections);
@@ -475,6 +520,7 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
     if (!resumeData && !sourceText && !rawResumeText?.trim()) return;
     setDownloadStatus('json');
     setDownloadError(null);
+    setPdfVerification({ status: 'idle' });
     try {
       const data = exportData(sourceText ? null : resumeData, parsedSections);
       const json = exportToJSON(data, parsedSections);

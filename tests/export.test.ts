@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ExportResumeData } from '@/types';
+import type { ResumeWithProjects } from '@/lib/export/docx';
 
 // Mock pdfkit standard fonts before any imports
 vi.mock('pdfkit/standard-fonts/Helvetica', () => ({}));
@@ -15,6 +16,21 @@ vi.mock('pdfmake/build/pdfmake', () => {
     createPdf: vi.fn(() => ({
       download: vi.fn(),
       getBlob: vi.fn((cb: (blob: Blob) => void) => cb(new Blob(['pdf content'], { type: 'application/pdf' }))),
+      getStream: vi.fn(() => {
+        let endListener: (() => void) | undefined;
+        const stream = {
+          on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+            if (event === 'data') listener(new Uint8Array([1, 2, 3, 4]).buffer);
+            if (event === 'end') endListener = listener;
+            return stream;
+          }),
+          end: vi.fn(() => {
+            if (endListener) endListener();
+          }),
+          destroy: vi.fn(),
+        };
+        return stream;
+      }),
     })),
     addFontContainer: vi.fn(),
   };
@@ -64,7 +80,7 @@ const { generateResumeDOCX } = await import('@/lib/export/docx');
 const { generateFilename, generateExportFilename } = await import('@/lib/utils/filename');
 const { exportToMarkdown, exportToJSON } = await import('@/lib/export/textExporters');
 const { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates, TemplateId, getDensityConfig } = await import('@/lib/export/pdfTemplates');
-const { ExportBox } = await import('@/components/islands/ExportBox');
+const { ExportBox, isCompleteExport } = await import('@/components/islands/ExportBox');
 
 const sampleData: ExportResumeData = {
   name: 'John Doe',
@@ -566,4 +582,98 @@ describe('PDF Templates', () => {
       expect(screen.queryByText(/exceeds 100k characters/)).not.toBeInTheDocument();
     });
   });
+});
+
+describe('isCompleteExport - order independence (Bug 4)', () => {
+  const loknathExportData: ResumeWithProjects = {
+    name: 'Loknath Patel',
+    contact: 'loknath.patel@example.com | +91-9876543210 | Bengaluru, Karnataka | linkedin.com/in/loknath-patel',
+    summary: 'Software engineer with 5+ years of experience building scalable full-stack applications.',
+    experience: [
+      {
+        title: 'Senior Software Engineer',
+        company: 'TechCorp India',
+        start: 'Jan 2021',
+        end: 'Present',
+        bullets: ['Led a team of 5 engineers', 'Built scalable REST APIs handling 10K rpm', 'Reduced latency by 40%'],
+      },
+    ],
+    education: [{ degree: 'B.Tech Computer Science', school: 'IIT Bangalore', year: '2018', descriptions: [] }],
+    skills: ['TypeScript', 'React', 'Node.js', 'AWS'],
+    projects: [{ name: 'E-Commerce Platform', date: '2023', descriptions: ['Built microservices architecture'] }],
+  };
+
+  // Simulates pdfjs returning header/contact tokens out of raw-stream order: the
+  // joined contact string is not contiguous (reordered + split across lines), and
+  // the header block precedes the name.
+  const scrambledExportText = `
+linkedin.com/in/loknath-patel
+Bengaluru, Karnataka
+Loknath Patel
+loknath.patel@example.com | +91-9876543210
+
+PROFESSIONAL SUMMARY
+Software engineer with 5+ years of experience building scalable full-stack applications.
+
+EXPERIENCE
+Senior Software Engineer @ TechCorp India
+Jan 2021 - Present
+• Led a team of 5 engineers
+• Built scalable REST APIs handling 10K rpm
+• Reduced latency by 40%
+
+EDUCATION
+B.Tech Computer Science, IIT Bangalore (2018)
+
+SKILLS
+TypeScript, React, Node.js, AWS
+
+PROJECTS
+E-Commerce Platform | 2023
+• Built microservices architecture
+`;
+
+  it('returns true when pdfjs returns header/contact tokens out of contiguous order', () => {
+    expect(isCompleteExport(scrambledExportText, loknathExportData)).toBe(true);
+  });
+
+  it('returns false when a non-empty section heading is missing', () => {
+    const noExperience = scrambledExportText.replace(/\nEXPERIENCE[\s\S]*?(?=\nEDUCATION)/, '');
+    expect(isCompleteExport(noExperience, loknathExportData)).toBe(false);
+  });
+});
+
+describe('ExportBox - non-PDF downloads clear the PDF warning (Bug 3)', () => {
+  async function triggerPdfWarning() {
+    const pdfBtn = screen.getByRole('button', { name: /Download PDF/ });
+    await fireEvent.click(pdfBtn);
+    // In jsdom the pdfjs worker isn't available, so verification lands in the
+    // 'error' state rather than 'warning'; both are non-idle PDF banners cleared
+    // by the same setPdfVerification({ status: 'idle' }) in the other handlers.
+    await waitFor(() =>
+      expect(screen.getByText(/verification was unavailable/)).toBeInTheDocument(),
+    );
+    // Let the PDF flow finish so the DOCX/Markdown/JSON buttons are enabled again.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Download PDF/ })).toBeInTheDocument(),
+    );
+  }
+
+  for (const [format, buttonName] of [
+    ['DOCX', /Download DOCX/],
+    ['Markdown', /Download Markdown/],
+    ['JSON', /Download JSON/],
+  ] as const) {
+    it(`clicking ${format} clears a prior PDF warning banner back to idle`, async () => {
+      render(React.createElement(ExportBox, { resumeData: sampleData, role: 'Software Engineer' }));
+      await triggerPdfWarning();
+
+      const btn = screen.getByRole('button', { name: buttonName });
+      await fireEvent.click(btn);
+
+      await waitFor(() =>
+        expect(screen.queryByText(/verification was unavailable/)).not.toBeInTheDocument(),
+      );
+    });
+  }
 });

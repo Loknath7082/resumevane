@@ -155,14 +155,14 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
       fontSize: densityConfig.bulletFontSize,
       lineHeight: densityConfig.lineHeight,
       margin: [18, 0, 0, 0],
-      // Keep a bullet with what follows so a paragraph never splits
-      // mid-sentence across a page break.
-      keepWithNext: true,
+      // Bullets flow naturally across pages. Chaining every bullet with
+      // keepWithNext forces long entries to jump to a fresh page and can leave
+      // a near-empty trailing page, so bullets are intentionally breakable.
     },
     bulletText: {
       fontSize: densityConfig.bulletFontSize,
       lineHeight: densityConfig.lineHeight,
-      keepWithNext: true,
+      // Bullets flow naturally across pages; not chained with keepWithNext.
     },
   };
 
@@ -756,18 +756,17 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     const isLastSection = sectionKey === sectionOrder[sectionOrder.length - 1];
     if (sectionContent.length > 0) {
       const [heading, firstEntry, ...rest] = sectionContent;
-      // Only the title/date/first bullet need to travel with the heading.
-      // Keeping an entire long role unbreakable strands most of the preceding
-      // page (and can add an almost empty extra page at spacious density).
+      // Keep the section heading with only the entry's title line (title + date
+      // share one line) — never the whole multi-bullet entry. Bullets that
+      // follow can break across pages naturally, so a long first entry no longer
+      // forces an awkward page jump or leaves a near-empty trailing page.
       const firstStack = firstEntry?.stack as any[] | undefined;
-      const shortEntry = firstStack && firstStack.length > 3
-        ? { ...firstEntry, stack: firstStack.slice(0, 3) }
-        : firstEntry;
-      const remainingBullets = firstStack && firstStack.length > 3 ? firstStack.slice(3) : [];
+      const titleOnly = firstStack ? firstStack.slice(0, 1) : firstEntry ? [firstEntry] : [];
+      const flowItems = firstStack ? firstStack.slice(1) : [];
       // No bottom margin on the final section so a trailing spacer can never
       // create a blank last page.
       content.push({
-        stack: [{ stack: [heading, shortEntry], unbreakable: true }, ...remainingBullets, ...rest],
+        stack: [{ stack: [heading, ...titleOnly], unbreakable: true }, ...flowItems, ...rest],
         margin: [0, 0, isLastSection ? 0 : 4, 0],
       });
     }
