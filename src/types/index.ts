@@ -21,6 +21,7 @@ export type KnockoutAnswers = Record<string, string>;
 export interface ExportResumeData {
   name: string;
   contact: string;
+  headline?: string;
   summary: string;
   experience: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   education: Array<{ degree: string; school: string; year: string; descriptions?: string[] }>;

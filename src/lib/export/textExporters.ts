@@ -27,7 +27,7 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
   
   // Header
   lines.push(`# ${data.name}`);
-  lines.push('');
+  if (data.headline) { lines.push(data.headline); lines.push(''); }
   lines.push(data.contact);
   lines.push('');
   
@@ -103,10 +103,14 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
     
     for (const proj of projects) {
       const projectName = cleanProjectTitle(proj.name || proj.date || 'Project');
-      const link = proj.links?.[0];
-      const heading = link ? `### [${projectName}](${link.url})` : `### ${projectName}`;
-      lines.push(heading);
+      const links = proj.links ?? [];
+      // Render every matching link (e.g. both Live App and GitHub).
+      links.forEach(link => {
+        lines.push(`### [${projectName} (${link.label})](${link.url})`);
+      });
+      if (!links.length) lines.push(`### ${projectName}`);
       if (proj.date && proj.date !== proj.name) lines.push(`*${proj.date}*`);
+      if (proj.stack) lines.push(`*Stack: ${proj.stack}*`);
       lines.push('');
       
       if (proj.descriptions?.length) {

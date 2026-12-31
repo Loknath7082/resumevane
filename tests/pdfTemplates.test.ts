@@ -86,9 +86,9 @@ describe('PDF Templates - Core Functionality', () => {
 
     it('returns correct config for balanced density', () => {
       const config = getDensityConfig('balanced');
-      expect(config.baseFontSize).toBe(10.5);
-      expect(config.lineHeight).toBe(1.25);
-      expect(config.margins).toEqual([72, 72, 72, 72]);
+      expect(config.baseFontSize).toBe(10);
+      expect(config.lineHeight).toBe(1.05);
+      expect(config.margins).toEqual([38, 38, 38, 38]);
     });
 
     it('returns correct config for spacious density', () => {
@@ -115,7 +115,7 @@ describe('PDF Templates - Core Functionality', () => {
         
         expect(def).toBeDefined();
         expect(def.pageSize).toBe('A4');
-        expect(def.pageMargins).toEqual([72, 72, 72, 72]);
+        expect(def.pageMargins).toEqual([38, 38, 38, 38]);
         expect(def.defaultStyle.font).toBe('Roboto');
         expect(Array.isArray(def.content)).toBe(true);
         expect(def.content.length).toBeGreaterThan(0);

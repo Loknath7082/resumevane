@@ -215,9 +215,28 @@ export async function generateResumeDOCX(
         if (data.education?.length) {
           push(heading('EDUCATION'));
           for (const edu of data.education) {
-            const eduTitle = [edu.degree, edu.school].map(part => part?.trim().replace(/,\s*$/, '')).filter(Boolean).join(', ');
-            if (eduTitle) push(boldTitle(eduTitle));
-            if (edu.year) push(dated(`(${edu.year})`));
+            const degree = edu.degree?.trim().replace(/,\s*$/, '');
+            const school = edu.school?.trim().replace(/,\s*$/, '');
+            const year = edu.year?.trim();
+            // Line 1: bold degree + right-aligned year.
+            const line1: unknown[] = [];
+            if (degree) line1.push(new TextRun({ text: degree, bold: true, size: ts.title.size * 2, color: ts.title.color }));
+            if (year) line1.push(new TextRun({ text: `\t${year}`, size: ts.title.size * 2, color: ts.title.color, italics: true }));
+            if (line1.length) {
+              push(new Paragraph({
+                children: line1,
+                keepNext: true,
+                spacing: { after: 40, before: 120 },
+                tabStops: [{ position: ps.width - cfg.margin - cfg.margin, type: 'right', leader: 'none' } as any],
+              }));
+            }
+            // Line 2: school.
+            if (school) {
+              push(new Paragraph({
+                children: [new TextRun({ text: school, size: ts.title.size * 2, color: ts.title.color })],
+                spacing: { after: 60, before: 0 },
+              }));
+            }
             for (const d of edu.descriptions ?? []) push(bullet(d));
           }
         }
@@ -242,21 +261,23 @@ export async function generateResumeDOCX(
           push(heading('PROJECTS'));
           for (const project of data.projects) {
             if (project.name) {
-              const link = project.links?.[0];
+              const links = project.links ?? [];
               const projectName = cleanProjectTitle(project.name);
-              const titleText = link ? `${projectName} (${link.label})` : projectName;
-              const parts = titleParts(projectName, '');
-              if (link) {
-                push(new Paragraph({
-                  children: [new ExternalHyperlink({
-                    link: link.url,
-                    children: [new TextRun({ text: titleText, bold: true, size: ts.title.size * 2, color: ts.title.color })],
-                  })],
-                  keepNext: true,
-                  spacing: { after: 40, before: 120 },
-                }));
+              if (links.length) {
+                // Preserve ALL matching links (e.g. both Live App and GitHub).
+                for (const link of links) {
+                  const titleText = `${projectName} (${link.label})`;
+                  push(new Paragraph({
+                    children: [new ExternalHyperlink({
+                      link: link.url,
+                      children: [new TextRun({ text: titleText, bold: true, size: ts.title.size * 2, color: ts.title.color })],
+                    })],
+                    keepNext: true,
+                    spacing: { after: 40, before: 120 },
+                  }));
+                }
               } else {
-                push(titleParagraph(parts));
+                push(titleParagraph(titleParts(projectName, '')));
               }
             }
             if (project.date) push(dated(project.date));
@@ -282,7 +303,10 @@ export async function generateResumeDOCX(
   function titleParts(title: string, company: string): { text: string; bold: boolean }[] {
     const parts: { text: string; bold: boolean }[] = [];
     if (title) parts.push({ text: title, bold: true });
-    if (company) parts.push({ text: ` @ ${company}`, bold: false });
+    // Only insert " @ " when BOTH title and company exist — never emit a
+    // dangling leading "@ " when the title is empty.
+    if (title && company) parts.push({ text: ` @ ${company}`, bold: false });
+    else if (company && !title) parts.push({ text: company, bold: false });
     return parts.length ? parts : [{ text: '', bold: true }];
   }
 

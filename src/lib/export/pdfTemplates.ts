@@ -45,11 +45,11 @@ export interface TemplateContext {
 }
 
 export interface ParsedResumeSections {
-  profile: { name: string; contact: string; summary: string; links?: Array<{ label: string; url: string }> };
+  profile: { name: string; contact: string; summary: string; headline?: string; links?: Array<{ label: string; url: string }> };
   experience: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   education: Array<{ degree: string; school: string; year: string; descriptions?: string[] }>;
   skills: { featuredSkills: string[]; descriptions: string[] };
-  projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }> }>;
+  projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }>; stack?: string }>;
   certifications: Array<{ name: string; issuer: string; year: string }>;
   internships: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
   achievements: Array<{ title: string; description: string; year?: string }>;
@@ -84,15 +84,15 @@ export function getDensityConfig(density: Density) {
       bulletFontSize: 9,
     },
     balanced: {
-      baseFontSize: 10.5,
-      lineHeight: 1.25,
-      sectionSpacing: 6,
-      headerSpacing: 4,
-      margins: [72, 72, 72, 72], // 1in
-      headerFontSize: 24,
-      sectionHeaderFontSize: 13,
-      jobTitleFontSize: 10.5,
-      bulletFontSize: 10.5,
+      baseFontSize: 10,
+      lineHeight: 1.05,
+      sectionSpacing: 2,
+      headerSpacing: 2,
+      margins: [38, 38, 38, 38],
+      headerFontSize: 20,
+      sectionHeaderFontSize: 11.5,
+      jobTitleFontSize: 10,
+      bulletFontSize: 10,
     },
     spacious: {
       baseFontSize: 11,
@@ -129,6 +129,11 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
       fontSize: densityConfig.baseFontSize - 1,
       color: '#666',
       margin: [0, 0, 0, densityConfig.headerSpacing * 2],
+    },
+    headline: {
+      fontSize: densityConfig.baseFontSize + 1.5,
+      color: '#444',
+      margin: [0, 0, 0, densityConfig.headerSpacing / 2],
     },
     sectionHeader: {
       fontSize: densityConfig.sectionHeaderFontSize,
@@ -397,9 +402,27 @@ function buildEducation(education: ExportResumeData['education'], styles: Return
         }
       }
     } else {
-      // Other templates: Single line format
-      const parts = [edu.degree, edu.school, edu.year].map(part => part?.trim().replace(/,\s*$/, '')).filter(Boolean);
-      eduContent.push({ text: parts.join(', '), style: 'bulletText' });
+      // Other templates: bold degree + right-aligned year on line 1, school on
+      // line 2 (not mashed into one comma-separated run-on line).
+      const degree = (edu.degree ?? '').trim().replace(/,\s*$/, '');
+      const school = (edu.school ?? '').trim().replace(/,\s*$/, '');
+      const year = (edu.year ?? '').trim();
+      if (degree && year) {
+        eduContent.push({
+          columns: [
+            { text: degree, bold: true, style: 'bulletText' },
+            { text: year, alignment: 'right', style: 'bulletText' },
+          ],
+          columnGap: 6,
+        });
+      } else if (degree) {
+        eduContent.push({ text: degree, bold: true, style: 'bulletText' });
+      } else if (year) {
+        eduContent.push({ text: year, alignment: 'right', style: 'bulletText' });
+      }
+      if (school) {
+        eduContent.push({ text: school, style: 'bulletText' });
+      }
       if (edu.descriptions?.length) {
         for (const desc of edu.descriptions) {
           eduContent.push({ text: `• ${desc}`, style: 'bullet', margin: [18, 0, 0, 1] });
@@ -432,7 +455,7 @@ function buildSkills(skills: ExportResumeData['skills'], styles: ReturnType<type
   return content;
 }
 
-function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }> }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }>; stack?: string }>, styles: ReturnType<typeof getTemplateStyles>) {
   if (!projects?.length) return [];
   
   const content: any[] = [];
@@ -440,18 +463,26 @@ function buildProjects(projects: Array<{ name: string; date: string; description
   for (const project of projects) {
     const projectContent: any[] = [];
     const projectName = cleanProjectTitle(project.name || project.date || 'Project');
-    // Render the project title as a clickable link when a link is present.
-    if (project.links?.[0]) {
-      projectContent.push({
-        text: `${projectName} (${project.links[0].label})`,
-        link: project.links[0].url,
-        style: 'jobTitle',
-      });
+    const links = project.links ?? [];
+    // Render the project title as a clickable link for every matching link,
+    // preserving ALL of them (e.g. both Live App and GitHub on HeaderVane),
+    // not just links[0].
+    if (links.length) {
+      for (const link of links) {
+        projectContent.push({
+          text: `${projectName} (${link.label})`,
+          link: link.url,
+          style: 'jobTitle',
+        });
+      }
     } else {
       projectContent.push({ text: projectName, style: 'jobTitle' });
     }
     if (project.date) {
       projectContent.push({ text: project.date, style: 'jobDate' });
+    }
+    if (project.stack) {
+      projectContent.push({ text: `Stack: ${project.stack}`, style: 'jobDate' });
     }
     if (project.descriptions?.length) {
       for (const desc of project.descriptions) {
@@ -537,7 +568,7 @@ function getSectionOrder(templateId: TemplateId): string[] {
 // Strip raw link-text debris from plain project titles (e.g. "Live App |
 // [GitHub]", trailing "Live App", trailing "GitHub", bare "[GitHub]") so
 // exported project titles never carry anchor debris.
-function cleanProjectTitle(title: string): string {
+export function cleanProjectTitle(title: string): string {
   return title
     .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
     .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
@@ -586,6 +617,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
   switch (templateId) {
     case 'classic-ats': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 0, y1: 0, x2: Math.max(contentWidth, 100), y2: 0, lineWidth: 0.5, lineColor: '#c0c0c0' }], 
@@ -595,6 +627,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'awesome-cv': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 0, y1: 0, x2: 120, y2: 0, lineWidth: 2, lineColor: '#B45309' }], 
@@ -614,6 +647,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'compact-fresher': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 0, y1: 0, x2: Math.max(contentWidth, 100), y2: 0, lineWidth: 1, lineColor: '#B45309' }], 
@@ -623,12 +657,14 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'minimalist': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ margin: [0, 8, 0, 4] }); // Generous whitespace
       break;
     }
     case 'executive': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 150, y1: 0, x2: 365, y2: 0, lineWidth: 1.5, lineColor: '#b8860b' }], 
@@ -638,6 +674,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     }
     case 'academic': {
       content.push({ text: data.name, style: 'header' });
+      if (data.headline) content.push({ text: data.headline, style: 'headline' });
        content.push({ text: renderContactSegments(data.contact, context.parsedSections?.profile.links), style: 'subheader' });
       content.push({ 
         canvas: [{ type: 'line', x1: 100, y1: 0, x2: 415, y2: 0, lineWidth: 1, lineColor: '#16213e' }], 
@@ -658,6 +695,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
         table: { widths: ['*'], body: [[{
           stack: [
             { text: data.name, style: 'header', color: '#fff' },
+            ...(data.headline ? [{ text: data.headline, color: '#fff', style: 'headline' }] : []),
              { text: renderContactSegments(data.contact, context.parsedSections?.profile.links), color: '#fff', style: 'subheader' },
           ],
           fillColor: '#B45309',
@@ -976,7 +1014,13 @@ export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], 
     }
   }
   
-  const contactStr = contact.join(' | ') ||
+  // Always include location alongside email/phone/URLs in the contact line
+  // (not only when other contacts are empty).
+  const contactParts = [...contact];
+  if (parsed.profile.location && !contactParts.includes(parsed.profile.location)) {
+    contactParts.push(parsed.profile.location);
+  }
+  const contactStr = contactParts.join(' | ') ||
     [parsed.profile.email, parsed.profile.phone, parsed.profile.location, parsed.profile.url]
       .filter(Boolean).join(' | ');
   
@@ -995,14 +1039,19 @@ export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], 
   
   // Match a URL only when its slug identifies the project. Positional cycling
   // invents associations (e.g. assigning an unrelated article to a project).
+  // Preserve ALL matching links per project (e.g. both Live App and GitHub on
+  // HeaderVane), not just links[0] from .find().
   const projectsWithLinks = parsed.projects.map(proj => {
     const slug = proj.name.split(/[–—|([]/)[0]!.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
-    const url = slug.length > 3
-      ? projectUrls.find(link => link.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase().includes(slug))
+    const projLinks = slug.length > 3
+      ? projectUrls
+          .filter(link => link.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase().includes(slug))
+          .map(link => ({ label: linkLabel(link), url: link }))
       : undefined;
     return {
       name: proj.name, date: proj.date, descriptions: proj.descriptions,
-      links: url ? [{ label: linkLabel(url), url }] : undefined,
+      links: projLinks?.length ? projLinks : undefined,
+      ...(proj.stack ? { stack: proj.stack } : {}),
     };
   });
 
@@ -1011,6 +1060,7 @@ export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], 
       name: parsed.profile.name || 'Your Name',
       contact: contactStr || '',
       summary: parsed.profile.summary || '',
+      ...(parsed.profile.headline ? { headline: parsed.profile.headline } : {}),
       links: profileLinks.length ? profileLinks : undefined,
     },
     experience: parsed.workExperience.map(exp => {

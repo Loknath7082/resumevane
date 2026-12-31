@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { createPdfBlob } from '../../lib/export/pdfmake';
 import { generateResumeDOCX, type ResumeWithProjects } from '../../lib/export/docx';
-import { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates } from '../../lib/export/pdfTemplates';
+import { buildResumeDocDefinition, TEMPLATE_META, parseResumeForTemplates, cleanProjectTitle } from '../../lib/export/pdfTemplates';
 import type { ParsedResumeSections, TemplateId, TemplateOptions } from '../../lib/export/pdfTemplates';
 import type { PdfTextItem } from './PDFExtractor';
 import { exportToMarkdown, exportToJSON } from '../../lib/export/textExporters';
@@ -72,7 +72,7 @@ export function isCompleteExport(text: string, data: ResumeWithProjects): boolea
     ['EXPERIENCE', data.experience.flatMap(j => [j.title, j.company, j.start, j.end, ...(j.bullets ?? [])])],
     ['EDUCATION', data.education.flatMap(e => [e.degree, e.school, e.year, ...(e.descriptions ?? [])])],
     ['SKILLS', data.skills],
-    ['PROJECTS', (data.projects ?? []).flatMap(p => [p.name, p.date, ...(p.descriptions ?? [])])],
+    ['PROJECTS', (data.projects ?? []).flatMap(p => [cleanProjectTitle(p.name), p.date, ...(p.descriptions ?? [])])],
   ];
 
   let hasCore = false;

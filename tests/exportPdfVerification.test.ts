@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import type { PdfTextItem } from '@/components/islands/PDFExtractor';
 import {
   buildResumeDocDefinition,
   TemplateId,
   type ParsedResumeSections,
+  parseResumeForTemplates,
 } from '@/lib/export/pdfTemplates';
 import { createPdfBlob } from '@/lib/export/pdfmake';
 import { isCompleteExport } from '@/components/islands/ExportBox';
@@ -86,6 +90,54 @@ async function extractPdfText(blob: Blob) {
   return { fullText, numPages: pdf.numPages, lastPageText };
 }
 
+/** Extract positional text items + clickable link annotation URLs from a real PDF. */
+async function extractRealPdfItems(pdfPath: string) {
+  const arrayBuffer = readFileSync(pdfPath);
+  const pdf = await getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+
+  const pdfItems: PdfTextItem[] = [];
+  const linkUrls: string[] = [];
+  const seenLinks = new Set<string>();
+
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+
+    // Collect clickable Link annotation URLs.
+    try {
+      const annotations = await page.getAnnotations?.();
+      if (Array.isArray(annotations)) {
+        for (const annot of annotations) {
+          if (annot && (annot as any).subtype === 'Link' && typeof (annot as any).url === 'string' && /^https?:\/\//i.test((annot as any).url)) {
+            const url = (annot as any).url;
+            if (!seenLinks.has(url)) { seenLinks.add(url); linkUrls.push(url); }
+          }
+        }
+      }
+    } catch { /* annotations unsupported; continue */ }
+
+    const textContent = await page.getTextContent();
+    const items = textContent.items.filter(
+      (item: unknown): item is { str: string; transform: number[]; width: number; height: number; fontName: string; hasEOL: boolean } =>
+        typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string',
+    );
+    items.forEach((item) => {
+      pdfItems.push({
+        text: item.str,
+        x: item.transform[4] ?? 0,
+        y: item.transform[5] ?? 0,
+        width: item.width ?? 0,
+        height: item.height ?? 0,
+        fontName: item.fontName ?? 'Helvetica',
+        isBold: /bold|heavy|black|semibold|demi/i.test(item.fontName ?? ''),
+        hasEOL: item.hasEOL ?? false,
+        page: pageNum,
+      });
+    });
+  }
+  await pdf.destroy();
+  return { pdfItems, linkUrls };
+}
+
 describe('Export PDF verification - Loknath_Patel_Resume.pdf (Balanced density)', () => {
   it('has zero false warning and a clean page count', async () => {
     const context = {
@@ -108,5 +160,91 @@ describe('Export PDF verification - Loknath_Patel_Resume.pdf (Balanced density)'
     // (no overflow and no near-empty trailing page).
     expect(numPages).toBe(1);
     expect(lastPageText.trim().length).toBeGreaterThan(0);
+  });
+});
+
+describe('Export PDF verification - REAL Loknath_Patel_Resume.pdf (Balanced density)', () => {
+  let parsed: ParsedResumeSections;
+  let data: ResumeWithProjects;
+  let blob: Blob;
+  let fullText: string;
+  let numPages: number;
+
+  beforeAll(async () => {
+    const pdfPath = resolve(__dirname, 'fixtures/resumes/Loknath_Patel_Resume.pdf');
+    const { pdfItems, linkUrls } = await extractRealPdfItems(pdfPath);
+    const rawText = pdfItems.map((i) => i.text).join('\n');
+
+    parsed = parseResumeForTemplates(rawText, pdfItems, linkUrls);
+
+    data = {
+      ...parsed.profile,
+      experience: parsed.experience,
+      education: parsed.education,
+      skills: parsed.skills.featuredSkills,
+      projects: parsed.projects,
+      additionalSections: parsed.additionalSections,
+    } as ResumeWithProjects;
+
+    const context = {
+      data,
+      options: { pageSize: 'A4' as const, density: 'balanced' as const },
+      templateId: 'classic-ats' as TemplateId,
+      parsedSections: parsed,
+    };
+    const def = buildResumeDocDefinition(context);
+    blob = await createPdfBlob(def);
+    const extracted = await extractPdfText(blob);
+    fullText = extracted.fullText;
+    numPages = extracted.numPages;
+  });
+
+  it('parses headline, location, and all projects from the real PDF', () => {
+    // Headline is preserved under the candidate name.
+    expect(parsed.profile.headline).toBeTruthy();
+    // Location is captured alongside email/phone/URLs.
+    expect(parsed.profile.contact).toContain('India');
+    // All three projects are detected.
+    expect(parsed.projects.length).toBeGreaterThanOrEqual(3);
+    // HeaderVane has its Live App link preserved (the real PDF exposes one
+    // clickable link annotation for HeaderVane; "[GitHub]" is literal text).
+    const headerVane = parsed.projects.find((p) => p.name.includes('HeaderVane'));
+    expect(headerVane).toBeDefined();
+    expect(headerVane!.links.length).toBeGreaterThanOrEqual(1);
+    expect(headerVane!.links.some((l) => l.label === 'Live App')).toBe(true);
+  });
+
+  it('passes isCompleteExport === true on the real extracted content', () => {
+    const verified = isCompleteExport(fullText, data);
+    expect(verified).toBe(true);
+  });
+
+  it('fits cleanly on 1 page', () => {
+    expect(numPages).toBe(1);
+  });
+
+  it('renders HeaderVane link(s), headline, location, and Stack lines', () => {
+    const normalized = fullText
+      .normalize('NFKC')
+      .toLowerCase()
+      // Rejoin hyphenated words split across pdfjs line breaks ("full-\nstack" -> "full-stack").
+      .replace(/-\s/g, '-')
+      .replace(/\s+/g, ' ');
+
+    // Headline present under the name.
+    expect(normalized).toContain('full-stack & automation engineer');
+
+    // Location present.
+    expect(normalized).toContain('india');
+
+    // Stack lines present under project titles.
+    expect(normalized).toContain('stack:');
+
+    // HeaderVane link(s) preserved (every matching link, not just links[0]).
+    const headerVane = parsed.projects.find((p) => p.name.includes('HeaderVane'));
+    expect(headerVane).toBeDefined();
+    for (const link of headerVane!.links) {
+      expect(normalized).toContain(link.label.toLowerCase());
+    }
   });
 });

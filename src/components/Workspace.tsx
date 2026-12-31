@@ -1360,7 +1360,7 @@ export function Workspace() {
               </li>
             ))}</ul>
           </section>}
-          <SlopDetector text={resumeText} />
+          <SlopDetector text={resumeText} parsedResume={resumeValidation.parsedData} />
           </>
         );
       case 'extra':

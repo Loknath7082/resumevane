@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import { detectSlop } from '../../lib/algorithms/slopRules';
 import type { SlopSignal } from '../../lib/algorithms/slopRules';
+import type { ParsedResume } from '../../lib/analysis/resumeParser';
 
 interface SlopDetectorProps {
   text: string;
+  parsedResume?: ParsedResume;
 }
 
 const SIGNAL_COLORS: Record<SlopSignal['type'], string> = {
@@ -60,14 +62,18 @@ function stripTablePipes(text: string): string {
     .replace(/(\s*\|)+\s*$/, '');
 }
 
-export function SlopDetector({ text }: SlopDetectorProps) {
+export function SlopDetector({ text, parsedResume }: SlopDetectorProps) {
   const [signals, setSignals] = useState<SlopSignal[]>([]);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    const detected = detectSlop(text);
+    // Pass the parsed resume so missing-metrics / repeated-verbs signals use
+    // continuation-merged logical bullets (e.g. "Aho-Corasick...", "customer
+    // coordination, and daily ledger reporting.") instead of raw physical
+    // lines that end mid-sentence ("Aho-", "customer coordination,").
+    const detected = detectSlop(text, parsedResume);
     setSignals(detected);
-  }, [text]);
+  }, [text, parsedResume]);
 
   if (signals.length === 0) {
     return (
