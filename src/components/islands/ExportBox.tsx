@@ -138,9 +138,6 @@ function TemplateCard({ template, isSelected, onSelect }: TemplateCardProps) {
     <div
       className={`template-card relative group transition-all duration-200 rounded-xl p-2 text-left ${isSelected ? 'border-2 border-[#111827] shadow-sm' : 'border border-[#E4E4E7] hover:border-[#A1A1AA] hover:bg-[#FAFAFA]/60'}`}
       onClick={() => onSelect(template.id)}
-      role="radio"
-      aria-checked={isSelected}
-      aria-label={`Select ${template.name} ${caption} template`}
       title={bestFor}
     >
       {/* White paper sheet — crisp light-only preview with dark mini-resume typography */}
