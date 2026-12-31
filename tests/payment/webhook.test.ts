@@ -167,6 +167,46 @@ describe('Razorpay Webhook', () => {
       expect(data).not.toHaveProperty('pass');
     });
 
+    it('stores the raw webhook body in recordPayment (not a placeholder)', async () => {
+      let capturedRawPayload: unknown = null;
+
+      mockDB.prepare.mockImplementation((sql: string) => {
+        if (sql.includes('INSERT OR IGNORE INTO payments')) {
+          return {
+            bind: vi.fn().mockImplementation((...args: unknown[]) => {
+              capturedRawPayload = args[3];
+              return { run: vi.fn().mockResolvedValue({ success: true }) };
+            }),
+          };
+        }
+        if (sql.includes("UPDATE payment_orders SET status = 'paid'")) {
+          return { bind: vi.fn().mockReturnThis(), run: mockRun, first: vi.fn().mockResolvedValue({ order_id: 'order_raw' }) };
+        }
+        return { bind: vi.fn().mockReturnThis(), run: mockRun, first: vi.fn().mockResolvedValue(null), all: mockAll };
+      });
+
+      const webhookPayload = {
+        payload: {
+          payment: {
+            entity: { id: 'pay_raw', order_id: 'order_raw', status: 'captured', amount: 4900, currency: 'INR' },
+          },
+        },
+      };
+      const rawBody = JSON.stringify(webhookPayload);
+
+      const request = new Request('https://example.com/api/payment/webhook', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': 'valid_signature' },
+        body: rawBody,
+      });
+
+      const env = { DB: mockDB, RAZORPAY_WEBHOOK_SECRET: 'test_webhook_secret' };
+      const response = await handleWebhook(request, { runtime: { env } });
+
+      expect(response.status).toBe(200);
+      expect(capturedRawPayload).toBe(rawBody);
+    });
+
     it('returns 400 for mismatched amount before recordPayment is called', async () => {
       // isPaymentProcessed -> first() returns null
       // Amount check fails (999 != 4900) -> return 400 BEFORE recordPayment

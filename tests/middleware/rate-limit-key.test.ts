@@ -1,12 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
-// F-04: IP-based rate limiting fallback when no passHash
-// Tests the rate limit key selection logic used in middleware/index.ts
-
+// F-04: IP-based rate limiting fallback when no passHash.
+// Mirrors the key selection logic in middleware/index.ts.
+// X-Forwarded-For is intentionally NOT used: it is client-supplied and spoofable.
 function buildRateLimitKey(passHash: string | null, headers: Record<string, string | null>): string {
   const cfConnectingIp = headers['CF-Connecting-IP'] ?? null;
-  const xForwardedFor = headers['X-Forwarded-For'] ?? null;
-  const remoteIp = cfConnectingIp || xForwardedFor || 'unknown';
+  const remoteIp = cfConnectingIp || 'unknown';
   return passHash ? `pass:${passHash}` : `ip:${remoteIp}`;
 }
 
@@ -19,8 +18,10 @@ describe('Rate limit key selection (F-04)', () => {
     expect(buildRateLimitKey(null, { 'CF-Connecting-IP': '1.2.3.4' })).toBe('ip:1.2.3.4');
   });
 
-  it('falls back to ip:X-Forwarded-For when no CF-Connecting-IP', () => {
-    expect(buildRateLimitKey(null, { 'X-Forwarded-For': '5.6.7.8' })).toBe('ip:5.6.7.8');
+  it('ignores X-Forwarded-For when it is the only IP header', () => {
+    // X-Forwarded-For is client-supplied and spoofable, so it must not
+    // influence the rate-limit key.
+    expect(buildRateLimitKey(null, { 'X-Forwarded-For': '5.6.7.8' })).toBe('ip:unknown');
   });
 
   it('falls back to ip:unknown when no IP headers and no passHash', () => {
@@ -28,7 +29,8 @@ describe('Rate limit key selection (F-04)', () => {
     expect(buildRateLimitKey(null, { 'CF-Connecting-IP': null, 'X-Forwarded-For': null })).toBe('ip:unknown');
   });
 
-  it('prefers CF-Connecting-IP over X-Forwarded-For', () => {
+  it('uses CF-Connecting-IP only, never X-Forwarded-For', () => {
+    // Even when both are present, X-Forwarded-For must be ignored.
     expect(buildRateLimitKey(null, { 'CF-Connecting-IP': '1.1.1.1', 'X-Forwarded-For': '2.2.2.2' })).toBe('ip:1.1.1.1');
   });
 
