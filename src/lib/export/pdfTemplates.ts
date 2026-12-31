@@ -930,7 +930,9 @@ export const TEMPLATE_META: TemplateMeta[] = [
 // Contact-link detection (kept local to this module so template building stays
 // self-contained; mirrors the patterns used by the ATS scorer).
 const EMAIL_RE = /\S+@\S+\.\S+/;
-const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
+// Phone: mirrors resumeParser's PHONE_REGEX, including space-separated Indian
+// groups such as "+91 96308 77082" which are preserved as-is.
+const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10}|\d[\d\s-]{8,}\d)/;
 const LINKEDIN_RE = /linkedin\.com\/in\/[\w-]+/i;
 // Genuine portfolio/personal-website URLs only (http(s):// or www. prefixed,
 // excluding linkedin.com and github.com profile URLs, or explicit portfolio
@@ -974,6 +976,17 @@ function isContactToken(t: string): boolean {
 
 export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], links: string[] = []): ParsedResumeSections {
   const parsed = parseResume(text, pdfItems);
+  // Project slugs (from the Projects section) so project URLs are never treated
+  // as header contact, even when hosted on a portfolio domain
+  // (vercel.app, netlify.app, github.io, ...).
+  const projectSlugs = parsed.projects.map(proj =>
+    proj.name.split(/[–—|([]/)[0]!.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase(),
+  ).filter(slug => slug.length > 3);
+  /** True when `url` belongs to a project entry and must stay out of contact. */
+  function isProjectUrl(url: string): boolean {
+    const compactUrl = url.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    return projectSlugs.some(slug => compactUrl.includes(slug));
+  }
   // Header contact lines (profile section, minus the name).
   const headerLines = parsed.sections.find(section => section.name === 'profile')?.lines
     .map(line => line.items.map(item => item.text).join(' '))
@@ -985,18 +998,14 @@ export function parseResumeForTemplates(text: string, pdfItems?: PdfTextItem[], 
   for (const line of headerLines) {
     for (const token of line.split(/[|]/)) {
       const t = token.trim();
-      if (t && isContactToken(t)) contactItems.push(t);
+      if (t && isContactToken(t) && !isProjectUrl(t)) contactItems.push(t);
     }
   }
   // Split link annotations into contact URLs (header) and project URLs (body).
   const contactUrls: string[] = [];
   const projectUrls: string[] = [];
-  const projectSlugs = parsed.projects.map(proj =>
-    proj.name.split(/[–—|([]/)[0]!.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase(),
-  ).filter(slug => slug.length > 3);
   for (const link of links) {
-    const compactUrl = link.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
-    if (projectSlugs.some(slug => compactUrl.includes(slug))) projectUrls.push(link);
+    if (isProjectUrl(link)) projectUrls.push(link);
     else if (isContactUrl(link)) contactUrls.push(link);
     else projectUrls.push(link);
   }

@@ -1110,8 +1110,8 @@ export function Workspace() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
                           <span className="font-medium text-[var(--rv-ink)]">Date Consistency</span>
-                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getScoreColor(atsScore.breakdown.date_consistency.score) === 'green' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : getScoreColor(atsScore.breakdown.date_consistency.score) === 'amber' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'}`}>
-                            {atsScore.breakdown.date_consistency.score}/100
+                          <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${atsScore.sub_scores.date_consistency === null ? 'bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)] text-[var(--rv-ink-muted)]' : getScoreColor(atsScore.breakdown.date_consistency.score) === 'green' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : getScoreColor(atsScore.breakdown.date_consistency.score) === 'amber' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'}`}>
+                            {atsScore.sub_scores.date_consistency === null ? 'N/A' : `${atsScore.breakdown.date_consistency.score}/100`}
                           </span>
                         </div>
                         <svg className="w-5 h-5 text-[var(--rv-ink-muted)] group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1130,10 +1130,12 @@ export function Workspace() {
                             </p>
                           </div>
                         )}
-                        <p className={`text-xs font-medium ${atsScore.breakdown.date_consistency.consistent ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                          {atsScore.breakdown.date_consistency.consistent
-                            ? 'Dates are consistent across your work experience. Year-only graduation dates in Education are not penalized.'
-                            : 'Work-experience dates use mixed formats. Standardize to a single format (e.g., "Mar 2026 - Present").'}
+                        <p className={`text-xs font-medium ${atsScore.sub_scores.date_consistency === null ? 'text-[var(--rv-ink-muted)]' : atsScore.breakdown.date_consistency.consistent ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                          {atsScore.sub_scores.date_consistency === null
+                            ? 'Needs 2+ work-experience dates to score date consistency.'
+                            : atsScore.breakdown.date_consistency.consistent
+                                ? 'Dates are consistent across your work experience. Year-only graduation dates in Education are not penalized.'
+                                : 'Work-experience dates use mixed formats. Standardize to a single format (e.g., "Mar 2026 - Present").'}
                         </p>
                       </div>
                     </details>

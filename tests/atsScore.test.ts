@@ -773,3 +773,27 @@ describe('Bug 2 - missing-metrics single source of truth (Loknath_Patel_Resume.p
     expect(atsMissing).toBe(workspaceUnquantified);
   });
 });
+
+describe('atsScore - Date Consistency N/A parity', () => {
+  const jobKeywords = { role: 'Engineer', required_skills: [], preferred_skills: [], keywords: [] };
+
+  it('is N/A (null), never 0/100, when fewer than 2 calendar dates exist', () => {
+    const resumeNoDates = {
+      personalInfo: { email: 'ravi@example.com', phone: '+91 98765 43210', location: '' },
+      workExperience: [{ title: 'Engineer', company: 'Corp', description: [] }],
+      education: [],
+      additional: { technicalSkills: [] },
+      sectionMeta: [],
+    };
+
+    const result = computeATSScore(resumeNoDates, jobKeywords, null, [], []);
+
+    // Source of truth shared by the top card and the accordion: null => N/A.
+    expect(result.sub_scores.date_consistency).toBeNull();
+    // The breakdown raw value is 0 only because null is coalesced; the UI must
+    // render N/A (not 0/100) whenever sub_scores.date_consistency is null.
+    expect(result.breakdown.date_consistency.score).toBe(0);
+    expect(result.breakdown.date_consistency.detectedDates).toEqual([]);
+    expect(result.breakdown.date_consistency.consistent).toBe(false);
+  });
+});

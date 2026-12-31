@@ -121,3 +121,46 @@ describe('P0: multi-line PDF bullet parsing (truncated bullets / dropped continu
     });
   });
 });
+
+describe('P0 parser fixes', () => {
+  it('extracts and preserves spaced phone numbers like "+91 96308 77082"', () => {
+    const text = `Ravi Kumar
+ravi@example.com
++91 96308 77082
+Bangalore, India`;
+    const parsed = parseResume(text);
+    expect(parsed.profile.phone).toBe('+91 96308 77082');
+    expect(parsed.profile.email).toBe('ravi@example.com');
+  });
+
+  it('does not duplicate the headline as summary when there is no dedicated Summary section', () => {
+    const text = `Ravi Kumar
+Senior Full Stack Software Engineer
+ravi@example.com
+Bangalore, India`;
+    const parsed = parseResume(text);
+    expect(parsed.profile.headline).toBe('Senior Full Stack Software Engineer');
+    expect(parsed.profile.summary).toBe('');
+  });
+
+  it('joins a wrapped skill continuation line onto the previous category', () => {
+    const text = `John Doe
+john@example.com
+
+SKILLS
+Web and Cloud: React, Vue, Cloudflare Workers, D1,
+KV, Redis
+Python, Go`;
+    const parsed = parseResume(text);
+    // The wrapped continuation "KV, Redis" joins the category instead of
+    // floating as a top-level skill.
+    expect(parsed.skills.descriptions).toContain(
+      'Web and Cloud: React, Vue, Cloudflare Workers, D1, KV, Redis',
+    );
+    expect(parsed.skills.featuredSkills).toContain('Cloudflare Workers');
+    expect(parsed.skills.featuredSkills).toContain('KV');
+    expect(parsed.skills.featuredSkills).toContain('Redis');
+    expect(parsed.skills.featuredSkills).toContain('Python');
+    expect(parsed.skills.featuredSkills).toContain('Go');
+  });
+});

@@ -769,9 +769,11 @@ function has4OrMoreWords(item: TextItem): boolean {
 // Email: xxx@xxx.xxx
 const EMAIL_REGEX = /\S+@\S+\.\S+/;
 
-// Phone: Enhanced for Indian +91 and 10-digit numbers
-// Matches: +91-XXXXXXXXXX, +91 XXXXXXXXXX, 91XXXXXXXXXX, XXXXXXXXXX, (XXX) XXX-XXXX, etc.
-const PHONE_REGEX = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
+// Phone: Enhanced for Indian +91 and 10-digit numbers, including space-separated
+// groups such as "+91 96308 77082" (5-5 spacing), which are preserved as-is.
+// Matches: +91-XXXXXXXXXX, +91 XXXXXXXXXX, +91 96308 77082, 91XXXXXXXXXX,
+// XXXXXXXXXX, (XXX) XXX-XXXX, etc.
+const PHONE_REGEX = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10}|\d[\d\s-]{8,}\d)/;
 
 // Location: "City, ST" or "City, State" — extended for Indian formats:
 // "Chhatarpur M.P., India." (dotted state abbreviations + ", India").
@@ -1483,7 +1485,9 @@ function extractProfile(sections: Section[]): ProfileData {
     phone,
     location: addressLines.join(', ') || location,
     url,
-    summary: summarySection || summary,
+    // Never copy the headline into summary when there's no dedicated
+    // Summary/Objective section — that would print the headline twice.
+    summary: summarySection || (headline && summary === headline ? '' : summary),
   };
 }
 
@@ -1801,6 +1805,12 @@ function extractSkills(sections: Section[]): SkillData {
       skillLines[skillLines.length - 1] += text;
     } else if (previous && /(?:vendor|customer|team|project|risk|inventory|quality|data|business)$/i.test(previous) &&
         /^(?:relations|service|leadership|management|control|assurance|analysis|intelligence)\b/i.test(text)) {
+      skillLines[skillLines.length - 1] += ` ${text}`;
+    } else if (previous && /,\s*$/.test(previous) && !/^[\w &/+-]{2,40}:\s*\S/.test(text)) {
+      // A category line ending in a trailing comma continues on the next line
+      // (e.g. "Web and Cloud: ..., Cloudflare Workers, D1," + "KV, Redis").
+      // Join the wrapped continuation onto the category instead of floating it
+      // as a top-level skill.
       skillLines[skillLines.length - 1] += ` ${text}`;
     } else skillLines.push(text);
   }

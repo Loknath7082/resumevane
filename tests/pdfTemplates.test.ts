@@ -387,4 +387,43 @@ Software Developer`;
       });
     }
   });
+
+  describe('parseResumeForTemplates - header contact excludes project URLs', () => {
+    it('keeps a project URL passed as a link out of the header contact', () => {
+      const text = `Alex Smith
+alex@example.com | Bangalore
+
+PROJECTS
+HeaderVane | 2024
+- A browser-local ATS resume checker.`;
+
+      const parsed = parseResumeForTemplates(text, undefined, [
+        'https://headervane.vercel.app',
+      ]);
+
+      expect(parsed.profile.contact).toContain('alex@example.com');
+      expect(parsed.profile.contact).not.toContain('headervane.vercel.app');
+      expect(parsed.profile.contact).not.toContain('vercel.app');
+      expect(parsed.projects).toHaveLength(1);
+      expect(parsed.projects[0]?.links).toBeDefined();
+      expect(
+        parsed.projects[0]!.links!.some((l) => l.url === 'https://headervane.vercel.app'),
+      ).toBe(true);
+    });
+
+    it('excludes a project URL that appears in the header contact line', () => {
+      const text = `Alex Smith
+alex@example.com | https://headervane.vercel.app | Bangalore
+
+PROJECTS
+HeaderVane | 2024
+- A browser-local ATS resume checker.`;
+
+      const parsed = parseResumeForTemplates(text);
+
+      expect(parsed.profile.contact).toContain('alex@example.com');
+      expect(parsed.profile.contact).not.toContain('headervane.vercel.app');
+      expect(parsed.profile.contact).not.toContain('vercel.app');
+    });
+  });
 });

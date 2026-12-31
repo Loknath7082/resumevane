@@ -10,22 +10,6 @@ interface SlopDetectorProps {
   parsedResume?: ParsedResume;
 }
 
-const SIGNAL_COLORS: Record<SlopSignal['type'], string> = {
-  // Warm editorial palette: amber for cautions, red for issues, neutral warm
-  // for informational signals. No blue / indigo / purple / neon lime.
-  'em-dash': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
-  'buzzword': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
-  'reveal-bridge': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
-  'staged-opener': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
-  'forced-triad': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
-  'inflated-verb': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
-  'sentence-structure': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
-  'passive-duty': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
-  'ai-cliche': 'bg-[var(--rv-danger-bg)] border border-[var(--rv-danger)]/30 text-[var(--rv-danger)]',
-  'missing-metrics': 'bg-[var(--rv-subtle)] border border-[var(--rv-border)]/50 text-[var(--rv-ink-secondary)]',
-  'repeated-verbs': 'bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]',
-};
-
 const SIGNAL_LABELS: Record<SlopSignal['type'], string> = {
   'em-dash': 'Em-dash Overuse',
   'buzzword': 'Buzzwords',
@@ -91,18 +75,18 @@ export function SlopDetector({ text, parsedResume }: SlopDetectorProps) {
       </p>
       <ul className="space-y-2" role="list">
         {signals.map((signal, index) => (
-          <li key={`${signal.type}-${index}`} className="rounded-lg border border-[var(--rv-border)] bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50 overflow-hidden">
+          <li key={`${signal.type}-${index}`} className="rounded-lg border border-zinc-200 bg-white overflow-hidden">
             <button
               type="button"
               onClick={() => setExpandedIndex(expandedIndex === index ? null : index)}
-              className={`w-full text-left p-4 rounded-lg border ${SIGNAL_COLORS[signal.type]} hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent cursor-pointer`}
+              className="w-full text-left p-4 bg-transparent hover:bg-zinc-50/40 text-[var(--rv-ink)] transition-colors focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent cursor-pointer"
               aria-expanded={expandedIndex === index}
               aria-controls={`signal-details-${index}`}
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <span className="font-medium">{SIGNAL_LABELS[signal.type]}</span>
-                  <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)]/50">
+                  <span className="px-2 py-0.5 text-xs text-[var(--rv-ink-muted)] bg-zinc-100 rounded-full border border-zinc-200/60">
                     {signal.count}
                   </span>
                 </div>
