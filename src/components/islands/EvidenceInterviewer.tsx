@@ -53,7 +53,7 @@ export function EvidenceInterviewer({
 }: EvidenceInterviewerProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [focusedIndex] = useState(0);
   const textareaRefs = useCallback((el: HTMLTextAreaElement | null, index: number) => {
     if (el && index === focusedIndex) {
       el.focus();

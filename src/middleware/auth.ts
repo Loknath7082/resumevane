@@ -4,7 +4,7 @@
  * Uses constant-time comparison to prevent timing attacks
  */
 
-import { verifyPassHash, hashPass } from '../lib/crypto/magicPass.js';
+import { hashPass } from '../lib/crypto/magicPass.js';
 
 export interface AuthResult {
   success: boolean;
@@ -14,16 +14,25 @@ export interface AuthResult {
   tokenHash?: string;
 }
 
+// Minimal structural shape of the D1 binding used by the auth middleware.
+interface DBLike {
+  prepare: (sql: string) => {
+    bind: (...args: unknown[]) => {
+      first: () => Promise<unknown | null>;
+    };
+  };
+}
+
 /**
  * Extract and validate Magic Pass from Authorization header
- * 
+ *
  * @param request - Incoming request
  * @param env - Environment bindings (DB)
  * @returns AuthResult with validation result
  */
 export async function authenticatePass(
   request: Request,
-  env: { DB: any }
+  env: { DB: DBLike }
 ): Promise<AuthResult> {
   // Extract Bearer token from Authorization header
   const authHeader = request.headers.get('Authorization');
@@ -49,7 +58,7 @@ export async function authenticatePass(
     AND expires_at > datetime('now')
   `);
   
-  const result = await stmt.bind(tokenHash).first();
+  const result = await stmt.bind(tokenHash).first() as { credits: number; expires_at: string } | null;
   
   if (!result) {
     return { success: false, error: 'Invalid or expired pass' };

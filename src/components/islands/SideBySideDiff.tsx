@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useCallback } from 'react';
-import { diffWords, applyPatch } from 'diff';
+
 
 interface BulletDiff {
   original: string;

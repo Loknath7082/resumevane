@@ -43,7 +43,7 @@ export function TurnstileWidget({
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const [scriptError, setScriptError] = useState(false);
   const [widgetId, setWidgetId] = useState<string | null>(null);
-  const [internalVisible, setInternalVisible] = useState(false);
+  const [internalVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const tokenRef = useRef<string | null>(null);
   const scriptLoadPromise = useRef<Promise<void> | null>(null);

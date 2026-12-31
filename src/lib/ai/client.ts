@@ -49,6 +49,11 @@ export interface AIEnv {
   AI_MODEL: string;
 }
 
+// Shape of the Cloudflare Workers AI binding used by callWorkersAI.
+export interface WorkersAI {
+  run: (model: string, options: Record<string, unknown>) => Promise<unknown>;
+}
+
 /**
  * Call AI provider with OpenAI-compatible chat completions API
  * Supports: OpenAI, Groq, OpenRouter, Together, DeepSeek, etc.
@@ -97,7 +102,7 @@ export async function callAI(
  * Call Cloudflare Workers AI (different API format)
  */
 export async function callWorkersAI(
-  env: { AI: any },
+  env: { AI: WorkersAI },
   options: AICompletionOptions
 ): Promise<AICompletionResponse> {
   // Workers AI uses a different API format
@@ -133,7 +138,7 @@ export async function callWorkersAI(
  *          2. Workers AI binding available -> Workers AI
  */
 export async function callAIProvider(
-  env: AIEnv & { AI?: any },
+  env: AIEnv & { AI?: WorkersAI },
   options: AICompletionOptions
 ): Promise<AICompletionResponse> {
   // Check if provider-agnostic config is available
@@ -165,7 +170,7 @@ export async function parseAIResponse<T>(
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
-  } catch (e) {
+  } catch {
     throw new Error('Failed to parse AI response as JSON');
   }
   

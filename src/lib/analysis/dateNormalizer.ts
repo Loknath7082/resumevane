@@ -45,7 +45,7 @@ function isProtectedNumber(text: string, index: number): boolean {
   if (/(?:\+?\d{1,3}[\s-]?)?\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}/.test(context)) return true;
   if (/(?:\+?\d{1,3}[\s-]?)?\d{3}[\s-]?\d{3}[\s-]?\d{4}/.test(context)) return true;
   if (/\b\d{6}\b/.test(context) && /(?:pin|postal|zip|code)/.test(context)) return true;
-  if (/(?:cgpa|gpa|percentage|%)\s*[:\-]?\s*\d+\.?\d*/.test(context)) return true;
+  if (/(?:cgpa|gpa|percentage|%)\s*[:-]?\s*\d+\.?\d*/.test(context)) return true;
   if (/\d+\.?\d*\s*\/\s*10/.test(context)) return true;
   if (/(?:ctc|salary|package|lpa|lakh|crore|k\s*(?:per|pm|month|annum)|₹|rs\.?|inr)\s*\d+/.test(context)) return true;
   if (/\d+\s*(?:lpa|lakh|crore)/.test(context)) return true;
@@ -81,7 +81,7 @@ function parseSingleDate(dateStr: string): { month: number; year: number; isPres
   }
 
   // MM/YYYY, MM-YYYY, MM.YYYY
-  match = str.match(/^\s*(0?[1-9]|1[0-2])[\/.-](19|20)\d{2}\s*$/);
+  match = str.match(/^\s*(0?[1-9]|1[0-2])[/.-](19|20)\d{2}\s*$/);
   if (match) {
     const month = parseInt(match[1] ?? '', 10) - 1;
     const year = parseInt((match[2] ?? '') + (match[3] ?? ''), 10);
@@ -89,7 +89,7 @@ function parseSingleDate(dateStr: string): { month: number; year: number; isPres
   }
 
   // YYYY/MM, YYYY-MM, YYYY.MM
-  match = str.match(/^\s*(19|20)\d{2}[\/.-](0?[1-9]|1[0-2])\s*$/);
+  match = str.match(/^\s*(19|20)\d{2}[/.-](0?[1-9]|1[0-2])\s*$/);
   if (match) {
     const year = parseInt((match[1] ?? '') + (match[2] ?? ''), 10);
     const month = parseInt(match[3] ?? '', 10) - 1;
@@ -135,7 +135,7 @@ function findDateRanges(text: string): Array<{ start: number; end: number; text:
 
   // Match date ranges: "Jan 2023 - Mar 2024", "01/2023 - Present", "2023 - 2024", "Jan 2023", etc.
   // This regex matches the full range including the separator
-  const rangeRegex = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\b|\b(?:0?[1-9]|1[0-2])[\/.-](?:19|20)\d{2}\s*[-–—]\s*(?:0?[1-9]|1[0-2])[\/.-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])\s*[-–—]\s*(?:19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])\b|\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:0?[1-9]|1[0-2])[\/.-](?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\b|\b(?:0?[1-9]|1[0-2])[\/.-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}[\/.-](?:0?[1-9]|1[0-2])\b|\b(?:19|20)\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*'(\d{2})\b|\b(?:spring|summer|fall|autumn|winter)\s+(?:19|20)\d{2}\b|\b(?:present|current|now|ongoing|till date|till now|to date|continue)\b/gi;
+  const rangeRegex = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\b|\b(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\s*[-–—]\s*(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}[/.-](?:0?[1-9]|1[0-2])\s*[-–—]\s*(?:19|20)\d{2}[/.-](?:0?[1-9]|1[0-2])\b|\b(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:19|20)\d{2}\s*[-–—]\s*(?:present|current|now|ongoing|till date|till now|to date|continue)\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\b|\b(?:0?[1-9]|1[0-2])[/.-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}[/.-](?:0?[1-9]|1[0-2])\b|\b(?:19|20)\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*'(\d{2})\b|\b(?:spring|summer|fall|autumn|winter)\s+(?:19|20)\d{2}\b|\b(?:present|current|now|ongoing|till date|till now|to date|continue)\b/gi;
 
   let match;
   while ((match = rangeRegex.exec(text)) !== null) {
@@ -167,7 +167,7 @@ function detectInconsistencies(text: string): boolean {
       if (parsed) {
         let format = '';
         if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(part)) format += 'N';
-        if (/^\d{1,2}[\/.-]/.test(part)) format += 'M';
+        if (/^\d{1,2}[/.-]/.test(part)) format += 'M';
         if (/\d{4}/.test(part)) format += 'Y';
         if (/'\d{2}/.test(part)) format += 'S';
         formats.add(format);
@@ -194,8 +194,6 @@ export function normalizeResumeDates(text: string): NormalizeResult {
     const endParsed = parts[1] ? parseSingleDate(parts[1]) : null;
     return { ...range, startParsed, endParsed, isRange: parts.length > 1 };
   });
-
-  const hasInconsistencies = detectInconsistencies(text);
 
   const changes: DateChange[] = [];
   let resultText = text;

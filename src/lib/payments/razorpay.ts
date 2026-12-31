@@ -12,10 +12,6 @@ interface RazorpayOrder {
   notes?: Record<string, string>;
 }
 
-interface CreateOrderParams {
-  receipt: string;
-}
-
 interface Env {
   RAZORPAY_KEY_ID: string;
   RAZORPAY_KEY_SECRET: string;

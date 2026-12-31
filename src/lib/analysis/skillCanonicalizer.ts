@@ -63,7 +63,7 @@ function normalizeSkill(skill: string): string {
     .trim()
     .replace(/\.$/, '')
     .replace(/\s+/g, ' ')
-    .replace(/[,\-]/g, ' ') // commas/hyphens become spaces
+    .replace(/[,-]/g, ' ') // commas/hyphens become spaces
     .replace(/\s+/g, ' ')
     .trim();
 }

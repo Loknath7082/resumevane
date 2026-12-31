@@ -7,7 +7,7 @@
 
 import type { ExportResumeData } from '../../types';
 import type { ParsedResumeSections } from './pdfTemplates';
-import { generateCandidateFilename, cleanProjectTitle } from '../utils/filename';
+import { cleanProjectTitle } from '../utils/filename';
 
 /**
  * Export resume as clean structured Markdown
@@ -175,7 +175,7 @@ export function exportToMarkdown(data: ExportResumeData, parsedSections?: Parsed
  * Export resume as structured JSON
  */
 export function exportToJSON(data: ExportResumeData, parsedSections?: ParsedResumeSections): string {
-  const output: Record<string, any> = {
+  const output: Record<string, unknown> = {
     profile: {
       name: data.name,
       contact: data.contact,

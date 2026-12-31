@@ -20,7 +20,7 @@ export const ADDRESS_BULLET_RE =
  */
 export function hasQuantifiedMetric(bullet: string): boolean {
   if (/\d+(?:\.\d+)?%/.test(bullet)) return true; // 40%, 99.9%
-  if (/[\$₹€]\s*\d/.test(bullet)) return true; // $50K, ₹49, €100, $12K
+  if (/[$₹€]\s*\d/.test(bullet)) return true; // $50K, ₹49, €100, $12K
   if (/\d+x\b/i.test(bullet)) return true; // 2x, 10x
   // 200ms, 3s, 5 days, 50MB (and minute/hour/week/month/year variants)
   if (
@@ -500,6 +500,7 @@ export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSigna
 
   // Restore dot-protection placeholders for display (fixes "gmail□com",
   // "Next□js", "Node□js", "Dev□to" rendering missing-glyph boxes).
+  // eslint-disable-next-line no-control-regex
   const restoreDots = (s: string) => s.replace(/\u0001/g, '.');
 
   // Split by newlines FIRST so section headers / contact lines / Skills: /
@@ -543,12 +544,6 @@ export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSigna
 
   if (offendingSentences.length > 0) {
     const locations = offendingSentences.map((s) => s.index);
-    const matches = offendingSentences.map((s) => ({
-      index: s.index,
-      [0]: s.sentence,
-      input: text,
-      groups: undefined,
-    }) as unknown as RegExpMatchArray);
     const matchedPhrases = offendingSentences.map((s) => truncateAtWordBoundary(s.sentence, 75));
     const contextLines = offendingSentences.map((s) => s.sentence);
     signals.push({
@@ -609,19 +604,12 @@ export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSigna
   // bullets only). Excludes contact/address/header bullets (email, phone, URL,
   // city-state-country address) and short skill/metadata bullets (< 5 words
   // such as "• Word", "• Excel", "• Chhatarpur M.P. , India.").
-  const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-  const PHONE_RE = /(?:\+?91[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{4}|\(\d{3}\)[\s-]?\d{3}[\s-]?\d{4}|\d{10})/;
-  const INDIAN_PHONE_RE = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
-  // Tightened: require at least 2 word chars before the dot so short normal
-  // words/abbreviations (e.g. "B.Tech", "M.P.", "Sr.No") don't falsely match
-  // as URLs. Keeps http(s)://, www., and domain.tld[/path] forms.
-  const URL_RE = /https?:\/\/\S+|www\.\S+|[\w-]{2,}\.\w{2,}(?:\/[^\s]*)?/;
   // Logical bullets (continuation-merged) are the single source of truth shared
   // with scoring and export. Fall back to raw physical-line splits when no
   // parsed resume is supplied.
   const rawBullets: string[] = parsedResume
     ? getLogicalBullets(parsedResume)
-    : text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+    : text.split('\n').filter(line => /^[\s]*[•*-]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
   const metricBullets = getMetricEligibleLogicalBullets(rawBullets);
   const bulletsWithoutMetrics = metricBullets.filter(line => !hasQuantifiedMetric(line));
   if (bulletsWithoutMetrics.length > 0 && metricBullets.length > 0) {
@@ -662,7 +650,7 @@ export function detectSlop(text: string, parsedResume?: ParsedResume): SlopSigna
     const matches: RegExpMatchArray[] = [];
     const matchedPhrases: string[] = [];
     const contextLines: string[] = [];
-    for (const { verb, line, index } of firstVerbs) {
+    for (const { verb, line } of firstVerbs) {
       if (!repeatedSet.has(verb)) continue;
       const verbOffset = line.indexOf(verb);
       locations.push(verbOffset);
@@ -806,7 +794,7 @@ export function humanizeText(text: string): string {
     }
     
     // Convert passive to active (basic patterns)
-    let activeSentence = sentence
+    const activeSentence = sentence
       .replace(/\b(was|were|been|being|is|are|am)\s+(\w+ed)\s+by\s+(\w+)/gi, '$3 $2 $1')
       .replace(/\b(has|have|had)\s+been\s+(\w+ed)\s+by\s+(\w+)/gi, '$3 $1 $2');
     
@@ -816,6 +804,7 @@ export function humanizeText(text: string): string {
   result = processedSentences.join(' ');
   
   // Restore protected patterns
+  // eslint-disable-next-line no-control-regex
   result = result.replace(/\u0001/g, '.');
   
   // Clean up extra whitespace and punctuation

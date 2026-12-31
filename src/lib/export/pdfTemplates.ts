@@ -12,7 +12,7 @@
  */
 
 import type { ExportResumeData } from '@/types';
-import { parseResume, getAdditionalSections, type ParsedResume, type ProfileData, type WorkExperience, type Education, type Project, type SkillData } from '@/lib/analysis/resumeParser';
+import { parseResume, getAdditionalSections } from '@/lib/analysis/resumeParser';
 import { cleanProjectTitle } from '@/lib/utils/filename';
 export { cleanProjectTitle };
 import type { PdfTextItem } from '@/components/islands/PDFExtractor';
@@ -103,8 +103,24 @@ export function getDensityConfig(density: Density) {
   return configs[density];
 }
 // Template Style Definitions
+interface Style {
+  font?: string;
+  fontSize?: number;
+  lineHeight?: number;
+  color?: string;
+  alignment?: string;
+  bold?: boolean;
+  italics?: boolean;
+  decoration?: string;
+  decorationColor?: string;
+  decorationStyle?: string;
+  margin?: number[];
+  letterSpacing?: number;
+  fillColor?: string;
+  [key: string]: unknown;
+}
 function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typeof getDensityConfig>) {
-  const baseStyles: Record<string, any> = {
+  const baseStyles: Record<string, Style> = {
     default: {
       font: 'Roboto',
       fontSize: densityConfig.baseFontSize,
@@ -259,58 +275,21 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
   }
 }
 // Template Content Builders
-function buildHeader(context: TemplateContext, styles: ReturnType<typeof getTemplateStyles>) {
-  const { data } = context;
-  const content: any[] = [];
 
-  // Empty switch retained for future template-specific header overrides.
-  switch (context.options.pageSize) {
-  }
-
-  content.push({ text: data.name, style: 'header' });
-  content.push({ text: data.contact, style: 'subheader' });
-
-  // Template-specific accent element
-  if (['classic-ats', 'awesome-cv', 'deedy-eng', 'compact-fresher', 'executive', 'academic'].includes(context.options.pageSize)) {
-  }
-
-  return content;
-}
-
-function buildSectionHeader(title: string, styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
-  const content: any[] = [];
-  content.push({ text: title.toUpperCase(), style: 'sectionHeader' });
-  
-  if (templateId === 'classic-ats' || templateId === 'awesome-cv' || templateId === 'deedy-eng' || 
-      templateId === 'compact-fresher' || templateId === 'executive' || templateId === 'academic') {
-    content.push({ 
-      canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: 
-        templateId === 'executive' ? '#b8860b' : 
-        templateId === 'awesome-cv' ? '#B45309' : 
-        templateId === 'deedy-eng' ? '#1a1a1a' : 
-        templateId === 'compact-fresher' ? '#B45309' : 
-        templateId === 'academic' ? '#16213e' : '#c0c0c0' 
-      }] 
-    });
-  }
-  
-  return content;
-}
-
-function buildSummary(summary: string, styles: ReturnType<typeof getTemplateStyles>) {
+function buildSummary(summary: string, __Styles: ReturnType<typeof getTemplateStyles>) {
   if (!summary?.trim()) return [];
   return [
     { text: summary.trim(), style: 'bulletText', margin: [0, 0, 0, 8] },
   ];
 }
 
-function buildExperience(experience: ExportResumeData['experience'], styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
+function buildExperience(experience: ExportResumeData['experience'], _Styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
   if (!experience?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   
   for (const job of experience) {
-    const jobContent: any[] = [];
+    const jobContent: Record<string, unknown>[] = [];
     
     // Job title and company — no dangling "@" when either side is empty.
     const titleParts = [job.title, job.company].filter(Boolean);
@@ -348,13 +327,13 @@ function buildExperience(experience: ExportResumeData['experience'], styles: Ret
   return content;
 }
 
-function buildEducation(education: ExportResumeData['education'], styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
+function buildEducation(education: ExportResumeData['education'], _Styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
   if (!education?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   
   for (const edu of education) {
-    const eduContent: any[] = [];
+    const eduContent: Record<string, unknown>[] = [];
     
     if (templateId === 'academic') {
       // Academic template: Degree first, then school
@@ -407,10 +386,10 @@ function buildEducation(education: ExportResumeData['education'], styles: Return
   return content;
 }
 
-function buildSkills(skills: ExportResumeData['skills'], styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
+function buildSkills(skills: ExportResumeData['skills'], _Styles: ReturnType<typeof getTemplateStyles>, templateId: TemplateId) {
   if (!skills?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   
   const categories = skills.filter(skill => /^[\w &/+-]{2,40}:\s*\S/.test(skill));
   const others = skills.filter(skill => !categories.includes(skill));
@@ -426,13 +405,13 @@ function buildSkills(skills: ExportResumeData['skills'], styles: ReturnType<type
   return content;
 }
 
-function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }>; stack?: string }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildProjects(projects: Array<{ name: string; date: string; descriptions: string[]; links?: Array<{ label: string; url: string }>; stack?: string }>, _Styles: ReturnType<typeof getTemplateStyles>) {
   if (!projects?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   
   for (const project of projects) {
-    const projectContent: any[] = [];
+    const projectContent: Record<string, unknown>[] = [];
     const projectName = cleanProjectTitle(project.name || project.date || 'Project');
     const links = project.links ?? [];
     // Render the project title as a clickable link for every matching link,
@@ -466,10 +445,10 @@ function buildProjects(projects: Array<{ name: string; date: string; description
   return content;
 }
 
-function buildCertifications(certs: Array<{ name: string; issuer: string; year: string }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildCertifications(certs: Array<{ name: string; issuer: string; year: string }>, _Styles: ReturnType<typeof getTemplateStyles>) {
   if (!certs?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   for (const cert of certs) {
     const parts = [cert.name, cert.issuer, cert.year].filter(Boolean);
     content.push({ text: parts.join(' • '), style: 'bulletText' });
@@ -477,12 +456,12 @@ function buildCertifications(certs: Array<{ name: string; issuer: string; year: 
   return content;
 }
 
-function buildInternships(internships: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildInternships(internships: Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>, _Styles: ReturnType<typeof getTemplateStyles>) {
   if (!internships?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   for (const intern of internships) {
-    const internContent: any[] = [];
+    const internContent: Record<string, unknown>[] = [];
     internContent.push({ text: `${intern.title} @ ${intern.company}`, style: 'jobTitle' });
     internContent.push({ text: `${intern.start} – ${intern.end}`, style: 'jobDate' });
     if (intern.bullets?.length) {
@@ -495,12 +474,12 @@ function buildInternships(internships: Array<{ title: string; company: string; s
   return content;
 }
 
-function buildAchievements(achievements: Array<{ title: string; description: string; year?: string }>, styles: ReturnType<typeof getTemplateStyles>) {
+function buildAchievements(achievements: Array<{ title: string; description: string; year?: string }>, _Styles: ReturnType<typeof getTemplateStyles>) {
   if (!achievements?.length) return [];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   for (const ach of achievements) {
-    const achContent: any[] = [];
+    const achContent: Record<string, unknown>[] = [];
     achContent.push({ text: ach.title, style: 'jobTitle' });
     if (ach.year) {
       achContent.push({ text: ach.year, style: 'jobDate' });
@@ -532,14 +511,14 @@ function getSectionOrder(templateId: TemplateId): string[] {
  * Render the contact string as pdfmake segments, turning any URL segment into
  * a clickable link annotation. Non-URL segments render as plain text.
  */
-function renderContactSegments(contact: string, links: ParsedResumeSections['profile']['links']): any[] {
-  const segments: any[] = [];
+function renderContactSegments(contact: string, links: ParsedResumeSections['profile']['links']): Record<string, unknown>[] {
+  const segments: Record<string, unknown>[] = [];
   const parts = contact.split(/\s*\|\s*/).filter(Boolean);
   const linkByUrl = new Map(links?.map(l => [normalizeContactKey(l.url), l]) ?? []);
   parts.forEach((part, i) => {
     const annotated = linkByUrl.get(normalizeContactKey(part));
     const url = annotated?.url ?? (/^(?:https?:\/\/|www\.)/i.test(part) ? (part.startsWith('www.') ? `https://${part}` : part) : undefined);
-    const item: any = url
+    const item: { text: string; link?: string; style: string } = url
       ? { text: part, link: url, style: 'subheader' }
       : { text: part, style: 'subheader' };
     segments.push(item);
@@ -559,7 +538,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
   const pageWidth = options.pageSize === 'LETTER' ? 612 : 595.28; // A4
   const contentWidth = pageWidth - densityConfig.margins[1] - densityConfig.margins[3];
   
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
   const sectionOrder = getSectionOrder(templateId);
   
   // --- HEADER ---
@@ -660,7 +639,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
   
   // --- SECTIONS ---
   for (const sectionKey of sectionOrder) {
-    let sectionContent: any[] = [];
+    let sectionContent: Record<string, unknown>[] = [];
     
     switch (sectionKey) {
       case 'summary':
@@ -699,7 +678,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
         }
         break;
         
-      case 'projects':
+      case 'projects': {
         // Projects come from parsed sections if available
         const projects = (context.parsedSections?.projects || []) as Array<{ name: string; date: string; descriptions: string[] }>;
         if (projects?.length) {
@@ -709,8 +688,9 @@ export function buildResumeDocDefinition(context: TemplateContext) {
           ];
         }
         break;
+      }
         
-      case 'certifications':
+      case 'certifications': {
         const certs = (context.parsedSections?.certifications || []) as Array<{ name: string; issuer: string; year: string }>;
         if (certs?.length) {
           sectionContent = [
@@ -719,8 +699,9 @@ export function buildResumeDocDefinition(context: TemplateContext) {
           ];
         }
         break;
+      }
         
-      case 'internships':
+      case 'internships': {
         const internships = (context.parsedSections?.internships || []) as Array<{ title: string; company: string; start: string; end: string; bullets: string[] }>;
         if (internships?.length) {
           sectionContent = [
@@ -729,8 +710,9 @@ export function buildResumeDocDefinition(context: TemplateContext) {
           ];
         }
         break;
+      }
         
-      case 'achievements':
+      case 'achievements': {
         const achievements = (context.parsedSections?.achievements || []) as Array<{ title: string; description: string; year?: string }>;
         if (achievements?.length) {
           sectionContent = [
@@ -739,6 +721,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
           ];
         }
         break;
+      }
     }
     
     const isLastSection = sectionKey === sectionOrder[sectionOrder.length - 1];
@@ -748,7 +731,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
       // share one line) — never the whole multi-bullet entry. Bullets that
       // follow can break across pages naturally, so a long first entry no longer
       // forces an awkward page jump or leaves a near-empty trailing page.
-      const firstStack = firstEntry?.stack as any[] | undefined;
+      const firstStack = firstEntry?.['stack'] as unknown[] | undefined;
       const titleOnly = firstStack ? firstStack.slice(0, 1) : firstEntry ? [firstEntry] : [];
       const flowItems = firstStack ? firstStack.slice(1) : [];
       // No bottom margin on the final section so a trailing spacer can never

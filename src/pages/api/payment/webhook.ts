@@ -9,7 +9,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { verifyWebhook, isPaymentProcessed, recordPayment } from '../../../lib/payments/webhookUtils.js';
+import { verifyWebhook, isPaymentProcessed, recordPayment, type D1Like } from '../../../lib/payments/webhookUtils.js';
 
 interface RazorpayWebhookPayload {
   payload: {
@@ -32,9 +32,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 /**
  * Handle webhook request - exported for testing
  */
-export async function handleWebhook(request: Request, locals: any): Promise<Response> {
+export async function handleWebhook(request: Request, locals: { runtime?: { env: unknown } }): Promise<Response> {
   const env = locals.runtime?.env || {};
-  const DB = env.DB;
+  const DB = (env as { DB: D1Like }).DB;
   
   if (!DB) {
     return new Response(JSON.stringify({ error: 'Database not configured' }), {
@@ -50,7 +50,7 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
   const signature = request.headers.get('x-razorpay-signature') || '';
   
   // Verify webhook signature
-  if (!await verifyWebhook(rawBody, signature, env)) {
+  if (!await verifyWebhook(rawBody, signature, env as { RAZORPAY_WEBHOOK_SECRET: string })) {
     return new Response(JSON.stringify({ error: 'Invalid signature' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
@@ -61,7 +61,7 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
   let payload: RazorpayWebhookPayload;
   try {
     payload = JSON.parse(rawBody);
-  } catch (error) {
+  } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
@@ -107,7 +107,7 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
     const claimed = await claimStmt.bind(orderId).first();
     if (!claimed) {
       // Check if the order exists at all to distinguish 400 vs 409
-      const existing = await DB.prepare('SELECT status FROM payment_orders WHERE order_id = ?').bind(orderId).first();
+      const existing = await DB.prepare('SELECT status FROM payment_orders WHERE order_id = ?').bind(orderId).first() as { status: string } | null;
       if (!existing) {
         return new Response(JSON.stringify({ error: 'Unknown order_id' }), {
           status: 400,

@@ -9,13 +9,22 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 import { createOrder } from '../../../lib/payments/razorpay.js';
 
+// Minimal structural shape of the D1 binding used to persist payment orders.
+interface D1Like {
+  prepare: (sql: string) => {
+    bind: (...args: unknown[]) => {
+      run: () => Promise<unknown>;
+    };
+  };
+}
+
 interface PaymentEnv {
   RAZORPAY_KEY_ID: string;
   RAZORPAY_KEY_SECRET: string;
-  DB: any;
-  SESSIONS: any;
-  RATE_LIMITER: any;
-  AI: any;
+  DB: D1Like;
+  SESSIONS: unknown;
+  RATE_LIMITER: unknown;
+  AI: unknown;
   TURNSTILE_SECRET: string;
   RAZORPAY_WEBHOOK_SECRET: string;
 }

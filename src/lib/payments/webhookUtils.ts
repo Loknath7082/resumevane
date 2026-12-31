@@ -7,6 +7,16 @@ interface Env {
   RAZORPAY_WEBHOOK_SECRET: string;
 }
 
+// Minimal structural shape of the D1 binding used by the idempotency helpers.
+export interface D1Like {
+  prepare: (sql: string) => {
+    bind: (...args: unknown[]) => {
+      first: () => Promise<unknown | null>;
+      run: () => Promise<unknown>;
+    };
+  };
+}
+
 /**
  * Verify Razorpay webhook signature using HMAC-SHA256 with Web Crypto API
  * 
@@ -59,7 +69,7 @@ export async function verifyWebhook(payload: string, signature: string, env: Env
  * @param paymentId - Razorpay payment ID
  * @returns true if already processed
  */
-export async function isPaymentProcessed(db: any, paymentId: string): Promise<boolean> {
+export async function isPaymentProcessed(db: D1Like, paymentId: string): Promise<boolean> {
   const stmt = db.prepare("SELECT 1 FROM payments WHERE razorpay_payment_id = ? AND status = 'captured'");
   const result = await stmt.bind(paymentId).first();
   return !!result;
@@ -75,7 +85,7 @@ export async function isPaymentProcessed(db: any, paymentId: string): Promise<bo
  * @param rawPayload - Full webhook payload for audit
  */
 export async function recordPayment(
-  db: any,
+  db: D1Like,
   paymentId: string,
   orderId: string,
   status: string,

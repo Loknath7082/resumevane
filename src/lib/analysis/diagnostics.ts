@@ -42,12 +42,6 @@ export type PriorityItem = {
   snippet?: string; // short quoted snippet of an actual unquantified bullet
 };
 
-function tabFor(action: string): PriorityTab {
-  if (/keyword|skill/i.test(action)) return 'keywords';
-  if (/replace|weak|action|verb|wording/i.test(action)) return 'phrases';
-  return 'readability';
-}
-
 export function priorities(
   validation: ReturnType<typeof validateResume>,
   missing: string[],

@@ -50,7 +50,7 @@ export function isCompleteExport(text: string, data: ResumeWithProjects): boolea
   // Contact: each non-empty token (email, phone digits, link handle) must appear
   // somewhere — order-independent, tolerant of '|' separators and line wraps.
   const contactTokens = data.contact
-    ?.split(/[\|•]/)
+    ?.split(/[|•]/)
     .flatMap(part => part.trim().split(/\s+/).filter(Boolean))
     .filter(Boolean);
   for (const token of contactTokens) {
@@ -241,7 +241,7 @@ function LayoutPillGroup<T extends string>({ label, options, value, onChange }: 
   );
 }
 
-export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: ExportBoxProps) {
+export function ExportBox({ resumeData, role: _role, rawResumeText, pdfItems, links }: ExportBoxProps) {
   const [aiOutput, setAiOutput] = useState('');
   const [downloadStatus, setDownloadStatus] = useState<'idle' | 'pdf' | 'docx' | 'md' | 'json' | 'complete' | 'error'>('idle');
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -343,7 +343,11 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
         const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
         let verifyTimer: ReturnType<typeof setTimeout> | undefined;
         const pdfDoc = await Promise.race([
-          loadingTask.promise,
+          (loadingTask.promise as Promise<{
+            numPages: number;
+            getPage: (pageNum: number) => Promise<{ getTextContent: () => Promise<{ items: unknown[] }> }>;
+            destroy: () => void;
+          }>),
           new Promise<never>((_, reject) => {
             verifyTimer = setTimeout(() => {
               loadingTask.destroy();
@@ -357,8 +361,8 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
           const page = await pdfDoc.getPage(pageNum);
           const textContent = await page.getTextContent();
           const pageText = textContent.items
-            .filter((item: any) => item.str && typeof item.str === 'string')
-            .map((item: any) => item.str)
+            .filter((item: unknown) => typeof (item as { str: unknown }).str === 'string')
+            .map((item: unknown) => (item as { str: string }).str)
             .join(' ');
           fullText += pageText + '\n';
         }
@@ -410,7 +414,7 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
             message: (prev.message || '') + ` The PDF spans ${pageCount} pages — consider trimming content for a tighter resume.`,
           }));
         }
-      } catch (verifyError) {
+      } catch {
         setPdfVerification({
           status: 'error',
           message: 'PDF generated. Automatic text verification was unavailable; review the download before applying.',

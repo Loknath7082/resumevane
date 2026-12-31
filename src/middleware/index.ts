@@ -2,7 +2,7 @@
 import { defineMiddleware, sequence } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { onRequest as securityHeaders } from './securityHeaders.js';
-import { authenticatePass, type AuthResult } from './auth.js';
+import { authenticatePass } from './auth.js';
 import { isAuthExemptRoute } from '../lib/auth-exempt.js';
 
 /**

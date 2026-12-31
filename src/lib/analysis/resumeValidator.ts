@@ -78,7 +78,6 @@ export function validateResume(text: string, pdfItems?: PdfTextItem[]): ResumeVa
     hasEducation,
     hasSkills,
     hasProjects,
-    foundSections,
     missingSections,
     parsedData,
   } = parser;
