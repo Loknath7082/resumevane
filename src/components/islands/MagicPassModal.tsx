@@ -10,7 +10,7 @@ interface MagicPassModalProps {
   credits: number;
 }
 
-export function MagicPassModal({ isOpen, onClose, pass, hash, credits }: MagicPassModalProps) {
+export function MagicPassModal({ isOpen, onClose, pass, hash: _hash, credits }: MagicPassModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
   const focusableElementsRef = useRef<HTMLElement[]>([]);

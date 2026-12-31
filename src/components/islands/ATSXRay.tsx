@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useImperativeHandle, forwardRef, useRef, type ChangeEvent, type ForwardedRef } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, forwardRef, useRef, type ChangeEvent } from 'react';
 import { detectColumns, type ColumnDetectionResult, type PageData } from '../../lib/algorithms/columnDetection';
 
 interface ATSXRayProps {
@@ -51,7 +51,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
       setCopyStatus('success');
       setTimeout(() => setCopyStatus('idle'), 2000);
       return;
-    } catch (err) {
+    } catch {
       // Fallback for restricted environments (NotAllowedError, insecure context, etc.)
       try {
         const textarea = document.createElement('textarea');
@@ -69,7 +69,7 @@ export const ATSXRay = forwardRef<ATSXRayRef, ATSXRayProps>((props, ref) => {
           setTimeout(() => setCopyStatus('idle'), 2000);
           return;
         }
-      } catch (execErr) {
+      } catch {
         // execCommand also failed — fall through to error state
       }
       setCopyStatus('error');

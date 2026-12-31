@@ -29,7 +29,7 @@ interface ResumeVaneDB extends DBSchema {
     value: {
       resume: string;
       jd: string;
-      result: any;
+      result: unknown;
       timestamp: number;
     };
   };
@@ -39,12 +39,12 @@ interface ResumeVaneDB extends DBSchema {
  * Database promise - lazy initialization (only in browser)
  * Database name: 'resumevane', version: 1
  */
-let dbPromiseInstance: Promise<any> | null = null;
+let dbPromiseInstance: Promise<unknown> | null = null;
 
 function getDbPromise() {
   if (typeof window === 'undefined') {
     // Return a dummy promise that will never resolve during SSR
-    return Promise.resolve(null as any);
+    return Promise.resolve(null);
   }
   
   if (!dbPromiseInstance) {
@@ -73,7 +73,7 @@ export async function saveMagicPass(
   hash: string,
   credits: number
 ): Promise<void> {
-  const db = await dbPromise;
+  const db = (await dbPromise) as { put: (store: string, value: unknown, key?: string | number) => Promise<unknown>; get: (store: string, key: string | number) => Promise<unknown> };
   await db.put('magicPass', { pass, hash, credits, createdAt: Date.now() }, 'current');
   
   // Trigger cross-tab sync
@@ -89,9 +89,9 @@ export async function saveMagicPass(
  * @returns MagicPass object or undefined if not found
  */
 export async function getMagicPass(): Promise<MagicPass | undefined> {
-  const db = await dbPromise;
+  const db = (await dbPromise) as { put: (store: string, value: unknown, key?: string | number) => Promise<unknown>; get: (store: string, key: string | number) => Promise<unknown> };
   const data = await db.get('magicPass', 'current');
-  return data;
+  return data as MagicPass | undefined;
 }
 
 /**

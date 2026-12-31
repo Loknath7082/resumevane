@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { PdfTextItem } from '@/components/islands/PDFExtractor';
 import {
@@ -12,6 +12,11 @@ import {
 import { createPdfBlob } from '@/lib/export/pdfmake';
 import { isCompleteExport } from '@/components/islands/ExportBox';
 import type { ResumeWithProjects } from '@/lib/export/docx';
+
+// The personal Loknath resume PDF is gitignored (never committed). Guard the
+// tests that read it so they run locally where the file exists and skip cleanly
+// on GitHub Actions where it is absent.
+const hasLoknathPdf = existsSync(resolve(__dirname, 'fixtures/resumes/Loknath_Patel_Resume.pdf'));
 
 // Mirrors the content of tests/fixtures/resumes/Loknath_Patel_Resume.pdf.
 const loknath: ResumeWithProjects = {
@@ -163,7 +168,7 @@ describe('Export PDF verification - Loknath_Patel_Resume.pdf (Balanced density)'
   });
 });
 
-describe('Export PDF verification - REAL Loknath_Patel_Resume.pdf (Balanced density)', () => {
+describe.skipIf(!hasLoknathPdf)('Export PDF verification - REAL Loknath_Patel_Resume.pdf (Balanced density)', () => {
   let parsed: ParsedResumeSections;
   let data: ResumeWithProjects;
   let blob: Blob;

@@ -5,7 +5,6 @@ import { generateResumePDF } from '../../lib/export/pdfmake';
 import { generateResumeDOCX } from '../../lib/export/docx';
 import fileSaver from 'file-saver';
 const { saveAs } = fileSaver;
-import { generateFilename } from '../../lib/utils/filename';
 import type { ApplicationPack } from '../../lib/ai/packSchema';
 
 interface PackDownloaderProps {
@@ -89,12 +88,6 @@ export function PackDownloader({ pack, role }: PackDownloaderProps) {
     setDownloadStatus('complete');
     setTimeout(() => setDownloadStatus('idle'), 2000);
   }, [pack.interviewQA, role]);
-  
-  const getButtonText = (status: DownloadStatus, defaultText: string) => {
-    if (downloadStatus === status) return `Generating...`;
-    if (downloadStatus === 'complete') return '✓ Downloaded!';
-    return defaultText;
-  };
   
   return (
     <section className="border rounded-lg p-6 bg-white shadow-sm" aria-live="polite" aria-atomic="true" aria-labelledby="pack-heading">

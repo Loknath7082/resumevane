@@ -229,28 +229,6 @@ function computeTF(tokens: string[]): Map<string, number> {
 }
 
 /**
- * Computes inverse document frequency across documents
- */
-function computeIDF(documents: string[][]): Map<string, number> {
-  const idf = new Map<string, number>();
-  const docCount = documents.length;
-  const termDocCount = new Map<string, number>();
-  
-  for (const doc of documents) {
-    const uniqueTerms = new Set(doc);
-    for (const term of uniqueTerms) {
-      termDocCount.set(term, (termDocCount.get(term) || 0) + 1);
-    }
-  }
-  
-  for (const [term, count] of termDocCount) {
-    idf.set(term, Math.log(docCount / count));
-  }
-  
-  return idf;
-}
-
-/**
  * Extracts top keywords from text using TF-IDF
  * @param jdText - Job description text
  * @param topN - Number of top keywords to return

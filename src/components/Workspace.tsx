@@ -1,9 +1,8 @@
 'use client';
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { siteConfig } from '@/config/site';
 import { buildFreePrompt } from '@/lib/ai/promptTemplates';
-import { compareSkills, phraseFixes, priorities, type PriorityItem } from '@/lib/analysis/diagnostics';
+import { compareSkills, phraseFixes, priorities } from '@/lib/analysis/diagnostics';
 import { PDFExtractor } from './islands/PDFExtractor';
 import { ATSXRay, type ATSXRayRef } from './islands/ATSXRay';
 import { KeywordMatcher } from './islands/KeywordMatcher';
@@ -12,15 +11,13 @@ import { SlopDetector } from './islands/SlopDetector';
 import { ConsistencyCheck } from './islands/ConsistencyCheck';
 import { RazorpayCheckout } from './islands/RazorpayCheckout';
 import { AITailorUI } from './islands/AITailorUI';
-import { LoadingState, SectionLoadingState } from '@/components/ui/LoadingState';
-import { InlineError } from '@/components/ui/ErrorState';
 import type { PageData, ExportResumeData, SlopSignal } from '../types';
 import type { PdfTextItem } from './islands/PDFExtractor';
 import { extractJobSkills, extractKeywords } from '../lib/algorithms/tfidf';
 import { findMatches } from '../lib/algorithms/ahoCorasick';
 import { detectSlop, hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../lib/algorithms/slopRules';
 import { validateResume } from '../lib/analysis/resumeValidator';
-import { computeATSScore, type ATSScoreResult, type ATSBreakdown, getScoreColor } from '../lib/analysis/atsScore';
+import { computeATSScore, getScoreColor } from '../lib/analysis/atsScore';
 import type { ParsedResume } from '../lib/analysis/resumeParser';
 import { getAdditionalSections, formatSkillsForExport, getLogicalBullets } from '../lib/analysis/resumeParser';
 import { extractJDMetadata, type JDMetadata, getJDMetadataDisplay } from '../lib/analysis/jdMetadata';
@@ -30,7 +27,7 @@ import {
   hasDateInconsistencies,
   type DateChange,
 } from '../lib/analysis/dateNormalizer';
-import { getDraft, saveDraft, clearDraft, hasDraft } from '../lib/storage/draftStorage';
+import { getDraft, saveDraft, clearDraft } from '../lib/storage/draftStorage';
 import { clearExportSession, loadExportSession, saveExportSession } from '../lib/storage/exportSession';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { HoverFillButton } from '@/components/ui/HoverFillButton';
@@ -180,7 +177,7 @@ export function Workspace() {
     setSkillRows([]);
   }, [resumeText, jdText, jdInputForKeywords]);
   const [isKeywordProcessing, setIsKeywordProcessing] = useState(false);
-  const [keywordError, setKeywordError] = useState<string | null>(null);
+  const [, setKeywordError] = useState<string | null>(null);
 
   // Slop detection state
   const [slopSignals, setSlopSignals] = useState<SlopSignal[]>([]);
@@ -208,7 +205,7 @@ export function Workspace() {
   const [isPaidMode, setIsPaidMode] = useState(false);
 
   // Feature 1: Browser Autosave (localStorage) + One-Click Clear Data
-  const [draftRestored, setDraftRestored] = useState(false);
+  const [, setDraftRestored] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [showDraftBar, setShowDraftBar] = useState(false);
 
@@ -543,7 +540,7 @@ export function Workspace() {
 
         // Experience level check
         const expPatterns = [
-          { pattern: /(\d+)\s*[\+\-]?\s*years?/g, label: 'Years of Experience' },
+          { pattern: /(\d+)\s*[+-]?\s*years?/g, label: 'Years of Experience' },
           { pattern: /senior|lead|principal|staff/gi, label: 'Seniority Level' },
           { pattern: /fresher|entry.?level|0.?years?|new.?grad/gi, label: 'Entry Level' },
         ];
@@ -1766,8 +1763,6 @@ export function Workspace() {
         return null;
     }
   };
-
-  const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
   // Show the input screen until the user explicitly clicks "Check Resume"
   if (!showResults || !resumeText.trim()) {

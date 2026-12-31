@@ -6,6 +6,13 @@ import { generateMagicPass, hashPass } from '../../lib/crypto/magicPass';
 import { dbPromise, getMagicPass, saveMagicPass } from '../../lib/storage/idb';
 import { MagicPassModal } from './MagicPassModal';
 
+// Structural shape of the IndexedDB wrapper used for Magic Pass persistence.
+interface KVLike {
+  get: (store: string, key: string | number) => Promise<unknown>;
+  add: (store: string, value: unknown, key?: string | number) => Promise<unknown>;
+  delete: (store: string, key: string | number) => Promise<unknown>;
+}
+
 interface RazorpayCheckoutProps {
   email?: string;
   onSuccess?: (pass: string, credits: number) => void;
@@ -73,13 +80,13 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
   useEffect(() => {
     if (!isCheckoutConfigured) return;
     void (async () => {
-      const db = await dbPromise;
+      const db = (await dbPromise) as KVLike;
       const saved = await getMagicPass();
       if (saved && saved.credits > 0) {
         setActive(saved);
         onSuccess?.(saved.pass, saved.credits);
       }
-      setPending((await db.get('magicPass', 'pending'))?.pass ?? '');
+      setPending(((await db.get('magicPass', 'pending')) as { pass?: string } | undefined)?.pass ?? '');
     })().catch(() => setError('Browser storage is unavailable. Enable it before paying.'));
   }, [isCheckoutConfigured]);
 
@@ -102,7 +109,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       const { credits } = await res.json() as { credits: number };
       const hash = await hashPass(pass);
       await saveMagicPass(pass, hash, credits);
-      if (pending === pass) await (await dbPromise).delete('magicPass', 'pending');
+      if (pending === pass) await (await dbPromise as KVLike).delete('magicPass', 'pending');
       setPending('');
       setRestore('');
       setActive({ pass, hash, credits });
@@ -162,7 +169,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       setLoading(true);
       await ensureScriptLoaded();
       const token = await generateMagicPass();
-      const db = await dbPromise;
+      const db = (await dbPromise) as KVLike;
       setTurnstileToken('');
       setChallenge(n => n + 1);
 
@@ -278,7 +285,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
         <button type="button" disabled={loading} className="btn-primary" onClick={() => activate(pending)}>Check payment and activate</button>
         <button type="button" disabled={loading} className="underline" onClick={async () => {
           if (!window.confirm('Only cancel an unpaid order. Save the recovery code first. Remove this pending pass?')) return;
-          await (await dbPromise).delete('magicPass', 'pending');
+          await (await dbPromise as KVLike).delete('magicPass', 'pending');
           setPending('');
         }}>Cancel unpaid order</button>
       </div> : !active?.credits && (
@@ -309,7 +316,7 @@ export function RazorpayCheckout({ email, onSuccess }: RazorpayCheckoutProps) {
       </details>
       {active && <button type="button" className="underline" onClick={async () => {
         if (!window.confirm('Save your pass code first. Remove it from this browser to use another pass?')) return;
-        await (await dbPromise).delete('magicPass', 'current');
+        await (await dbPromise as KVLike).delete('magicPass', 'current');
         setActive(undefined);
         onSuccess?.('', 0);
       }}>Remove saved pass</button>}

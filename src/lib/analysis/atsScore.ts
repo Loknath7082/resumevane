@@ -31,6 +31,46 @@ export const ATS_WEIGHTS: Record<string, number> = {
   impact_language_quality: 0.05,
 };
 
+// Typed view of the loosely-structured resume / JD keyword objects that flow
+// through the scoring functions. Bracket access is used throughout (the code
+// never uses dot access on these), so the index signature keeps arbitrary
+// keys available while the declared keys are typed for direct property access.
+type ResumeRecord = {
+  personalInfo?: {
+    email?: string;
+    phone?: string;
+    location?: string;
+    linkedin?: string;
+    github?: string;
+    website?: string;
+    title?: string;
+  };
+  sectionMeta?: unknown;
+  workExperience?: unknown[];
+  education?: unknown[];
+  personalProjects?: unknown[];
+  additional?: { technicalSkills?: unknown[] };
+  customSections?: ResumeRecord;
+  role?: string;
+  required_skills?: unknown[];
+  preferred_skills?: unknown[];
+  keywords?: unknown[];
+  [key: string]: unknown;
+};
+
+// Entries found inside custom sections (used for date chronology validation).
+type ChronologyEntry = {
+  date?: string;
+  years?: string;
+  company?: string;
+  school?: string;
+  name?: string;
+  title?: string;
+  degree?: string;
+  project?: string;
+  jobTitle?: string;
+};
+
 // Section patterns for detection (must stay aligned with the 5-section count
 // used by the ATS Section Check card: Contact Info + Work Experience,
 // Education, Skills, Projects — summary is not a scored section).
@@ -77,8 +117,6 @@ const TITLE_OVERLAP_MAX = 50;
 const TITLE_STOPWORDS = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'in', 'to', 'at', '&', 'with', 'at']);
 
 // Date patterns for consistency checking
-const YEAR_RE = /\b(?:19|20)\d{2}\b/;
-const MONTH_RE = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
 
 const DATE_STYLE_PATTERNS = [
   // ISO: 2020-01
@@ -108,7 +146,8 @@ const BULLET_GLYPHS = /[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\u25CF\u25CB\u25AA\u25B8\u
  * emitted by broken/custom PDF fonts (Canva, Figma, scanned). Excludes
  * normal whitespace (\t \n \r) so layout whitespace doesn't inflate the ratio.
  */
-const GARBAGE_GLYPH_RE = /[\uFFFD\u0000-\u0008\u000B\u000E-\u001F\u007F-\u009F]/g;
+  // eslint-disable-next-line no-control-regex
+  const GARBAGE_GLYPH_RE = /[\uFFFD\u0000-\u0008\u000B\u000E-\u001F\u007F-\u009F]/g;
 
 /**
  * Normalize resume text extracted from MS-Word-exported PDFs (or pasted) so
@@ -294,10 +333,10 @@ export interface ATSBreakdown {
 /**
  * Extract all text from a resume object
  */
-function extractAllText(data: Record<string, any>): string {
+function extractAllText(data: ResumeRecord): string {
   const parts: string[] = [];
   
-  function walk(obj: any): void {
+  function walk(obj: unknown): void {
     if (typeof obj === 'string') {
       parts.push(obj);
     } else if (Array.isArray(obj)) {
@@ -314,7 +353,7 @@ function extractAllText(data: Record<string, any>): string {
 /**
  * Check if a section is visible (not hidden via sectionMeta)
  */
-function isSectionVisible(resume: Record<string, any>, key: string): boolean {
+function isSectionVisible(resume: ResumeRecord, key: string): boolean {
   const sectionMeta = resume['sectionMeta'];
   if (Array.isArray(sectionMeta)) {
     for (const meta of sectionMeta) {
@@ -329,8 +368,8 @@ function isSectionVisible(resume: Record<string, any>, key: string): boolean {
 /**
  * Get rendered content (respecting section visibility)
  */
-function getRenderedContent(resume: Record<string, any>): Record<string, any> {
-  const content: Record<string, any> = {};
+function getRenderedContent(resume: ResumeRecord): ResumeRecord {
+  const content: ResumeRecord = {};
   
   for (const [key, value] of Object.entries(resume)) {
     if (key !== 'sectionMeta' && isSectionVisible(resume, key)) {
@@ -340,10 +379,10 @@ function getRenderedContent(resume: Record<string, any>): Record<string, any> {
   
   // Handle condensed work entries
   if (Array.isArray(content['workExperience'])) {
-    content['workExperience'] = content['workExperience'].map((entry: any) => {
-      if (entry?.condensed) {
-        const { title, company, years } = entry;
-        return { title, company, years };
+    content['workExperience'] = content['workExperience'].map((entry) => {
+      const e = entry as { condensed?: boolean; title?: string; company?: string; years?: string } | undefined;
+      if (e?.condensed) {
+        return { title: e.title, company: e.company, years: e.years };
       }
       return entry;
     });
@@ -351,7 +390,7 @@ function getRenderedContent(resume: Record<string, any>): Record<string, any> {
   
   // Handle custom sections
   if (content['customSections'] && typeof content['customSections'] === 'object') {
-    const visibleCustom: Record<string, any> = {};
+    const visibleCustom: ResumeRecord = {};
     for (const [key, value] of Object.entries(content['customSections'])) {
       if (isSectionVisible(resume, key)) {
         visibleCustom[key] = value;
@@ -368,8 +407,8 @@ function getRenderedContent(resume: Record<string, any>): Record<string, any> {
  * Checks how many required/preferred skills from JD appear in resume
  */
 function computeSkillsCoverage(
-  resume: Record<string, any>,
-  jobKeywords: Record<string, any>,
+  resume: ResumeRecord,
+  jobKeywords: ResumeRecord,
   rawText?: string
 ): number | null {
   const jdSkills: string[] = [
@@ -381,7 +420,7 @@ function computeSkillsCoverage(
   if (!canonicalJdSkills.length) return null;
   
   const content = getRenderedContent(resume);
-  const resumeSkills: string[] = (content['additional']?.technicalSkills || []).filter((s: string): s is string => typeof s === 'string');
+  const resumeSkills: string[] = (content['additional']?.technicalSkills || []).filter((s: unknown): s is string => typeof s === 'string');
   const resumeText = canonicalizeSkillText(rawText || extractAllText(content));
   
   // Canonicalize JD skills and resume skills so variant spellings match
@@ -426,8 +465,8 @@ function getTitleTokens(text: string): Set<string> {
  * 100 = exact title in headline, 75 = in summary, up to 50 for word overlap
  */
 function computeTitleMatch(
-  resume: Record<string, any>,
-  jobKeywords: Record<string, any>
+  resume: ResumeRecord,
+  jobKeywords: ResumeRecord
 ): number | null {
   const role = jobKeywords['role'];
   if (!role || typeof role !== 'string' || !role.trim()) return null;
@@ -461,8 +500,8 @@ function computeTitleMatch(
  * Month+Year ranges. Date format consistency is therefore evaluated within
  * Work Experience, separately from Education graduation years.
  */
-function collectDateStrings(resume: Record<string, any>): string[] {
-  const entries: any[] = [];
+function collectDateStrings(resume: ResumeRecord): string[] {
+  const entries: unknown[] = [];
   const visibleSections = ['workExperience', 'education', 'personalProjects'];
 
   for (const key of visibleSections) {
@@ -481,14 +520,14 @@ function collectDateStrings(resume: Record<string, any>): string[] {
   // Custom sections
   if (resume['customSections'] && typeof resume['customSections'] === 'object') {
     for (const [key, section] of Object.entries(resume['customSections'])) {
-      if (isSectionVisible(resume, key) && section && typeof section === 'object' && Array.isArray((section as any).items)) {
-        entries.push(...(section as any).items);
+      if (isSectionVisible(resume, key) && section && typeof section === 'object' && Array.isArray((section as { items: ChronologyEntry[] }).items)) {
+        entries.push(...(section as { items: ChronologyEntry[] }).items);
       }
     }
   }
 
   return entries
-    .map(e => e?.date || e?.years)
+    .map((e) => (e as { date?: string; years?: string })?.date || (e as { date?: string; years?: string })?.years)
     .filter(value => typeof value === 'string');
 }
 
@@ -496,7 +535,7 @@ function collectDateStrings(resume: Record<string, any>): string[] {
  * Compute date consistency score (0-100) or null
  * Returns share of dates written in the dominant format
  */
-function computeDateConsistency(resume: Record<string, any>): number | null {
+function computeDateConsistency(resume: ResumeRecord): number | null {
   const styleCounts: Record<string, number> = {};
   
   for (const value of collectDateStrings(resume)) {
@@ -527,7 +566,7 @@ function computeDateConsistency(resume: Record<string, any>): number | null {
  * - `skills` lives under `additional.technicalSkills`; visibility is checked
  *   against `additional` so it matches the score breakdown exactly.
  */
-function computeSectionCompleteness(resume: Record<string, any>, rawResumeText?: string): number {
+function computeSectionCompleteness(resume: ResumeRecord, rawResumeText?: string): number {
   const personalInfo = resume['personalInfo'] || {};
   const rawText = rawResumeText ? normalizeResumeText(rawResumeText) : '';
   // Allow raw-text regex fallback so split PDF contact lines (e.g. "City |
@@ -590,7 +629,7 @@ function computeSectionCompleteness(resume: Record<string, any>, rawResumeText?:
  * structured fields, so Indian location fallbacks like "Chhatarpur M.P. , India."
  * are always detected from the complete document text.
  */
-function computeContactEssentials(resume: Record<string, any>, rawText?: string, pdfLinkUrls?: string[]): number {
+function computeContactEssentials(resume: ResumeRecord, rawText?: string, pdfLinkUrls?: string[]): number {
   const personalInfo = resume['personalInfo'] || {};
   const text = (rawText ? normalizeResumeText(rawText) : extractAllText(resume)).toLowerCase();
   // Link-annotation URLs extracted from the PDF (clickable LinkedIn / GitHub / Portfolio text
@@ -651,7 +690,7 @@ function logicalBulletStats(bullets: string[]): { total: number; withMetrics: nu
  * supplied, bullet counting uses those logical bullets instead of raw physical
  * line splits, keeping Home scoring identical to export.
  */
-function computeParseabilityStats(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): ParseabilityStats {
+function computeParseabilityStats(resume: ResumeRecord, rawText?: string, logicalBullets?: string[]): ParseabilityStats {
   const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
   
@@ -668,7 +707,7 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string,
       : 0;
   } else {
     // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
-    const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+    const bulletLines = text.split('\n').filter(line => /^[\s]*[•*-]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
     bulletCount = bulletLines.length;
     bulletsWithMetrics = bulletLines.filter(line => hasQuantifiedMetric(line.replace(/^\s*\d+\.\s+/, ''))).length;
     avgBulletLength = bulletCount > 0
@@ -677,6 +716,7 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string,
   }
   
   // Check for garbled text (excessive special chars, repeated chars, mojibake)
+  // eslint-disable-next-line no-control-regex
   const garbledIndicators = (text.match(/[^\x00-\x7F]/g) || []).length / Math.max(text.length, 1);
   const hasGarbledText = garbledIndicators > 0.15; // >15% non-ASCII
   
@@ -687,7 +727,7 @@ function computeParseabilityStats(resume: Record<string, any>, rawText?: string,
  * Compute parseability & readability score (0-100)
  * Text extraction quality, bullet structure, length sanity, no garbled text
  */
-function computeParseabilityReadability(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): number {
+function computeParseabilityReadability(resume: ResumeRecord, rawText?: string, logicalBullets?: string[]): number {
   const { wordCount, bulletCount, bulletsWithMetrics, hasGarbledText } = computeParseabilityStats(resume, rawText, logicalBullets);
   
   // Scoring components
@@ -767,7 +807,7 @@ interface ImpactStats {
  * use those logical bullets instead of raw physical line splits, keeping Home
  * scoring identical to export. Cliché and passive-phrase scans remain full-text.
  */
-function computeImpactStats(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): ImpactStats {
+function computeImpactStats(resume: ResumeRecord, rawText?: string, logicalBullets?: string[]): ImpactStats {
   const text = rawText ? normalizeResumeText(rawText) : extractAllText(resume);
   const textLower = text.toLowerCase();
   
@@ -787,11 +827,11 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string, logic
     }
   } else {
     // Bullet detection — matches MS-Word-normalized `•` plus -, *, and numbered lists.
-    const bulletLines = text.split('\n').filter(line => /^[\s]*[•\-\*]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
+    const bulletLines = text.split('\n').filter(line => /^[\s]*[•*-]\s/.test(line.trim()) || /^[\s]*\d+\.\s/.test(line.trim()));
     totalBullets = bulletLines.length;
     quantifiedBullets = bulletLines.filter(line => hasQuantifiedMetric(line.replace(/^\s*\d+\.\s+/, ''))).length;
     bulletLines.forEach(line => {
-      const trimmed = line.trim().replace(/^[•\-\*]\s*/, '').replace(/^\d+\.\s*/, '');
+      const trimmed = line.trim().replace(/^[•*-]\s*/, '').replace(/^\d+\.\s*/, '');
       const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[.,;:]$/, '');
       if (firstWord && isStrongActionVerb(firstWord)) strongActionVerbs++;
       if (firstWord) firstVerbs.push(firstWord);
@@ -826,7 +866,7 @@ function computeImpactStats(resume: Record<string, any>, rawText?: string, logic
  * Compute impact & language quality score (0-100)
  * Quantified results, action verbs, low cliché density
  */
-function computeImpactLanguageQuality(resume: Record<string, any>, rawText?: string, logicalBullets?: string[]): number {
+function computeImpactLanguageQuality(resume: ResumeRecord, rawText?: string, logicalBullets?: string[]): number {
   const { quantifiedBullets, totalBullets, strongActionVerbs, clicheCount, passivePhraseCount, repeatedVerbCount } = computeImpactStats(resume, rawText, logicalBullets);
   
   // Scoring
@@ -929,7 +969,7 @@ function parseDateRange(dateStr: string): { startYear: number; endYear: number; 
 /**
  * Validate date chronology and collect issues
  */
-function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date_issues'] {
+function validateDateChronology(resume: ResumeRecord): ATSBreakdown['date_issues'] {
   const currentYear = new Date().getFullYear();
   const maxFutureYear = currentYear + 4; // Allow expected graduation up to 4 years ahead
   
@@ -1045,11 +1085,11 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
   // Custom sections
   if (resume['customSections'] && typeof resume['customSections'] === 'object') {
     for (const [key, section] of Object.entries(resume['customSections'])) {
-      if (!isSectionVisible(resume, key) || !section || typeof section !== 'object' || !Array.isArray((section as any).items)) continue;
+      if (!isSectionVisible(resume, key) || !section || typeof section !== 'object' || !Array.isArray((section as { items: ChronologyEntry[] }).items)) continue;
       
       const label = key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]/g, ' ');
       
-      for (const entry of (section as any).items) {
+      for (const entry of (section as { items: ChronologyEntry[] }).items) {
         if (!entry || typeof entry !== 'object') continue;
         
         const dateStr = entry.date || entry.years;
@@ -1106,11 +1146,11 @@ function validateDateChronology(resume: Record<string, any>): ATSBreakdown['date
 /**
  * Order keywords as the job posting lists them; unknown ones last, A-Z
  */
-function orderKeywordsByPosting(keywords: string[], jobKeywords: Record<string, any>): string[] {
+function orderKeywordsByPosting(keywords: string[], jobKeywords: ResumeRecord): string[] {
   const rank: Record<string, number> = {};
   let rankIndex = 0;
   
-  for (const field of ['required_skills', 'preferred_skills', 'keywords']) {
+  for (const field of ['required_skills', 'preferred_skills', 'keywords'] as const) {
     for (const keyword of jobKeywords[field] || []) {
       if (typeof keyword === 'string') {
         const lower = keyword.toLowerCase();
@@ -1268,8 +1308,8 @@ function generateRecommendations(
  * @returns ATSScoreResult with overall score, breakdown, and recommendations
  */
 export function computeATSScore(
-  refinedResume: Record<string, any>,
-  jobKeywords: Record<string, any>,
+  refinedResume: ResumeRecord,
+  jobKeywords: ResumeRecord,
   keywordMatchPercentage: number | null,
   missingKeywords: string[],
   injectableKeywords: string[],
@@ -1377,9 +1417,9 @@ export function computeATSScore(
       };
     })(),
     date_consistency: (() => {
-      const workExp = Array.isArray(refinedResume['workExperience']) ? refinedResume['workExperience'] : [];
+      const workExp = (Array.isArray(refinedResume['workExperience']) ? refinedResume['workExperience'] : []) as { date?: string; years?: string }[];
       const detectedDates = workExp
-        .map((e) => e?.date || e?.years)
+        .map((e) => e.date || e.years)
         .filter((v): v is string => typeof v === 'string');
       const score = subScores.date_consistency ?? 0;
       const consistent = score >= 100;

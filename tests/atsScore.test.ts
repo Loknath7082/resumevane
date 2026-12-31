@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   computeATSScore,
@@ -13,6 +13,11 @@ import { hasDateInconsistencies } from '../src/lib/analysis/dateNormalizer';
 import { parseResume, getLogicalBullets } from '../src/lib/analysis/resumeParser';
 import { groupPdfItemsIntoLines, reorderTextItemsByColumn } from '@/components/islands/PDFExtractor';
 import { detectSlop, hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../src/lib/algorithms/slopRules';
+
+// The personal Loknath resume PDF is gitignored (never committed). Guard the
+// tests that read it so they run locally where the file exists and skip cleanly
+// on GitHub Actions where it is absent.
+const hasLoknathPdf = existsSync('tests/fixtures/resumes/Loknath_Patel_Resume.pdf');
 
 describe('atsScore - computeATSScore', () => {
   it('normalizes all supported bullets and ligatures and removes counted replacement glyphs', () => {
@@ -671,7 +676,7 @@ B.S. Computer Science, State University (2016 - 2020)
 // Bug 2 - Single source of truth: all four "missing metrics" counts identical
 // ============================================================================
 
-describe('Bug 2 - missing-metrics single source of truth (Loknath_Patel_Resume.pdf)', () => {
+describe.skipIf(!hasLoknathPdf)('Bug 2 - missing-metrics single source of truth (Loknath_Patel_Resume.pdf)', () => {
   const noJd = { role: '', required_skills: [], preferred_skills: [], keywords: [] };
 
   async function parseLoknath() {

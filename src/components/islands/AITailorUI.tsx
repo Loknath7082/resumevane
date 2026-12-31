@@ -34,7 +34,7 @@ interface TailorAPIResponse {
   interviewQuestions?: InterviewQuestion[];
   interviewFacts?: ExtractedFact[];
   tailoredBullets?: TailoredBullet[];
-  diffs?: Array<{ original: string; tailored: string; changes: any[] }>;
+  diffs?: Array<{ original: string; tailored: string; changes: Array<{ type: 'added' | 'removed' | 'unchanged'; value: string }> }>;
   applicationPack?: ApplicationPack;
   credits?: number;
   error?: string;
@@ -99,7 +99,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   const [interviewQuestions, setInterviewQuestions] = useState<InterviewQuestion[]>([]);
   const [extractedFacts, setExtractedFacts] = useState<ExtractedFact[]>([]);
   const [tailoredBullets, setTailoredBullets] = useState<TailoredBullet[]>([]);
-  const [diffs, setDiffs] = useState<Array<{ original: string; tailored: string; changes: any[] }>>([]);
+  const [diffs, setDiffs] = useState<Array<{ original: string; tailored: string; changes: Array<{ type: 'added' | 'removed' | 'unchanged'; value: string }> }>>([]);
   const [acceptedIndices, setAcceptedIndices] = useState<number[]>([]);
   const [rejectedIndices, setRejectedIndices] = useState<number[]>([]);
   const [applicationPack, setApplicationPack] = useState<ApplicationPack | null>(null);
@@ -108,7 +108,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [showPassModal, setShowPassModal] = useState(false);
-  const [receivedPass, setReceivedPass] = useState<{ pass: string; hash: string; credits: number } | null>(null);
+  const [receivedPass] = useState<{ pass: string; hash: string; credits: number } | null>(null);
   
   // New state for Full Application Kit
   const [coverLetter, setCoverLetter] = useState<CoverLetter | null>(null);
@@ -141,24 +141,12 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
     loadPass();
   }, [onPaymentSuccess]);
 
-  // Handle payment success - show MagicPassModal
-  const handlePaymentSuccess = useCallback((pass: string, hash: string, newCredits: number) => {
-    setReceivedPass({ pass, hash, credits: newCredits });
-    setShowPassModal(true);
-    setCredits(newCredits);
-  }, []);
-
-  // Get Turnstile token
-  const getTurnstileToken = useCallback(async () => {
-    return turnstileToken;
-  }, [turnstileToken]);
-
   // API call helper
-  const callTailorAPI = useCallback(async (body: any): Promise<TailorAPIResponse> => {
+  const callTailorAPI = useCallback(async (body: Record<string, unknown>): Promise<TailorAPIResponse> => {
     const passData = await getMagicPass();
     if (!passData) throw new Error('No Magic Pass found');
 
-    if (!body.turnstileToken) throw new Error('Complete verification before continuing.');
+    if (!body['turnstileToken']) throw new Error('Complete verification before continuing.');
     setTurnstileToken('');
     setChallenge(n => n + 1);
     const response = await fetch('/api/ai/tailor', {
@@ -166,7 +154,7 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${passData.pass}`,
-        'cf-turnstile-response': body.turnstileToken || '',
+        'cf-turnstile-response': String(body['turnstileToken'] ?? ''),
       },
       body: JSON.stringify({ ...body, workflowId, turnstileToken: undefined }),
     });

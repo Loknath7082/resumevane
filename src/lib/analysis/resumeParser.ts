@@ -174,11 +174,6 @@ const INDIAN_DEGREE_KEYWORDS = [
 
 // Text Processing Utilities
 
-
-function normalizeText(text: string): string {
-  return text.trim().replace(/\s+/g, ' ');
-}
-
 function hasLetter(text: string): boolean {
   return /[a-zA-Z]/.test(text);
 }
@@ -810,7 +805,7 @@ function isNonNameWord(text: string): boolean {
 }
 
 const NAME_FEATURE_SETS: FeatureSet[] = [
-  [(item) => item.text.match(/^[a-zA-Z\s\.]+$/), 3, true],
+  [(item) => item.text.match(/^[a-zA-Z\s.]+$/), 3, true],
   [(item) => item.isBold, 2],
   [(item) => item.isUpperCase, 2],
   [(item) => isNonNameWord(item.text), -4],
@@ -950,7 +945,7 @@ const DEGREES = [
 
 function hasDegree(item: TextItem): boolean {
   return DEGREES.some(degree => item.text.includes(degree)) ||
-    /[ABM][A-Z\.]/.test(item.text); // Match AA, B.S., MBA, etc.
+    /[ABM][A-Z.]/.test(item.text); // Match AA, B.S., MBA, etc.
 }
 
 function matchGPA(item: TextItem): RegExpMatchArray | null {
@@ -958,7 +953,7 @@ function matchGPA(item: TextItem): RegExpMatchArray | null {
 }
 
 function matchCGPA(item: TextItem): RegExpMatchArray | null {
-  return item.text.match(/(?:CGPA|GPA|Percentage)\s*[:\-]?\s*[0-9]\.?\d*/i);
+  return item.text.match(/(?:CGPA|GPA|Percentage)\s*[:-]?\s*[0-9]\.?\d*/i);
 }
 
 function matchGrade(item: TextItem): RegExpMatchArray | null {
@@ -1280,7 +1275,6 @@ function isEntryTitleLine(
     if (words > 12 && (/\.\s+[A-Z]/.test(trimmed) || /[.!?]$/.test(trimmed))) return false;
     const firstWords = trimmed.split(/\s+/).slice(0, 4).join(' ');
     const hasJobTitle = JOB_TITLES.some((j) => new RegExp(`\\b${j.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(firstWords));
-    const hasYear = /\b(19|20)\d{2}\b/.test(trimmed);
     const hasDateRange = DATE_RANGE_RE.test(trimmed);
     // A short line that is just a date range is never a role title.
     if (hasDateRange && !trimmed.replace(DATE_RANGE_RE, '').replace(/[()]/g, '').trim()) return false;
@@ -1391,7 +1385,7 @@ function extractLeadingTitle(infoText: string): string {
   // Cut at " at " (role at company)
   const atIdx = cut.search(/\s+at\s+/i);
   if (atIdx !== -1) cut = cut.slice(0, atIdx);
-  return cut.trim().replace(/[|,]\s*$/, '').replace(/[\s\(\)]+$/, '').trim();
+  return cut.trim().replace(/[|,]\s*$/, '').replace(/[\s()]+$/, '').trim();
 }
 
 /**

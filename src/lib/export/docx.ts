@@ -128,7 +128,7 @@ export async function generateResumeDOCX(
   // Header: name
   push(new Paragraph({
     children: [new TextRun({ text: data.name || 'Your Name', bold: true, size: ts.name.size * 2, color: ts.name.color, smallCaps: ts.name.caps })],
-    alignment: nameAlign as any,
+    alignment: nameAlign,
     spacing: { after: 60, before: 0 },
   }));
 
@@ -147,15 +147,8 @@ export async function generateResumeDOCX(
         contactChildren.push(new TextRun({ text: ' | ', size: ts.contact.size * 2, color: ts.contact.color }));
       }
     });
-    push(new Paragraph({ children: contactChildren, alignment: contactAlign as any, spacing: { after: 180 } }));
+    push(new Paragraph({ children: contactChildren, alignment: contactAlign, spacing: { after: 180 } }));
   }
-
-  const sectionDivider = (color: string) =>
-    new Paragraph({
-      children: [new TextRun({ text: '', size: 2, color })],
-      spacing: { after: 80, before: 20 },
-      border: { bottom: { sz: 4, space: 4, color } },
-    });
 
   const heading = (text: string) =>
     new Paragraph({
@@ -168,17 +161,10 @@ export async function generateResumeDOCX(
   const body = (text: string) =>
     new Paragraph({ text, spacing: sectionStyle });
 
-  const boldTitle = (text: string) =>
-    new Paragraph({
-      children: [new TextRun({ text, bold: true, size: ts.title.size * 2, color: ts.title.color })],
-      keepNext: true,
-      spacing: { after: 40, before: 120 },
-    });
-
   const dated = (text: string) =>
     new Paragraph({
       children: [new TextRun({ text, size: runSize - 2, color: ts.date.color, italics: ts.date.italic })],
-      alignment: ts.date.align as any,
+      alignment: ts.date.align,
       spacing: { after: cfg.spacing / 2 },
     });
 
@@ -228,7 +214,7 @@ export async function generateResumeDOCX(
                 children: line1,
                 keepNext: true,
                 spacing: { after: 40, before: 120 },
-                tabStops: [{ position: ps.width - cfg.margin - cfg.margin, type: 'right', leader: 'none' } as any],
+                tabStops: [{ position: ps.width - cfg.margin - cfg.margin, type: 'right', leader: 'none' }],
               }));
             }
             // Line 2: school.

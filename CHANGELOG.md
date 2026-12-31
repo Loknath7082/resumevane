@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ExportBox async PDF generation with proper await
 - Missing type declarations for file-saver, pdfmake, pdfkit
 
+### Fixed
+- Security hardening (Stage 3B): trust `CF-Connecting-IP` only for the client IP, real Razorpay `rawBody` logging in webhook audit, three defense-in-depth response headers, `acceptedBullets` capped at 100, and atomic Hold + Refund credit deduction.
+- CI green: scoped ESLint flat config to `**/*.{ts,tsx}` (eliminated `.astro` parsing errors), removed unused imports/vars, replaced `no-explicit-any` with proper types, and skipped personal-resume PDF tests when the fixture is absent.
+- Date: 2026-12-31
+
 ### Added (Plan 02-06: Turnstile + Rate Limiter)
 - Rate limiting middleware enforcing 6 req/min per Magic Pass via Cloudflare RATE_LIMITER binding
 - TurnstileWidget React Island (src/components/islands/TurnstileWidget.tsx) with client:visible hydration

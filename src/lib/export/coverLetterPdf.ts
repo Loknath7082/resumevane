@@ -76,7 +76,7 @@ export function buildCoverLetterDocDefinition(
     year: 'numeric',
   });
 
-  const content: any[] = [];
+  const content: Record<string, unknown>[] = [];
 
   // Candidate header (name + contact)
   content.push({ text: candidateData.name, style: 'candidateName' });

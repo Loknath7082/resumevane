@@ -175,9 +175,26 @@ interface PdfjsModule {
         commonObjs: { get: (name: string) => unknown };
       }>
     }>
+    destroy: () => void;
   };
   GlobalWorkerOptions: { workerSrc: string; isEvalSupported?: boolean };
 }
+
+interface PdfPage {
+  getTextContent: () => Promise<{ items: unknown[] }>;
+  getOperatorList: () => Promise<unknown>;
+  commonObjs: { get: (name: string) => unknown };
+  getAnnotations?: () => Promise<unknown[]>;
+  getViewport?: (opts: { scale: number }) => { width: number };
+}
+
+interface PdfDocument {
+  numPages: number;
+  getPage: (pageNum: number) => Promise<PdfPage>;
+  destroy: () => void;
+}
+
+type PdfLinkAnnotation = { subtype?: string; url?: string };
 
 interface MammothModule {
   extractRawText: (input: { arrayBuffer: ArrayBuffer }) => Promise<{
@@ -522,11 +539,11 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         // task on timeout so malformed PDFs cannot hang the tab.
         // H-2: disableJavaScript:true blocks embedded PDF JavaScript (XSS vector).
         const loadingTask = pdfjs.getDocument({ data: arrayBuffer, disableJavaScript: true });
-        let pdf: any;
+        let pdf!: PdfDocument;
         try {
-          pdf = await withTimeout(loadingTask.promise, PDF_TIMEOUT_MS);
+          pdf = (await withTimeout(loadingTask.promise, PDF_TIMEOUT_MS)) as PdfDocument;
         } catch (err) {
-          try { (loadingTask as any).destroy(); } catch { }
+          try { loadingTask.destroy(); } catch (_e) { void _e; }
           throw err;
         }
 
@@ -547,18 +564,18 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
           // F-07: Guard each page extraction with the 25s timeout; destroy pdf
           // on timeout so a slow/malformed page cannot hang the tab.
-          let page: any;
+          let page!: PdfPage;
           try {
-            page = await withTimeout(pdf.getPage(pageNum), PDF_TIMEOUT_MS);
+            page = (await withTimeout(pdf.getPage(pageNum), PDF_TIMEOUT_MS)) as PdfPage;
           } catch (err) {
-            try { pdf.destroy(); } catch { }
+            try { pdf.destroy(); } catch (_e) { void _e; }
             throw err;
           }
-          let textContent: any;
+          let textContent: { items: unknown[] };
           try {
-            textContent = await withTimeout(page.getTextContent(), PDF_TIMEOUT_MS);
+            textContent = (await withTimeout(page.getTextContent(), PDF_TIMEOUT_MS)) as { items: unknown[] };
           } catch (err) {
-            try { pdf.destroy(); } catch { }
+            try { pdf.destroy(); } catch (_e) { void _e; }
             throw err;
           }
 
@@ -576,17 +593,21 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
           // Extract clickable Link annotation URLs from this page (pdfjs-dist).
           // Only http(s) URLs are kept; javascript:// and other schemes are ignored.
           try {
-            const annotations = await withTimeout(page.getAnnotations?.(), PDF_TIMEOUT_MS);
-            if (Array.isArray(annotations)) {
-              for (const annot of annotations) {
-                if (
-                  annot &&
-                  typeof annot === 'object' &&
-                  (annot as any).subtype === 'Link' &&
-                  typeof (annot as any).url === 'string' &&
-                  /^https?:\/\//i.test((annot as any).url)
-                ) {
-                  pdfLinkUrls.push((annot as any).url);
+            const annotationsPromise = page.getAnnotations?.();
+            if (annotationsPromise) {
+              const annotations = await withTimeout(annotationsPromise, PDF_TIMEOUT_MS);
+              if (Array.isArray(annotations)) {
+                for (const annot of annotations) {
+                  const pdfLink = annot as PdfLinkAnnotation;
+                  if (
+                    pdfLink &&
+                    typeof pdfLink === 'object' &&
+                    pdfLink.subtype === 'Link' &&
+                    typeof pdfLink.url === 'string' &&
+                    /^https?:\/\//i.test(pdfLink.url)
+                  ) {
+                    pdfLinkUrls.push(pdfLink.url);
+                  }
                 }
               }
             }

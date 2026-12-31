@@ -64,7 +64,7 @@ const COMPANY_INDICATORS = [
 ];
 
 function normalizeText(text: string): string {
-  return text.toLowerCase().replace(/[•\-\*·]/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.toLowerCase().replace(/[•*·-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function cleanRolePrefix(role: string): string {
@@ -264,15 +264,15 @@ function capitalizeCompany(company: string): string {
 
 function extractJobId(text: string): string | null {
   const patterns = [
-    /job\s*(?:id|number|code|ref|reference)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /requisition\s*(?:id|number|code)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /req\s*(?:id|number|code)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /position\s*(?:id|number)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /opening\s*(?:id|number)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /vacancy\s*(?:id|number)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /reference\s*(?:id|number|code)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /application\s*(?:id|number)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
-    /tracking\s*(?:id|number)\s*[:#\-]\s*([A-Z0-9\-_]{4,30})/gi,
+    /job\s*(?:id|number|code|ref|reference)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /requisition\s*(?:id|number|code)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /req\s*(?:id|number|code)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /position\s*(?:id|number)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /opening\s*(?:id|number)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /vacancy\s*(?:id|number)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /reference\s*(?:id|number|code)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /application\s*(?:id|number)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
+    /tracking\s*(?:id|number)\s*[:#-]\s*([-A-Z0-9_]{4,30})/gi,
     /job\s*id\s*[:#]\s*([A-Z0-9]{6,20})/gi,
     /job\s*id\s*[:#]\s*(\d{8,12})/gi,
   ];
