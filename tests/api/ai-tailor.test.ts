@@ -1,4 +1,15 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { POST } from '../../src/pages/api/ai/tailor';
+import { callAIProvider } from '../../src/lib/ai/client';
+import { generateMagicPass } from '../../src/lib/crypto/magicPass';
+
+vi.mock('../../src/lib/ai/client', async (importOriginal) => ({
+  ...await importOriginal(),
+  callAIProvider: vi.fn(),
+}));
 
 // Mock D1 database
 const createMockDB = () => ({
@@ -187,5 +198,142 @@ describe('POST /api/ai/tailor', () => {
 
     expect(refundExecuted).toBe(true);
     expect(refundBoundKey).toBe('token-hash');
+  });
+});
+
+describe('Atomic hold + refund (F-01)', () => {
+  const makeDB = () => {
+    const db = new DatabaseSync(':memory:');
+    for (const file of readdirSync('migrations').sort()) {
+      db.exec(readFileSync(`migrations/${file}`, 'utf8'));
+    }
+    return db;
+  };
+
+  const makeLocals = (db: DatabaseSync) => {
+    const DB = {
+      prepare: (sql: string) => ({
+        bind: (...args: unknown[]) => ({
+          first: () => db.prepare(sql).get(...args),
+          run: () => db.prepare(sql).run(...args),
+        }),
+      }),
+    };
+    return { runtime: { env: { DB } }, turnstileVerified: true };
+  };
+
+  const makeKitBody = (workflowId: string) => ({
+    resume: '- Created reports\n- Tested apps',
+    jd: 'Reporting',
+    tone: 'junior' as const,
+    workflowId,
+    facts: [{ questionId: 'a', fact: '3 reports' }],
+    acceptedBullets: [{
+      original: 'Created reports', tailored: 'Built 3 reports', actionVerb: 'Built',
+      metric: '3', context: '', outcome: '',
+    }],
+    generateKit: true,
+  });
+
+  const fullOutput = {
+    tailoredBullets: [{ original: 'Created reports', tailored: 'Built 3 reports', actionVerb: 'Built', metric: '3', context: '', outcome: '' }],
+    humanizedVersion: '- Built 3 reports\n- Tested apps',
+    toneProfile: 'junior',
+    credits: 0,
+    coverLetter: { greeting: 'Hi', paragraphs: ['Reports'], signOff: 'Bye', fullText: 'Reports' },
+    interviewPrep: Array(5).fill({ question: 'Why?', focusArea: 'Reports', talkingPoints: ['a', 'b'] }),
+    applicationEmail: { subject: 'Job', body: 'Hi' },
+  };
+
+  const kitContext = (locals: any, pass: string, body: object) => ({
+    locals,
+    request: new Request('https://example.org/', {
+      method: 'POST', headers: { Authorization: `Bearer ${pass}` }, body: JSON.stringify(body),
+    }),
+  }) as any;
+
+  it('1 credit: two concurrent generateKit requests allow only 1 AI call (second gets 409)', async () => {
+    const db = makeDB();
+    const { pass, hash } = await generateMagicPass();
+    db.prepare(`INSERT INTO passes(token_hash, credits, expires_at) VALUES (?, 1, datetime(\'now\', \'+1 year\'))`).run(hash);
+    const locals = makeLocals(db);
+
+    const ai = vi.mocked(callAIProvider);
+    ai.mockResolvedValue({ choices: [{ message: { role: 'assistant', content: JSON.stringify(fullOutput) }, finish_reason: 'stop' }] });
+
+    const workflowId = crypto.randomUUID();
+    const body = makeKitBody(workflowId);
+
+    const [r1, r2] = await Promise.all([
+      POST(kitContext(locals, pass, body)),
+      POST(kitContext(locals, pass, { ...body })),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    // Exactly one request succeeds; the other is rejected because credits are exhausted.
+    expect(statuses.filter(s => s === 200)).toHaveLength(1);
+    const rejected = statuses.filter(s => s !== 200);
+    expect(rejected).toHaveLength(1);
+    expect([402, 409]).toContain(rejected[0]);
+    // Only one AI call may be made with a single credit.
+    expect(ai).toHaveBeenCalledTimes(1);
+
+    const credits = db.prepare('SELECT credits FROM passes WHERE token_hash = ?').get(hash) as { credits: number };
+    expect(credits.credits).toBe(0);
+    db.close();
+  });
+
+  it('AI failure after hold: credit refunded and hold row removed so user can retry', async () => {
+    const db = makeDB();
+    const { pass, hash } = await generateMagicPass();
+    db.prepare(`INSERT INTO passes(token_hash, credits, expires_at) VALUES (?, 1, datetime(\'now\', \'+1 year\'))`).run(hash);
+    const locals = makeLocals(db);
+
+    const ai = vi.mocked(callAIProvider);
+    ai.mockRejectedValue(new Error('AI provider exploded'));
+
+    const workflowId = crypto.randomUUID();
+    const body = makeKitBody(workflowId);
+
+    const r1 = await POST(kitContext(locals, pass, body));
+    expect(r1.status).toBe(500);
+
+    // Credit restored
+    const creditsAfter = db.prepare('SELECT credits FROM passes WHERE token_hash = ?').get(hash) as { credits: number };
+    expect(creditsAfter.credits).toBe(1);
+
+    // Hold row removed so the workflow can be retried
+    const hold = db.prepare('SELECT 1 FROM completed_kits WHERE token_hash = ? AND workflow_id = ?').get(hash, workflowId);
+    expect(hold).toBeUndefined();
+
+    // Retry succeeds
+    ai.mockResolvedValue({ choices: [{ message: { role: 'assistant', content: JSON.stringify(fullOutput) }, finish_reason: 'stop' }] });
+    const r2 = await POST(kitContext(locals, pass, body));
+    expect(r2.status).toBe(200);
+
+    db.close();
+  });
+
+  it('0-credit pass with generateKit: false returns 402 without calling AI', async () => {
+    vi.clearAllMocks();
+    const db = makeDB();
+    const { pass, hash } = await generateMagicPass();
+    db.prepare(`INSERT INTO passes(token_hash, credits, expires_at) VALUES (?, 0, datetime(\'now\', \'+1 year\'))`).run(hash);
+    const locals = makeLocals(db);
+
+    const ai = vi.mocked(callAIProvider);
+    ai.mockResolvedValue({ choices: [{ message: { role: 'assistant', content: JSON.stringify({ tailoredBullets: [], toneProfile: 'junior', humanizedVersion: 'x', credits: 0 }) }, finish_reason: 'stop' }] });
+
+    const body = {
+      resume: '- Created reports\n- Tested apps',
+      jd: 'Reporting',
+      tone: 'junior' as const,
+      workflowId: crypto.randomUUID(),
+    };
+
+    const res = await POST(kitContext(locals, pass, body));
+    expect(res.status).toBe(402);
+    expect(ai).not.toHaveBeenCalled();
+    db.close();
   });
 });

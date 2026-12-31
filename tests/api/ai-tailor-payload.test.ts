@@ -1,8 +1,36 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { POST } from '../../src/pages/api/ai/tailor';
 
 describe('POST /api/ai/tailor - Payload Caps', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  const makeBullet = (i: number) => ({
+    original: `Original ${i}`,
+    tailored: `Tailored ${i}`,
+    actionVerb: 'Built',
+    metric: '3',
+    context: '',
+    outcome: '',
+  });
+
+  const mockDB = { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({ success: true }) }) }) };
+  const post = (body: object) => POST({ request: new Request('https://example.org/api/ai/tailor', {
+    method: 'POST', body: JSON.stringify(body),
+  }), locals: { runtime: { env: { DB: mockDB } }, turnstileVerified: true, authResult: { success: true, tokenHash: 'hash-1' } } } as any);
+
+  it('rejects >100 acceptedBullets with HTTP 400', async () => {
+    const acceptedBullets = Array.from({ length: 101 }, (_, i) => makeBullet(i));
+    const response = await post({ resume: '- Built things', jd: 'JD', tone: 'junior', acceptedBullets });
+    expect(response.status).toBe(400);
+  });
+
+  it('accepts exactly 100 acceptedBullets (not rejected by the array cap)', async () => {
+    const acceptedBullets = Array.from({ length: 100 }, (_, i) => makeBullet(i));
+    const response = await post({ resume: '- Built things', jd: 'JD', tone: 'junior', acceptedBullets });
+    // Schema cap passes; any non-400 status confirms >100 is the rejection boundary.
+    expect(response.status).not.toBe(400);
   });
 
   it('resume > 15KB returns 413', async () => {

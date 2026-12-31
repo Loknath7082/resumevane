@@ -145,9 +145,8 @@ const turnstile = defineMiddleware(async (context: APIContext, next: MiddlewareN
     });
   }
 
-  const remoteip = context.request.headers.get('CF-Connecting-IP') || 
-                   context.request.headers.get('X-Forwarded-For') || 
-                   'unknown';
+  // Use CF-Connecting-IP only; X-Forwarded-For is client-supplied and spoofable.
+  const remoteip = context.request.headers.get('CF-Connecting-IP') || 'unknown';
 
   const formData = new FormData();
   formData.append('secret', secret);
@@ -222,10 +221,10 @@ const rateLimit = defineMiddleware(async (context: APIContext, next: MiddlewareN
     return next();
   }
 
-  // F-04: Use pass hash as rate limit key, fall back to IP for unauthenticated requests
+  // F-04: Use pass hash as rate limit key, fall back to IP for unauthenticated requests.
+  // Use CF-Connecting-IP only; X-Forwarded-For is client-supplied and spoofable.
   const cfConnectingIp = context.request.headers.get('CF-Connecting-IP');
-  const xForwardedFor = context.request.headers.get('X-Forwarded-For');
-  const remoteIp = cfConnectingIp || xForwardedFor || 'unknown';
+  const remoteIp = cfConnectingIp || 'unknown';
   const rateLimitKey = passHash ? `pass:${passHash}` : `ip:${remoteIp}`;
 
   const { success } = await rateLimiter.limit({ 

@@ -92,7 +92,8 @@ export async function handleWebhook(request: Request, locals: any): Promise<Resp
   }
 
   // Keep retries possible until the activation trigger succeeds. Omit payer data.
-  await recordPayment(DB, paymentId, orderId, status === 'captured' ? 'pending' : status, '{}');
+  // Store the real raw webhook body for audit (not a placeholder).
+  await recordPayment(DB, paymentId, orderId, status === 'captured' ? 'pending' : status, rawBody);
   
   // Handle payment status
   if (status === 'captured') {
