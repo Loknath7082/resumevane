@@ -90,22 +90,22 @@ const SUB_SCORE_LABELS: Record<string, string> = {
   title_match: 'Title Match',
 };
 
-// Experience level options shown in the inline "Change" selector.
-const LEVEL_OPTIONS: Array<{
-  value: 'fresher' | 'junior' | 'mid' | 'senior' | 'lead';
+// Experience level options rendered in the native <select> dropdown.
+const LEVEL_SELECT_OPTIONS: Array<{
+  value: 'junior' | 'mid' | 'senior' | 'lead';
   label: string;
 }> = [
-  { value: 'junior', label: 'Junior 0–2 Years' },
-  { value: 'mid', label: 'Mid-Level 3–5 Years' },
-  { value: 'senior', label: 'Senior 6+ Years' },
+  { value: 'junior', label: 'Junior (0–2 Years)' },
+  { value: 'mid', label: 'Mid-Level (3–5 Years)' },
+  { value: 'senior', label: 'Senior (6+ Years)' },
   { value: 'lead', label: 'Lead / Staff' },
 ];
 
 const LEVEL_LABELS: Record<'fresher' | 'junior' | 'mid' | 'senior' | 'lead', string> = {
   fresher: 'Fresher (0 years)',
-  junior: 'Junior 0–2 Years',
-  mid: 'Mid-Level 3–5 Years',
-  senior: 'Senior 6+ Years',
+  junior: 'Junior (0–2 Years)',
+  mid: 'Mid-Level (3–5 Years)',
+  senior: 'Senior (6+ Years)',
   lead: 'Lead / Staff',
 };
 
@@ -189,7 +189,6 @@ export function Workspace() {
   const [generatedPrompt, setGeneratedPrompt] = useState('');
   useEffect(() => setGeneratedPrompt(''), [outputText, jdText, jdInputForKeywords]);
   const [experienceLevel, setExperienceLevel] = useState<'fresher' | 'junior' | 'mid' | 'senior' | 'lead'>('junior');
-  const [showLevelSelector, setShowLevelSelector] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [promptFeedback, setPromptFeedback] = useState<string | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -398,13 +397,15 @@ export function Workspace() {
     );
   }, [workspaceResume, resumeText, effectiveJdTextForScore, jdMetadata.role, matchedKeywords, missingKeywords, resumeLinkUrls]);
 
-  // Generate smart prompt
-  const handleGeneratePrompt = useCallback(() => {
+  // Generate smart prompt. When `nextLevel` is passed (e.g. from the dropdown)
+  // it is used instead of the current state so the prompt regenerates immediately.
+  const handleGeneratePrompt = useCallback((nextLevel?: typeof experienceLevel) => {
     if (!resumeText.trim()) return;
 
+    const level = nextLevel ?? experienceLevel;
     const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
-    setGeneratedPrompt(buildFreePrompt(outputText, effectiveJdText, experienceLevel,
+    setGeneratedPrompt(buildFreePrompt(outputText, effectiveJdText, level,
       matchedKeywords.map(m => m.keyword), slopSignals,
       atsScore?.breakdown?.parseability_readability.bulletsWithMetrics));
     setPromptCopied(false);
@@ -419,6 +420,15 @@ export function Workspace() {
       }
     }, 0);
   }, [resumeText, outputText, jdText, jdInputForKeywords, matchedKeywords, slopSignals, experienceLevel, atsScore]);
+
+  // Pick a level from the native dropdown and regenerate the prompt immediately.
+  const handleLevelChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
+    const level = e.target.value as typeof experienceLevel;
+    setExperienceLevel(level);
+    if (resumeText.trim()) {
+      handleGeneratePrompt(level);
+    }
+  }, [handleGeneratePrompt]);
 
   // Run effects
   useEffect(() => {
@@ -1585,48 +1595,23 @@ export function Workspace() {
                   Copy this prompt and paste it into ChatGPT, Gemini, or Claude to get tailored resume bullets for free. No payment needed.
                 </p>
 
-                {/* Experience Level - shows as pill from Step 2 with Change toggle */}
+                {/* Experience Level — native <select> dropdown, no toggle button or pill row */}
                 <div className="space-y-3 p-4 bg-[var(--rv-subtle)] dark:bg-[var(--rv-card-elevated)] rounded-lg">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <h4 className="font-medium text-[var(--rv-ink)]">Experience Level</h4>
-                    <button
-                      type="button"
-                      onClick={() => setShowLevelSelector(prev => !prev)}
-                      className="btn-secondary text-sm px-3 py-1.5 min-h-[36px] whitespace-nowrap"
+                    <select
+                      id="experience-level"
+                      aria-label="Experience level"
+                      value={experienceLevel}
+                      onChange={handleLevelChange}
+                      className="flex-1 bg-white border border-zinc-200 rounded-lg h-10 px-3 text-sm text-zinc-900"
                     >
-                      Change
-                    </button>
-                    {showLevelSelector && (
-                      <div className="mt-2 inline-flex gap-1" role="radiogroup" aria-label="Experience level">
-                        {LEVEL_OPTIONS.map((level) => (
-                          <button
-                            key={level.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={experienceLevel === level.value}
-                            onClick={() => {
-                              setExperienceLevel(level.value);
-                              setShowLevelSelector(false);
-                              // Update the generated AI prompt immediately when a level is picked.
-                              if (resumeText.trim()) {
-                                const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
-                                setGeneratedPrompt(buildFreePrompt(outputText, effectiveJdText, level.value,
-                                  matchedKeywords.map(m => m.keyword), slopSignals,
-                                  atsScore?.breakdown?.parseability_readability.bulletsWithMetrics));
-                                setPromptCopied(false);
-                              }
-                            }}
-                            className={`text-xs font-medium rounded-full border px-3 py-1.5 whitespace-nowrap transition-colors ${
-                              experienceLevel === level.value
-                                ? 'bg-[var(--rv-ink)] text-[var(--rv-on-action)] border-[var(--rv-ink)]'
-                                : 'bg-[var(--rv-card)] border-[var(--rv-border)] text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] hover:text-[var(--rv-ink)]'
-                            }`}
-                          >
-                            {level.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                      {LEVEL_SELECT_OPTIONS.map((level) => (
+                        <option key={level.value} value={level.value}>
+                          {level.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)] border border-[var(--rv-border)] rounded-full">
                     <svg className="w-4 h-4 shrink-0 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1686,7 +1671,7 @@ export function Workspace() {
                 </div>
 
                 <button
-                  onClick={handleGeneratePrompt}
+                  onClick={() => handleGeneratePrompt()}
                   disabled={!resumeText.trim()}
                   className="btn-primary w-full mt-3"
                 >

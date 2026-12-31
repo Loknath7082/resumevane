@@ -23,7 +23,7 @@ function loadResumeAndOpenTailor() {
 }
 
 describe('Experience Level selector', () => {
-  it('toggles the inline selector on Change, selects another level, and updates the generated prompt immediately', () => {
+  it('selects senior from the native dropdown and regenerates the prompt immediately', () => {
     render(<Workspace />);
     loadResumeAndOpenTailor();
 
@@ -31,14 +31,10 @@ describe('Experience Level selector', () => {
     const before = (screen.getByLabelText(/Generated prompt/i) as HTMLTextAreaElement).value;
     expect(before).toContain('Experience Level: junior');
 
-    // Open the inline selector right inside the card.
-    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    expect(screen.getByRole('radio', { name: 'Senior 6+ Years' })).toBeInTheDocument();
-
-    // Picking a level closes the selector, updates the pill, and regenerates the prompt immediately.
-    fireEvent.click(screen.getByRole('radio', { name: 'Senior 6+ Years' }));
-    expect(screen.queryByRole('radio', { name: 'Senior 6+ Years' })).not.toBeInTheDocument();
-    expect(screen.getByText('Senior 6+ Years')).toBeInTheDocument();
+    // Pick "Senior (6+ Years)" from the native <select> dropdown.
+    const select = screen.getByRole('combobox', { name: /experience level/i });
+    fireEvent.change(select, { target: { value: 'senior' } });
+    expect(select).toHaveValue('senior');
 
     const after = (screen.getByLabelText(/Generated prompt/i) as HTMLTextAreaElement).value;
     expect(after).toContain('Experience Level: senior');

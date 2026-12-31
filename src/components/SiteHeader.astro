@@ -29,18 +29,12 @@ const navLinks = [
 <header class="sticky-header h-16" role="banner">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
     <div class="relative flex items-center justify-between h-full gap-4">
-      {/* Logo / Wordmark — solid ink rounded-square tile with a white directional chevron mark */}
+      {/* Logo / Wordmark — standalone geometric Vane mark, no box */}
       <a href="/" class="inline-flex items-center justify-center gap-2.5 h-9">
-        <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-          <rect width="24" height="24" rx="5" fill="#111827" />
-          <path
-            fill="none"
-            stroke="#FFFFFF"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M8 6h8v12H8zM12 6l4 4"
-          />
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M5 17.5L26 5L19.5 27L14.5 19.5L5 17.5Z" fill="#71717A" fill-opacity="0.35"/>
+          <path d="M4 15.5L27 4L17.5 26L13.5 17.5L4 15.5Z" fill="#111827"/>
+          <path d="M13.5 17.5L27 4L16.2 19.2L13.5 17.5Z" fill="#FFFFFF" fill-opacity="0.85"/>
         </svg>
         <span class="text-base font-bold tracking-tight leading-none">ResumeVane</span>
       </a>
@@ -97,16 +91,18 @@ const navLinks = [
 
 </header>
 
-{/* Mobile drawer — starts closed, opens via toggle; zero overflow at 360px.
-     Positioned as a top-level sibling of <header> so position:fixed is NOT
-     trapped by header's backdrop-filter/stacking context. */}
+{/* Mobile backdrop — top-level sibling of <header>, outside its stacking context,
+     so the sticky header can never blur or clip the menu. */}
+<div id="mobile-backdrop" class="hidden fixed inset-0 z-40 bg-black/30" data-menu-close aria-hidden="true"></div>
+
+{/* Mobile drawer — top-level sibling of <header>, sits above the backdrop at z-50.
+     Crisp #FFFFFF background, sharp #111827 links, clickable Close (×) button. */}
 <div id="mobile-drawer" class="hidden md:hidden fixed inset-0 z-50" data-menu-drawer>
-  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm pointer-events-none" aria-hidden="true"></div>
-  <div class="inset-0 bg-[var(--rv-bg)] border border-[var(--rv-border)] p-4 overflow-y-auto h-[100dvh] w-full z-10" data-menu-panel>
+  <div class="inset-0 bg-[#FFFFFF] border border-[var(--rv-border)] p-4 overflow-y-auto h-[100dvh] w-full z-10" data-menu-panel>
     <div class="flex items-center justify-between mb-6">
       <button
         type="button"
-        class="p-2.5 rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors"
+        class="p-2.5 rounded-lg text-[#111827] hover:bg-[#F3F4F6] transition-colors"
         data-menu-close
         aria-label="Close menu"
       >
@@ -125,8 +121,8 @@ const navLinks = [
             class={[
               'block px-4 py-3 text-sm font-medium rounded-lg whitespace-nowrap transition-colors',
               active
-                ? 'bg-[var(--rv-brand-tint)] text-[var(--rv-brand-solid)]'
-                : 'text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] hover:text-[var(--rv-ink)]',
+                ? 'bg-[#111827] text-[#FFFFFF]'
+                : 'text-[#111827] hover:bg-[#F3F4F6]',
             ].join(' ')}
             aria-current={active ? 'page' : undefined}
             data-menu-close
