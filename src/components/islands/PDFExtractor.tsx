@@ -193,8 +193,8 @@ interface MammothModule {
 /**
  * Convert mammoth-produced DOCX HTML to plain text without executing any
  * HTML/scripts. List bullets (<li>) become `• `, block breaks (</p>,
- * </h1-6>, </tr>, <br>) become newlines, and table cells (</td>) become
- * ` | ` separators so headings/bullets/descriptions stay separated.
+ * </h1-6>, </tr>, <br>) become newlines. Non-empty table cells use ` | `
+ * only for short single-line rows; layout-table cells stay on separate lines.
  */
 export function htmlToPlainText(html: string): string {
   let doc: Document;
@@ -208,7 +208,7 @@ export function htmlToPlainText(html: string): string {
   doc.querySelectorAll('script, style').forEach((node) => node.remove());
 
   const out: string[] = [];
-  const walk = (node: Node): void => {
+  const walk = (node: Node, out: string[]): void => {
     if (node.nodeType === Node.TEXT_NODE) {
       out.push(node.textContent ?? '');
       return;
@@ -218,8 +218,22 @@ export function htmlToPlainText(html: string): string {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
 
-    const isBlock = /^(p|h[1-6]|div|tr|li|br|td|th|section|article)$/.test(tag);
-    const isCell = tag === 'td' || tag === 'th';
+    if (tag === 'tr') {
+      const cells = Array.from(el.children)
+        .filter(child => /^(td|th)$/i.test(child.tagName))
+        .map(cell => {
+          const parts: string[] = [];
+          walk(cell, parts);
+          return parts.join('').trim();
+        })
+        .filter(Boolean);
+      const separator = cells.every(cell => !/[\r\n]/.test(cell) && cell.length <= 80)
+        ? ' | ' : '\n';
+      if (cells.length) out.push('\n', cells.join(separator), '\n');
+      return;
+    }
+
+    const isBlock = /^(p|h[1-6]|div|table|li|br|td|th|section|article)$/.test(tag);
 
     if (tag === 'br') {
       out.push('\n');
@@ -229,15 +243,13 @@ export function htmlToPlainText(html: string): string {
       out.push('\n• ');
     }
     for (const child of Array.from(el.childNodes)) {
-      walk(child);
+      walk(child, out);
     }
-    if (isCell) {
-      out.push(' | ');
-    } else if (isBlock) {
+    if (isBlock) {
       out.push('\n');
     }
   };
-  walk(doc.body);
+  walk(doc.body, out);
   return out.join('');
 }
 
@@ -525,6 +537,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
         }
 
         let fullText = '';
+        let rawText = '';
         const pageData: PageData[] = [];
         const pdfItems: PdfTextItem[] = [];
         // Collect clickable hyperlink annotation URLs (LinkedIn / GitHub / Portfolio / etc.)
@@ -588,7 +601,12 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
             .filter((item: unknown): item is TextItem =>
               typeof item === 'object' && item !== null && 'str' in item && typeof (item as Record<string, unknown>)['str'] === 'string'
             );
-          const orderedItems = reorderTextItemsByColumn(textItems, pageWidth);
+          // Retain raw glyphs for quality checks before cleaning either output path.
+          rawText += textItems.map(item => item.str).join('');
+          const orderedItems = reorderTextItemsByColumn(
+            textItems.map(item => ({ ...item, str: normalizeResumeText(item.str) })),
+            pageWidth,
+          );
           orderedItems.forEach((item) => {
               const x = item.transform[4] ?? 0;
               const y = item.transform[5] ?? 0;
@@ -668,7 +686,7 @@ export function PDFExtractor({ onTextExtracted, onReset, initialText, initialFil
 
         // Canva / broken custom font warning (non-blocking): extraction
         // proceeds, but show an amber banner when garbage-glyph ratio >= 10%.
-        setFontWarning(computeGarbageGlyphRatio(fullText) >= 0.10);
+        setFontWarning(computeGarbageGlyphRatio(rawText) >= 0.10);
 
         setText(fullText);
         setFileName(file.name);

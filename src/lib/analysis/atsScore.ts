@@ -99,9 +99,9 @@ const MIN_DATES_FOR_CONSISTENCY = 2;
  * Unicode Private Use Area and common bullet glyphs emitted by MS Word
  * (Wingdings) and other PDF producers, normalized to a standard bullet so
  * MS Word-exported PDFs are not scored as "Bullet Points: 0".
- * Covers \uF0B7 \uF0A7 \uF076 \uF0D8 \uF0FC plus ● ○ ▪ ▸ ► ‣ ⁃ ∙.
+ * Covers \uF0B7 \uF0A7 \uF076 \uF0D8 \uF0FC plus ● ○ ▪ ▸ ► ✔ ➤ ‣ ⁃ ∙.
  */
-const BULLET_GLYPHS = /[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\u25CF\u25CB\u25AA\u25B8\u25BA\u2023\u2043\u2219]/g;
+const BULLET_GLYPHS = /[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\u25CF\u25CB\u25AA\u25B8\u25BA\u2714\u27A4\u2023\u2043\u2219]/g;
 
 /**
  * Unicode replacement char (U+FFFD) plus non-printable CMap garbage glyphs
@@ -119,12 +119,14 @@ const GARBAGE_GLYPH_RE = /[\uFFFD\u0000-\u0008\u000B\u000E-\u001F\u007F-\u009F]/
  * 2. Map Wingdings/PUA and Unicode bullet glyphs to a standard `•`.
  * 3. Collapse excessive intra-line whitespace (multiple spaces/tabs → one)
  *    while preserving `\n` line breaks.
+ * Count garbage glyphs on the raw text before calling this: U+FFFD is removed.
  */
 export function normalizeResumeText(text: string): string {
   if (typeof text !== 'string' || text.length === 0) return '';
   return text
     .normalize('NFKC')
     .replace(BULLET_GLYPHS, '•')
+    .replace(/\uFFFD/g, '')
     .split('\n')
     .map((line) => line.replace(/[ \t]{2,}/g, ' '))
     .join('\n');

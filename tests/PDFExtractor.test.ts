@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TextItem } from 'pdfjs-dist';
 import JSZip from 'jszip';
+import { createElement } from 'react';
+import { render, fireEvent, waitFor, cleanup } from '@testing-library/react';
 
 // Mock pdfjs-dist
 vi.mock('pdfjs-dist', () => ({
@@ -10,6 +12,8 @@ vi.mock('pdfjs-dist', () => ({
 
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import {
+  PDFExtractor,
+  htmlToPlainText,
   groupPdfItemsIntoLines,
   extractDocxHeaderFooterTexts,
   combineDocxSections,
@@ -28,6 +32,65 @@ const textItem = (str: string, x: number, y: number): TextItem =>
   }) as TextItem;
 
 describe('PDFExtractor', () => {
+  it('normalizes positional PDF items and retains raw glyph quality warnings', async () => {
+    const strings = [
+      '\uf0b7 Frontend', '✔ Built', '➤ Shipped', 'ﬁlter', 'ﬂow',
+      'Experienced engineer delivering reliable products for customers with a collaborative team',
+      '\ufffd'.repeat(100),
+    ];
+    const items = strings.map((str, i) => textItem(str, 50, 800 - i * 20));
+    vi.mocked(getDocument).mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          getTextContent: async () => ({ items }),
+          getOperatorList: async () => ({}),
+        }),
+      }),
+    } as any);
+    const onTextExtracted = vi.fn();
+    const view = render(createElement(PDFExtractor, { onTextExtracted }));
+    try {
+      fireEvent.change(view.getByLabelText('Choose a resume file'), {
+        target: { files: [new File(['%PDF-1.7'], 'glyphs.pdf', { type: 'application/pdf' })] },
+      });
+      await waitFor(() => expect(onTextExtracted).toHaveBeenCalledOnce());
+      const [text, pages, , positional] = onTextExtracted.mock.calls[0]!;
+      expect(positional.map((item: { text: string }) => item.text)).toEqual([
+        '• Frontend', '• Built', '• Shipped', 'filter', 'flow', strings[5], '',
+      ]);
+      expect(pages[0].items.map((item: TextItem) => item.str)).toEqual(
+        positional.map((item: { text: string }) => item.text),
+      );
+      expect(JSON.stringify({ text, pages, positional })).not.toMatch(/[\uf0b7\ufffdﬁﬂ]/);
+      expect(positional[0]).toMatchObject({ x: 50, y: 800, width: 40, height: 12, page: 1 });
+      expect(view.getByRole('alert').textContent).toContain("didn't extract cleanly");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('keeps Word layout table headings and paragraphs separate without spacer pipes', () => {
+    const text = htmlToPlainText(`<table><tr>
+      <td><p> EXPERIENCE </p></td><td><p> &nbsp; </p></td>
+      <td><p>Frontend Engineer</p><p>Built reliable products.</p><ul><li>Shipped features.</li></ul></td>
+      <td></td></tr></table>`);
+    expect(text.split('\n').map(line => line.trim()).filter(Boolean)).toEqual([
+      'EXPERIENCE', 'Frontend Engineer', 'Built reliable products.', '• Shipped features.',
+    ]);
+    expect(text).not.toContain('|');
+  });
+
+  it('joins only non-empty short single-line table cells without edge pipes', () => {
+    const text = htmlToPlainText(`<p>Contact</p><table>
+      <tr><th></th><th><p> Jane Doe </p></th><td> </td><td><p> jane@example.com </p></td><td></td></tr>
+      <tr><td></td><td>&nbsp;</td></tr></table><p>Experience</p>`);
+    expect(text.split('\n').map(line => line.trim()).filter(Boolean)).toEqual([
+      'Contact', 'Jane Doe | jane@example.com', 'Experience',
+    ]);
+    expect(text).not.toMatch(/^\s*\||\|\s*$/m);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';

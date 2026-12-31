@@ -15,6 +15,14 @@ import { groupPdfItemsIntoLines, reorderTextItemsByColumn } from '@/components/i
 import { detectSlop, hasQuantifiedMetric, getMetricEligibleLogicalBullets } from '../src/lib/algorithms/slopRules';
 
 describe('atsScore - computeATSScore', () => {
+  it('normalizes all supported bullets and ligatures and removes counted replacement glyphs', () => {
+    const raw = '\uf0b7 \uf0a7 \uf076 \uf0d8 ✔ ► ➤ ▪ ▸ ﬁlter ﬂow ﬀ ﬃ ﬄ \ufffd';
+    expect(computeGarbageGlyphRatio(raw)).toBe(1 / raw.length);
+    const clean = normalizeResumeText(raw);
+    expect(clean).toBe('• • • • • • • • • filter flow ff ffi ffl ');
+    expect(clean).not.toMatch(/[\uf0b7\ufffd]/);
+  });
+
   // Sample valid resume with all sections
   const validResume = {
     personalInfo: {
