@@ -55,6 +55,7 @@ export interface ParsedResume {
 
 export interface ProfileData {
   name: string;
+  headline?: string;
   email: string;
   phone: string;
   location: string;
@@ -79,6 +80,7 @@ export interface Education {
 
 export interface Project {
   name: string;
+  stack?: string;
   date: string;
   descriptions: string[];
   links?: Array<{ label: string; url: string }>;
@@ -93,7 +95,7 @@ export interface SkillData {
 export function formatSkillsForExport(skills: SkillData): string[] {
   const categories = skills.descriptions.filter(line => /^[\w &/+-]{2,40}:\s*\S/.test(line));
   if (!categories.length) return [...new Set([...skills.featuredSkills, ...skills.descriptions])];
-  const listed = categories.flatMap(line => line.slice(line.indexOf(':') + 1).split(/[,|;]/))
+  const listed = categories.flatMap(line => splitSkills(line.slice(line.indexOf(':') + 1)))
     .map(part => part.trim().toLowerCase());
   return [...skills.featuredSkills.filter(skill => !listed.includes(skill.toLowerCase())), ...skills.descriptions];
 }
@@ -497,6 +499,7 @@ function isSectionTitle(line: Line, lineIndex: number): boolean {
   
   // Skip first two lines (usually name/header)
   if (lineIndex < 2) return false;
+  if (isSubLabel(text) || DURATION_RE.test(text) || /^Role\s*:/i.test(text)) return false;
   
   // Primary heuristic: Bold + ALL CAPS
   if (item.isBold && item.isUpperCase) {
@@ -870,7 +873,7 @@ const JOB_TITLES = [
   'Assistant', 'Associate', 'Auditor', 'Bartender', 'Biologist', 'Bookkeeper', 'Buyer',
   'Carpenter', 'Cashier', 'CEO', 'Clerk', 'Co-op', 'Co-Founder', 'Consultant',
   'Coordinator', 'CTO', 'Developer', 'Designer', 'Director', 'Driver', 'Editor',
-  'Electrician', 'Engineer', 'Extern', 'Founder', 'Freelancer', 'Head', 'Intern',
+   'Electrician', 'Engineer', 'Executive', 'Postmaster', 'Extern', 'Founder', 'Freelancer', 'Head', 'Intern',
   'Janitor', 'Journalist', 'Laborer', 'Lawyer', 'Lead', 'Manager', 'Mechanic',
   'Member', 'Nurse', 'Officer', 'Operator', 'Operation', 'Photographer', 'President',
   'Producer', 'Recruiter', 'Representative', 'Researcher', 'Sales', 'Server',
@@ -899,6 +902,7 @@ const JOB_TITLE_FEATURE_SET: FeatureSet[] = [
 ];
 
 const DATE_FEATURE_SETS: FeatureSet[] = [
+  [(item) => item.text.match(DURATION_RE), 2, true],
   [hasYear, 1],
   [hasMonth, 1],
   [hasSeason, 1],
@@ -910,6 +914,14 @@ const DATE_FEATURE_SETS: FeatureSet[] = [
 // Used to pull right-aligned dates off role/company lines in both positional
 // (pdfItems x-coordinate) and plain-text (line-end) modes.
 const DATE_RANGE_RE = /(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:-\d{2})?\s*(?:[–—]|\s-\s|(?<=\d{4})-(?=\d{4})|\bto\b)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:-\d{2})?|present|current|now|ongoing)/i;
+const DURATION_RE = /\(\s*\d+\s*(?:years?|months?)\s*\)/i;
+const WORK_MODE_RE = /^(?:remote|hybrid|on[- ]?site|india(?:\s*\((?:remote|hybrid|on[- ]?site)\))?)$/i;
+const STACK_RE = /^(?:tech\s+stack|stack|technologies)\s*:\s*/i;
+
+function isSubLabel(text: string): boolean {
+  return /^(?:minor|major|key\s+responsibilities|responsibilities)\s*:$/i.test(text) ||
+    (/:\s*$/.test(text) && !ALL_SECTION_KEYWORDS.some(keyword => normalizeSectionName(text).includes(keyword)));
+}
 
 // ============================================================================
 // Feature Sets for Education (from OpenResume's extract-education + Indian degrees)
@@ -931,6 +943,7 @@ const DEGREES = [
   'M.Tech', 'M.E.', 'M.Com', 'MCA', 'M.Sc', 'MBA',
   'Diploma', 'Polytechnic',
   'Higher Secondary', 'High School', 'Secondary School',
+  '10th Standard', '12th Standard', 'Class 10', 'Class 12', 'SSC', 'HSC',
 ];
 
 function hasDegree(item: TextItem): boolean {
@@ -1210,7 +1223,7 @@ function isNonTitleLine(text: string): boolean {
   const t = text.trim();
   if (!t) return true;
   if (BULLET.test(t)) return true;
-  if (/^(stack|technologies|tools|languages|frameworks|skills|summary|objective|profile)\s*:/i.test(t)) return true;
+  if (isSubLabel(t) || /^(tech\s+stack|stack|technologies|tools|languages|frameworks|skills|summary|objective|profile)\s*:/i.test(t)) return true;
   if (/^https?:\/\//i.test(t)) return true;
   // Table header / mark-sheet noise.
   if (TABLE_HEADER_RE.test(t)) return true;
@@ -1248,6 +1261,8 @@ function isEntryTitleLine(
 ): boolean {
   const text = lineText(line);
   const trimmed = text.trim();
+  if (sectionType === 'education' && !BULLET.test(trimmed) &&
+      DEGREES.some(degree => trimmed.includes(degree))) return true;
   if (isNonTitleLine(trimmed) || isContinuationLine(line, baseX)) return false;
   const words = trimmed.split(/\s+/).filter(Boolean).length;
   if (words < 2) return false;
@@ -1272,7 +1287,7 @@ function isEntryTitleLine(
     // Role header lines carry a date range (e.g. "Role | Company Jan 2020 – Present")
     // or start with a known job title. Long lines that carry company + date on
     // one line are still headers, so allow up to 18 words.
-    return words <= 18 && (hasJobTitle || hasDateRange);
+    return words <= 18 && (hasJobTitle || hasDateRange || DURATION_RE.test(trimmed) || /^Role\s*:/i.test(trimmed));
   }
 
   // Project titles can be wordy but must be title-like. A line ending in
@@ -1313,7 +1328,15 @@ function splitSubsectionIntoEntries(
   const entries: Line[][] = [];
   let current: Line[] = [];
   for (const line of lines) {
-    if (current.length > 0 && isEntryTitleLine(line, sectionType, baseX)) {
+    const previous = current.at(-1);
+    const pairedDegree = sectionType === 'education' && previous &&
+      hasSchool({ text: lineText(previous) } as TextItem) &&
+      !current.some(row => hasDegree({ text: lineText(row) } as TextItem)) &&
+      hasDegree({ text: lineText(line) } as TextItem);
+    const pairedRole = sectionType === 'experience' && previous &&
+      DURATION_RE.test(lineText(previous)) && !/^Role\s*:/i.test(lineText(previous)) &&
+      (/^Role\s*:/i.test(lineText(line)) || hasJobTitle({ text: lineText(line) } as TextItem));
+    if (current.length > 0 && !pairedDegree && !pairedRole && isEntryTitleLine(line, sectionType, baseX)) {
       entries.push(current);
       current = [];
     }
@@ -1324,7 +1347,10 @@ function splitSubsectionIntoEntries(
 }
 
 function getEntries(lines: Line[], sectionType: 'project' | 'experience'): Line[][] {
-  const groups = divideSectionIntoSubsections(lines).flatMap(group => splitSubsectionIntoEntries(group, sectionType));
+  const contentLines = lines.filter(line => !isSubLabel(lineText(line)));
+  const groups = sectionType === 'experience' && contentLines.some(line => DURATION_RE.test(lineText(line)))
+    ? splitSubsectionIntoEntries(contentLines, sectionType)
+    : divideSectionIntoSubsections(contentLines).flatMap(group => splitSubsectionIntoEntries(group, sectionType));
   const entries: Line[][] = [];
   for (const group of groups) {
     const hasTitle = group.slice(0, 2).some(line => isEntryTitleLine(line, sectionType)) || group[0]?.items[0]?.isBold;
@@ -1374,7 +1400,8 @@ function extractLeadingTitle(infoText: string): string {
 function splitTitleCompany(roleLine: string): { title: string; company: string } {
   const pipeIdx = roleLine.indexOf('|');
   if (pipeIdx !== -1) {
-    return { title: roleLine.slice(0, pipeIdx).trim(), company: roleLine.slice(pipeIdx + 1).trim() };
+    const company = roleLine.slice(pipeIdx + 1).trim();
+    return { title: roleLine.slice(0, pipeIdx).trim(), company: WORK_MODE_RE.test(company) ? '' : company };
   }
   const commaIdx = roleLine.indexOf(',');
   if (commaIdx !== -1) {
@@ -1396,6 +1423,7 @@ function getSectionLinesByKeywords(sections: Section[], keywords: string[]): Lin
   
   for (const section of sections) {
     const sectionNameLower = section.name.toLowerCase();
+    if (sectionNameLower.includes('skill') && !keywords.includes('skill')) continue;
     if (keywords.some(kw => sectionNameLower.includes(kw.toLowerCase()))) {
       result.push(...section.lines);
     }
@@ -1419,7 +1447,9 @@ function extractProfile(sections: Section[]): ProfileData {
   // (same page + y within tolerance) are joined into a single line so that
   // split contact lines like "City | email | phone" match whole-line
   // email/phone/URL regexes instead of failing on fragments.
-  const lineItems = reconstructProfileLineItems(textItems);
+  const lineItems = reconstructProfileLineItems(textItems).map(item => ({
+    ...item, text: item.text.replace(/\[([^\]]+)\]/g, '$1'),
+  }));
 
   const [name] = getTextWithHighestFeatureScore(textItems, NAME_FEATURE_SETS);
   const [email] = getTextWithHighestFeatureScore(lineItems, EMAIL_FEATURE_SETS);
@@ -1427,6 +1457,17 @@ function extractProfile(sections: Section[]): ProfileData {
   const [location] = getTextWithHighestFeatureScore(lineItems, LOCATION_FEATURE_SETS);
   const [url] = getTextWithHighestFeatureScore(lineItems, URL_FEATURE_SETS);
   const [summary] = getTextWithHighestFeatureScore(textItems, SUMMARY_FEATURE_SETS, undefined, true);
+  const headerLines = profileSection?.lines.map(lineText) ?? [];
+  const nameIndex = headerLines.findIndex(text => text === name);
+  const underName = headerLines[nameIndex + 1] ?? '';
+  const headline = nameIndex >= 0 && hasJobTitle({ text: underName } as TextItem) &&
+    !EMAIL_REGEX.test(underName) && wordCount(underName) <= 14 ? underName : undefined;
+  const addressLines = headerLines.slice(nameIndex + 1, nameIndex + 4)
+    .map(text => text.replace(/^\[|\]$/g, '').trim())
+    .filter(text => text !== headline && !hasJobTitle({ text } as TextItem) &&
+      !EMAIL_REGEX.test(text) && !PHONE_REGEX.test(text) && !URL_REGEX.test(text) &&
+      (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}$/.test(text) ||
+        /^(?:Sector\s+\d+\b.*|[A-Z][a-zA-Z ]+\s*-\s*\d{6})$/i.test(text)));
   
   // Also check for dedicated summary/objective sections
   const summaryLines = getSectionLinesByKeywords(sections, ['summary', 'objective']);
@@ -1437,9 +1478,10 @@ function extractProfile(sections: Section[]): ProfileData {
   
   return {
     name,
+    ...(headline ? { headline } : {}),
     email,
     phone,
-    location,
+    location: addressLines.join(', ') || location,
     url,
     summary: summarySection || summary,
   };
@@ -1454,6 +1496,7 @@ const PROFILE_LINE_Y_TOLERANCE = 3;
 
 function reconstructProfileLineItems(items: TextItem[]): TextItem[] {
   if (items.length === 0) return [];
+  if (items.every(item => item.y === undefined)) return items;
   const sorted = [...items].sort((a, b) => {
     const ya = Math.round(a.y ?? 0);
     const yb = Math.round(b.y ?? 0);
@@ -1537,9 +1580,12 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
       // Job title + company: cut at date, then split title from company.
       const preDate = (date ? entryInfoText.replace(date, '') : entryInfoText).replace(/\(\s*\)/g, '').trim();
       const { title: leadingTitle, company: leadingCompany } = splitTitleCompany(preDate);
+      const explicitRole = entryInfoTextItems.find(item => /^Role\s*:/i.test(item.text))?.text.replace(/^Role\s*:\s*/i, '');
       // Job title: prefer the boldest info item, else the cleaned leading title.
       const [jobTitleFeature] = getTextWithHighestFeatureScore(entryInfoTextItems, JOB_TITLE_FEATURE_SET);
       let jobTitle = leadingCompany ? leadingTitle : jobTitleFeature || leadingTitle || '';
+      if (explicitRole) jobTitle = explicitRole;
+      else if (preDate.includes('|') && !leadingCompany) jobTitle = leadingTitle;
       // If the detected title still carries the date, strip it down.
       if (jobTitle && date && jobTitle.includes(date)) {
         jobTitle = jobTitle.replace(date, '').replace(/[|,]\s*$/, '').trim();
@@ -1552,11 +1598,13 @@ function extractWorkExperience(sections: Section[]): WorkExperience[] {
       // Clean company: strip the detected date and any leading role/title words
       // so "Senior Engineer | Acme Corp Jan 2020 – Present" -> "Acme Corp".
       let company = leadingCompany || companyRaw || '';
+      if (explicitRole) company = (entryInfoTextItems[0]?.text ?? '').replace(DURATION_RE, '').trim();
       if (company) {
         if (date) company = company.replace(date, '').trim();
         if (jobTitle) company = company.replace(jobTitle, '').trim();
         company = company.replace(/^[|,–—-]\s*|\s*[|,–—-]$/, '').replace(/\(\s*$/, '').trim();
         if (company.toLowerCase() === (jobTitle ?? '').toLowerCase()) company = '';
+        if (WORK_MODE_RE.test(company)) company = '';
       }
 
       const descriptionsLines = entryLines.slice(descriptionsLineIdx);
@@ -1586,7 +1634,7 @@ function isTableHeaderRow(text: string): boolean {
 function extractEducation(sections: Section[]): Education[] {
   const educations: Education[] = [];
   const lines = getSectionLinesByKeywords(sections, ['education', 'academic', 'qualification', 'degree']);
-  const subsections = divideSectionIntoSubsections(lines.filter(line => !isTableHeaderRow(lineText(line))));
+  const subsections = [lines.filter(line => !isTableHeaderRow(lineText(line)))];
   
   for (const subsectionLines of subsections) {
     // Split on content-detected education title lines so each degree becomes
@@ -1596,8 +1644,11 @@ function extractEducation(sections: Section[]): Education[] {
     for (const entryLines of entries) {
       const textItems = entryLines.flatMap(l => l.items);
       
-      let [school] = getTextWithHighestFeatureScore(textItems, SCHOOL_FEATURE_SETS);
-      let [degree] = getTextWithHighestFeatureScore(textItems, DEGREE_FEATURE_SETS);
+      const undatedItems = textItems.map(item => ({
+        ...item, text: item.text.replace(DATE_RANGE_RE, '').replace(/\(\s*\)/g, '').trim(),
+      }));
+      let [school] = getTextWithHighestFeatureScore(undatedItems, SCHOOL_FEATURE_SETS);
+      let [degree] = getTextWithHighestFeatureScore(undatedItems, DEGREE_FEATURE_SETS);
       const [gpa] = getTextWithHighestFeatureScore(textItems, GPA_FEATURE_SETS);
       
       // Right-aligned date extraction for education.
@@ -1628,6 +1679,7 @@ function extractEducation(sections: Section[]): Education[] {
       if (degree && date) degree = degree.replace(date, '').trim();
       if (school && degree) school = school.replace(degree, '').trim();
       degree = degree.replace(/\(\s*\)/g, '').replace(/[|,\s]+$/, '').trim();
+      degree = degree.replace(/\s*[-–—]?\s*Completed\s+in\s*$/i, '').trim();
       const inlineSchool = degree.split(/\s*\|\s*|\s*,\s*|\s+at\s+/i);
       if (inlineSchool.length > 1 && /university|college|school|institute|academy/i.test(inlineSchool.slice(1).join(' '))) {
         degree = inlineSchool[0]!;
@@ -1679,9 +1731,12 @@ function extractProjects(sections: Section[]): Project[] {
     const entries = splitSubsectionIntoEntries(subsectionLines, 'project');
     
     for (const entryLines of entries) {
-      const descriptionsLineIdx = getDescriptionsLineIdx(entryLines) ?? 1;
+      const stack = entryLines.map(lineText).filter(text => STACK_RE.test(text))
+        .map(text => text.replace(STACK_RE, '').trim()).join('; ');
+      const contentLines = entryLines.filter(line => !STACK_RE.test(lineText(line)));
+      const descriptionsLineIdx = getDescriptionsLineIdx(contentLines) ?? 1;
       
-      const entryInfoTextItems = entryLines
+      const entryInfoTextItems = contentLines
         .slice(0, descriptionsLineIdx)
         .flatMap(l => l.items);
       
@@ -1699,11 +1754,11 @@ function extractProjects(sections: Section[]): Project[] {
         project = extractLeadingTitle(entryInfoText) || '';
       }
       
-      const descriptionsLines = entryLines.slice(descriptionsLineIdx);
+      const descriptionsLines = contentLines.slice(descriptionsLineIdx);
       const descriptions = getBulletPointsFromLines(descriptionsLines);
       
       if (project || date) {
-        projects.push({ name: project, date, descriptions });
+        projects.push({ name: project, date, descriptions, ...(stack ? { stack } : {}) });
       }
     }
   }
@@ -1714,6 +1769,22 @@ function extractProjects(sections: Section[]): Project[] {
 /**
  * Extracts skills from skills sections
  */
+function splitSkills(text: string): string[] {
+  let depth = 0;
+  let start = 0;
+  const parts: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /[,|;•▪◦‣]/.test(text[i]!)) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
 function extractSkills(sections: Section[]): SkillData {
   const lines = getSectionLinesByKeywords(sections, ['skill', 'technology', 'tool', 'language', 'framework', 'platform', 'database', 'competenc', 'proficienc', 'tech stack']);
   const skills = new Set<string>();
@@ -1739,7 +1810,7 @@ function extractSkills(sections: Section[]): SkillData {
       if (/^(?:category|level|proficiency|rating|type|name)\s*(?:\||$)/i.test(text)) continue;
       if (/^[\w &/+-]{2,40}:\s*\S/.test(text)) {
         descriptions.push(text);
-        for (const part of text.slice(text.indexOf(':') + 1).split(/[,|;]/)) {
+        for (const part of splitSkills(text.slice(text.indexOf(':') + 1))) {
           if (part.trim()) skills.add(part.trim());
         }
         continue;
@@ -1748,7 +1819,7 @@ function extractSkills(sections: Section[]): SkillData {
         descriptions.push(text);
         continue;
       }
-      for (const part of text.split(/[,|;•▪◦‣]/)) {
+      for (const part of splitSkills(text)) {
         if (part.trim()) skills.add(part.trim());
       }
   }
