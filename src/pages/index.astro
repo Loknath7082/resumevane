@@ -2,7 +2,6 @@
 import { siteConfig } from '@/config/site';
 import FocusRing from '@/components/ui/FocusRing.astro';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
-import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import { Workspace } from '@/components/Workspace';
 import { TurnstileWidget } from '@/components/islands/TurnstileWidget';
@@ -16,7 +15,6 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <ThemeScript />
     <FocusRing />
     <LiveRegion />
   </head>

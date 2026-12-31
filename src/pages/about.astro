@@ -1,7 +1,6 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
-import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -13,7 +12,6 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/about" title={siteConfig.compliance.about} description={siteConfig.compliance.about} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <ThemeScript />
     <LiveRegion politeness="polite">
       <p id="page-announcement">About page loaded</p>
     </LiveRegion>
@@ -62,7 +60,7 @@ import '@/styles/global.css';
             <span class="flex-shrink-0 w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center text-brand font-bold">4</span>
             <div>
               <h3 class="font-medium text-[var(--rv-ink)]">Accessible by Default</h3>
-              <p class="text-[var(--rv-ink-secondary)] text-sm mt-1">Keyboard controls, visible focus, readable contrast, and light and dark themes help more people use the tools.</p>
+              <p class="text-[var(--rv-ink-secondary)] text-sm mt-1">Keyboard controls, visible focus, and readable contrast help more people use the tools.</p>
             </div>
           </li>
         </ul>

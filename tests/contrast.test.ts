@@ -9,8 +9,8 @@ function luminance(hex: string) {
   }, 0);
 }
 
-it.each([':root', 'html.dark'])('keeps normal text above WCAG AA in %s', selector => {
-  const block = css.split(`${selector} {`)[1]!.split('}')[0]!;
+it('keeps normal text above WCAG AA in :root', () => {
+  const block = css.split(':root {')[1]!.split('}')[0]!;
   const value = (token: string) => luminance(block.match(new RegExp(`--rv-${token}: (#[\\da-f]+)`, 'i'))![1]!);
   for (const bg of ['bg', 'card', 'subtle', 'brand-tint']) {
     for (const fg of ['ink', 'ink-secondary', 'ink-muted', 'brand', 'brand-solid', 'danger', 'success', 'warning']) {

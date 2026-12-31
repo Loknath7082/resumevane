@@ -208,7 +208,7 @@ export function Workspace() {
     setPdfItems(extractedPdfItems ?? []);
     setResumeLinkUrls(pdfLinkUrls ?? []);
     // Stay on input screen - show green "Resume loaded" confirmation in Step 1
-    // User optionally pastes JD in Step 2 and clicks "Check My Resume Free"
+    // User optionally pastes JD in Step 2 and clicks "Check Resume"
   }, []);
 
   // Reset resume when user clicks "Change file" in Step 1
@@ -243,7 +243,7 @@ export function Workspace() {
       });
   }, [resumeValidation.parsedData]);
 
-  // "Check My Resume Free" guard: refuse to advance to results when no resume
+  // "Check Resume" guard: refuse to advance to results when no resume
   // text is available, or when the uploaded text is not a valid resume
   // (e.g. cooking recipes, random notes, handoff docs cannot get ATS scores).
   const handleCheckResume = useCallback(() => {
@@ -1586,27 +1586,32 @@ export function Workspace() {
                   </p>
                 </div>
 
-                <button
-                  onClick={handleGeneratePrompt}
-                  disabled={!resumeText.trim()}
-                  className="btn-primary w-full"
-                >
-                  <span>Generate Free AI Prompt</span>
-                </button>
-
-                {/* Inline optional JD textarea — collapsed by default with a clear toggle */}
-                <div className="mt-4 border-t border-[var(--rv-border)] pt-4">
+                {/* Job description — clickable bordered box with a chevron, placed above Generate Prompt */}
+                <div className="mt-4 border border-[var(--rv-border)] rounded-lg">
                   <button
                     type="button"
                     onClick={() => setJdInlineCollapsed(!jdInlineCollapsed)}
-                    className="btn-ghost text-sm w-full text-left font-medium"
+                    className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-medium text-[var(--rv-ink)] transition-colors hover:bg-[var(--rv-subtle)]"
                     aria-expanded={!jdInlineCollapsed}
                     aria-controls="inline-jd-box"
                   >
-                    {jdInlineCollapsed ? 'Add a job description (optional)' : 'Collapse job description'}
+                    <span>Add a job description (optional)</span>
+                    <svg
+                      className={[
+                        'w-4 h-4 shrink-0 text-[var(--rv-ink-muted)] transition-transform duration-200',
+                        !jdInlineCollapsed ? 'rotate-180' : '',
+                      ].filter(Boolean).join(' ')}
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
                   </button>
                   {!jdInlineCollapsed && (
-                    <div id="inline-jd-box" className="mt-3 space-y-2">
+                    <div id="inline-jd-box" className="mt-3 space-y-2 border-t border-[var(--rv-border)] pt-3">
                       <label htmlFor="inline-jd" className="label block mb-2 text-sm">
                         Optional: Paste a Job Description here to tailor your prompt for a specific role
                       </label>
@@ -1624,6 +1629,14 @@ export function Workspace() {
                     </div>
                   )}
                 </div>
+
+                <button
+                  onClick={handleGeneratePrompt}
+                  disabled={!resumeText.trim()}
+                  className="btn-primary w-full mt-3"
+                >
+                  <span>Generate Prompt</span>
+                </button>
 
                 {promptFeedback && (
                   <div className="mb-3 p-3 rounded-lg bg-[var(--rv-brand-tint)] border border-[var(--rv-brand)]/30 text-[var(--rv-brand)] text-sm" role="status" aria-live="polite">
@@ -1660,8 +1673,8 @@ export function Workspace() {
                 )}
 
                 <div className="border-t border-[var(--rv-border)] pt-4 mt-6">
-                  <a href="/templates/" className="btn-primary">
-                    Format &amp; Export in 4 ATS Templates →
+                  <a href="/templates/" className="btn-primary w-full">
+                    Export Resume
                   </a>
                 </div>
               </section>
@@ -1716,7 +1729,7 @@ export function Workspace() {
 
   const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
 
-  // Show the input screen until the user explicitly clicks "Check My Resume Free"
+  // Show the input screen until the user explicitly clicks "Check Resume"
   if (!showResults || !resumeText.trim()) {
     return (
       <ErrorBoundary>
@@ -1786,7 +1799,7 @@ export function Workspace() {
                 aria-disabled={!resumeText.trim()}
                 className="check-resume px-8 py-4 text-base font-semibold"
               >
-                <span>Check My Resume Free</span>
+                <span>Check Resume</span>
               </HoverFillButton>
               <p className="text-center text-xs text-[var(--rv-ink-muted)]">
                 {!resumeText.trim()
@@ -1809,13 +1822,13 @@ export function Workspace() {
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4" aria-label="Resume status">
             {/* Feature 1: Draft Restore Bar */}
             {showDraftBar && (
-              <div className="mb-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-[var(--rv-border)] dark:border-amber-500/20" role="status" aria-live="polite">
+              <div className="mb-3 p-3 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA]" role="status" aria-live="polite">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <svg className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-5 h-5 text-[#52525B] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <span className="font-medium text-amber-900 dark:text-amber-300">Your previous draft was restored from this device</span>
+                    <span className="font-medium text-[#111827]">Your previous draft was restored from this device</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -1827,7 +1840,7 @@ export function Workspace() {
                     </button>
                     <button
                       onClick={handleClearDraft}
-                      className="btn-outline text-sm text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                      className="btn-outline text-sm"
                       aria-label="Clear all saved draft data from this device"
                     >
                       Clear saved data

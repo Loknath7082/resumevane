@@ -121,105 +121,59 @@ function exportData(data: ResumeWithProjects | null, parsed?: ParsedResumeSectio
 // on selection/click, keeping focused buttons and radios stable).
 // ---------------------------------------------------------------------------
 
-// Template card component with distinct miniature document preview
+// Template card component — real white paper sheet preview, light-only.
 interface TemplateCardProps {
   template: typeof TEMPLATE_META[0];
   isSelected: boolean;
   onSelect: (id: string) => void;
 }
 function TemplateCard({ template, isSelected, onSelect }: TemplateCardProps) {
-  const { preview, fontStyle, dividerStyle, bestFor } = template;
+  const { bestFor } = template;
   const caption = template.id === 'academic' ? 'Education first'
     : template.id === 'awesome-cv' ? 'Modern, left-aligned'
     : template.id === 'soft-accent' ? 'Warm copper header'
     : 'Classic, understated';
 
-  const fontClass = fontStyle === 'serif' ? 'font-serif' : fontStyle === 'mono' ? 'font-mono' : 'font-sans';
-
-  const dividerClass = dividerStyle === 'underline' ? 'border-b border-current/40 pb-0.5'
-    : dividerStyle === 'left-border' ? 'border-l-2 border-current pl-2'
-    : dividerStyle === 'rule' ? 'border-b border-current/20 pb-0.5'
-    : 'bg-current/10 rounded px-1.5 py-0.5 inline-block';
-
-  const headerBg = preview.headerStyle === 'band' ? 'bg-[var(--rv-action)] text-[var(--rv-on-action)]'
-    : preview.headerStyle === 'centered' ? 'bg-[var(--rv-card)] text-[var(--rv-ink)] flex items-center justify-center'
-    : preview.headerStyle === 'split' ? 'bg-[var(--rv-card)] text-[var(--rv-ink)] flex items-center justify-between px-2'
-    : 'bg-[var(--rv-brand-tint)] text-[var(--rv-brand)] flex items-center pl-2';
-
-  const accentStyle = { backgroundColor: 'var(--rv-action)' };
-
   return (
     <div
-      className={`template-card relative border-2 transition-colors ${isSelected ? 'border-[var(--rv-brand)]' : 'border-[var(--rv-border)] hover:border-[var(--rv-border-strong)]'} rounded-xl p-2.5 text-left`}
+      className={`template-card relative group transition-all duration-200 rounded-xl p-2 text-left ${isSelected ? 'border-2 border-[#111827] shadow-sm' : 'border border-[#E4E4E7] hover:border-[#A1A1AA] hover:bg-[#FAFAFA]/60'}`}
+      onClick={() => onSelect(template.id)}
+      role="radio"
+      aria-checked={isSelected}
+      aria-label={`Select ${template.name} ${caption} template`}
+      title={bestFor}
     >
-      <div aria-hidden="true" className="template-paper mb-3 rounded border border-[var(--rv-border-strong)] bg-[var(--rv-card)] text-[var(--rv-ink)] overflow-hidden h-44">
-        <div className={headerBg}>
-          <div className="px-1.5 py-1">
-            {preview.headerStyle === 'band' ? (
-              <div className="text-white text-[7px] font-bold tracking-wider w-full truncate px-1.5">NAME</div>
-            ) : (
-              <div className={`text-[7px] ${fontClass} font-bold tracking-wider w-full truncate px-1.5`}>NAME</div>
-            )}
-            {preview.headerStyle !== 'split' && (
-              <div className="text-[5px] text-current/40 min-w-0 truncate">email@domain.com | +91-XXXXXXXXXX</div>
-            )}
-          </div>
-          {preview.headerStyle === 'split' && (
-            <div className="px-1.5 text-[6px] text-[var(--rv-ink-muted)] min-w-0 truncate">email@domain.com | +91-XXXXXXXXXX</div>
-          )}
+      {/* White paper sheet — crisp light-only preview with dark mini-resume typography */}
+      <div aria-hidden="true" className="template-paper mb-3 rounded border border-[#E4E4E7] bg-white text-[#111827] overflow-hidden h-44">
+        <div className="px-2 py-1.5 border-b border-[#E4E4E7]/60">
+          <div className="text-[8px] font-bold tracking-wider text-[#52525B] uppercase truncate px-1">{template.name}</div>
+          <div className="text-[7px] text-[#52525B]/60 min-w-0 truncate mt-0.5">Resume preview</div>
         </div>
-
-        {preview.hasAccentLine && (
-          <div className="h-0.5 w-full" style={accentStyle} />
-        )}
-
-        <div className="p-2 space-y-2">
-          {dividerStyle === 'pill' ? (
+        <div className="p-2 space-y-1.5">
+          {template.id === 'academic' ? (
             <>
-              <div className="space-y-0.5">
-                <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mb-0.5 ${dividerClass}`}>EXPERIENCE</span>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0">
-                  <div className="pl-1">• Software Engineer, TechCorp - Jan 2023</div>
-                  <div className="pl-2">• Built REST APIs handling 1M req…</div>
-                  <div className="pl-2">• Reduced latency 40% via cach…</div>
-                </div>
-              </div>
-              <div className="mt-1 space-y-0.5">
-                <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mb-0.5 ${dividerClass}`}>SKILLS</span>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">React · TypeScript · Node · AWS</div>
-                <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 block mt-0.5 mb-0.5 ${dividerClass}`}>EDUCATION</span>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">B.Tech Computer Science · 2022</div>
+              <div className="text-[7px] font-bold text-[#111827] tracking-wider uppercase">EDUCATION</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">MSc Computer Science · 2024</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">State University</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">Research in distributed systems</div>
+              <div className="mt-1.5">
+                <div className="text-[7px] font-bold text-[#111827] tracking-wider uppercase">RESEARCH</div>
+                <div className="text-[6px] text-[#52525B] leading-tight">Distributed systems · 2024</div>
               </div>
             </>
           ) : (
             <>
-              <div className="space-y-0.5">
-                <div className={`flex items-center gap-1.5 ${dividerClass}`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>{template.id === 'academic' ? 'EDUCATION' : 'EXPERIENCE'}</span>
-                </div>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0">
-                  {template.id === 'academic' ? <>
-                    <div className="pl-1">MSc Computer Science, 2024</div>
-                    <div className="pl-2">State University</div>
-                    <div className="pl-2">Research in distributed systems</div>
-                  </> : <>
-                    <div className="pl-1">Software Engineer · 2023</div>
-                    <div className="pl-2">Built release tools for 50 teams</div>
-                    <div className="pl-2">Reduced latency by 40%</div>
-                  </>}
-                </div>
+              <div className="text-[7px] font-bold text-[#111827] tracking-wider uppercase">EXPERIENCE</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">Software Engineer · TechCorp</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">• Built release tools for 50 teams</div>
+              <div className="text-[6px] text-[#52525B] leading-tight">• Reduced latency by 40%</div>
+              <div className="mt-1.5">
+                <div className="text-[7px] font-bold text-[#111827] tracking-wider uppercase">SKILLS</div>
+                <div className="text-[6px] text-[#52525B] leading-tight truncate">React · TypeScript · Node · AWS</div>
               </div>
-              <div className="mt-1 space-y-0.5">
-                <div className={`flex items-center gap-1.5 ${dividerClass}`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>SKILLS</span>
-                </div>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">React · TypeScript · Node · AWS</div>
-              </div>
-              <div className="mt-1 space-y-0.5">
-                <div className={`flex items-center gap-1.5 ${dividerClass}`}>
-                  <span className={`text-[6px] ${fontClass} font-bold uppercase tracking-wider text-current/70 min-w-0 truncate`}>{template.id === 'academic' ? 'RESEARCH' : 'EDUCATION'}</span>
-                </div>
-                <div className="text-[5px] text-current/50 leading-tight min-w-0 truncate">{template.id === 'academic' ? 'Distributed systems · 2024' : 'B.Tech Computer Science · 2022'}</div>
+              <div className="mt-1.5">
+                <div className="text-[7px] font-bold text-[#111827] tracking-wider uppercase">EDUCATION</div>
+                <div className="text-[6px] text-[#52525B] leading-tight">B.Tech Computer Science · 2022</div>
               </div>
             </>
           )}
@@ -229,19 +183,19 @@ function TemplateCard({ template, isSelected, onSelect }: TemplateCardProps) {
       <button
         type="button"
         onClick={() => onSelect(template.id)}
-        className="w-full text-left space-y-1 min-w-0"
+        className="w-full text-left space-y-1 min-w-0 pt-1"
         aria-pressed={isSelected}
         aria-label={`Select ${template.name} ${caption} template`}
         title={bestFor}
       >
         <span aria-hidden="true" className="absolute inset-0 rounded-xl" />
-        <span className="block font-semibold text-[var(--rv-ink)] text-sm min-w-0">{template.name}</span>{' '}
-        <span className="block text-xs text-[var(--rv-ink-muted)] leading-relaxed min-w-0">{caption}</span>
+        <span className="block font-semibold text-[#111827] text-sm min-w-0">{template.name}</span>{' '}
+        <span className="block text-xs text-[#52525B] leading-relaxed min-w-0">{caption}</span>
       </button>
 
       {isSelected && (
-        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[var(--rv-action)] flex items-center justify-center">
-          <svg className="w-3 h-3 text-[var(--rv-on-action)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <div className="absolute top-2 right-2 w-5 h-5 rounded-full border border-[#111827] bg-[#111827] flex items-center justify-center">
+          <svg className="w-3 h-3 text-[#FFFFFF]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
           </svg>
         </div>
@@ -614,9 +568,8 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
         <LayoutPillGroup
           label="Page Fit / Density"
           options={[
+            { value: 'balanced', label: 'Standard', description: 'Standard spacing, readable fonts, 1in margins' },
             { value: 'compact', label: 'Compact', description: 'Tight spacing, smaller fonts, 0.5in margins' },
-            { value: 'balanced', label: 'Balanced', description: 'Standard spacing, readable fonts, 1in margins' },
-            { value: 'spacious', label: 'Spacious', description: 'Generous whitespace, larger fonts, 0.85in margins' },
           ]}
           value={density}
           onChange={setDensity}
@@ -627,16 +580,16 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
       <div className="mb-6" role="group" aria-label="Export options">
         <h3 className="label mb-3">Export Your Resume</h3>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Export formats">
-          <HoverFillButton onClick={handlePDFDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'pdf'} showArrow className="px-4 py-2 text-sm font-semibold" aria-live="polite">
+          <HoverFillButton onClick={handlePDFDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'pdf'} className="px-4 py-2 text-sm font-semibold" aria-live="polite">
             {downloadStatus === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
           </HoverFillButton>
-          <HoverFillButton onClick={handleDOCXDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'docx'} showArrow className="px-4 py-2 text-sm font-semibold" aria-live="polite">
+          <HoverFillButton onClick={handleDOCXDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'docx'} className="px-4 py-2 text-sm font-semibold" aria-live="polite">
             {downloadStatus === 'docx' ? 'Generating DOCX...' : 'Download DOCX'}
           </HoverFillButton>
-          <HoverFillButton onClick={handleMarkdownDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'md'} showArrow className="px-4 py-2 text-sm font-semibold" aria-live="polite">
+          <HoverFillButton onClick={handleMarkdownDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'md'} className="px-4 py-2 text-sm font-semibold" aria-live="polite">
             {downloadStatus === 'md' ? 'Generating...' : 'Download Markdown'}
           </HoverFillButton>
-          <HoverFillButton onClick={handleJSONDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'json'} showArrow className="px-4 py-2 text-sm font-semibold" aria-live="polite">
+          <HoverFillButton onClick={handleJSONDownload} disabled={isDisabled || isDownloading} variant="outline" active={downloadStatus === 'json'} className="px-4 py-2 text-sm font-semibold" aria-live="polite">
             {downloadStatus === 'json' ? 'Generating...' : 'Download JSON'}
           </HoverFillButton>
         </div>

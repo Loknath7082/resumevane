@@ -4,7 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Surfaces / ink / border — respond to html.dark via --rv-* tokens */
+  /* Surfaces / ink / border — light-only tokens */
   --color-bg: var(--rv-bg);
   --color-card: var(--rv-card);
   --color-card-elevated: var(--rv-card-elevated);
@@ -33,75 +33,44 @@
 }
 
 /* ─────────────────────────────────────────────
-   Design tokens: 60-30-10 Warm Copper / Amber
-   Editorial Bronze. Light on :root, Dark on html.dark.
-   60% background / 30% cards / 10% accent.
+   Design tokens: crisp Light-Only (Ink / Slate)
+   Light on :root. No dark mode — pages never flash dark.
    ───────────────────────────────────────────── */
 :root {
-  /* Surfaces — 60% Warm Ivory background */
-  --rv-bg: #FAFAF8;
-  /* Surfaces — 30% Warm Stone cards */
-  --rv-card: #F2F0EB;
-  --rv-card-elevated: #F2F0EB;
-  --rv-subtle: #FAFAF8;
-  /* Ink — warm neutrals, never blue/slate */
-  --rv-ink: #3E372F;
-  --rv-ink-secondary: #6E6658;
-  --rv-ink-muted: #70685D;
-  /* Border / brand — Warm Stone borders */
-  --rv-border: #E5E1D8;
-  --rv-border-strong: #D6CFC4;
-  --rv-bevel: rgba(62, 55, 47, 0.10);
+  /* Surfaces — crisp light-only */
+  --rv-bg: #FFFFFF;
+  --rv-card: #FAFAFA;
+  --rv-card-elevated: #FAFAFA;
+  --rv-subtle: #FAFAFA;
+  /* Ink */
+  --rv-ink: #111827;
+  --rv-ink-secondary: #52525B;
+  --rv-ink-muted: #52525B;
+  /* Border — 1px hairline */
+  --rv-border: #E4E4E7;
+  --rv-border-strong: #E4E4E7;
+  --rv-bevel: rgba(17, 24, 39, 0.08);
   --rv-input-bg: #FFFFFF;
-  /* 10% accent — Warm Copper */
-  --rv-brand: #A84C08;
-  --rv-brand-solid: #A84C08;
-  --rv-brand-tint: #FDF3E7;
-  --rv-action: #B45309;
-  --rv-action-hover: #92400E;
+  /* Primary accent — crisp ink (no orange/amber brand) */
+  --rv-brand: #111827;
+  --rv-brand-solid: #111827;
+  --rv-brand-tint: #F9FAFB;
+  --rv-action: #111827;
+  --rv-action-hover: #1F2937;
   --rv-on-action: #FFFFFF;
-  /* Semantic — translucent, dark-safe */
-  --rv-success: #047857;
-  --rv-success-bg: rgba(4, 120, 87, 0.10);
-  --rv-warning: #92400E;
-  --rv-warning-bg: rgba(146, 64, 14, 0.10);
-  --rv-danger: #A21B28;
-  --rv-danger-bg: rgba(162, 27, 40, 0.10);
+  /* Semantic — muted status pills only (soft green/amber/red) */
+  --rv-success: #15803D;
+  --rv-success-bg: rgba(21, 128, 61, 0.10);
+  --rv-warning: #B45309;
+  --rv-warning-bg: rgba(180, 83, 9, 0.10);
+  --rv-danger: #B91C1C;
+  --rv-danger-bg: rgba(185, 28, 28, 0.10);
 }
 
-html.dark {
-  color-scheme: dark;
-  /* Surfaces — 60% Deep Charcoal background */
-  --rv-bg: #121211;
-  /* Surfaces — 30% Soft Charcoal cards */
-  --rv-card: #1C1B19;
-  --rv-card-elevated: #1C1B19;
-  --rv-subtle: #121211;
-  /* Ink — warm neutrals, never blue/slate */
-  --rv-ink: #F5F5F0;
-  --rv-ink-secondary: #C9C2B8;
-  --rv-ink-muted: #9E9688;
-  /* Border / brand — Soft Charcoal borders */
-  --rv-border: #2E2C28;
-  --rv-border-strong: #454139;
-  --rv-bevel: rgba(255, 255, 255, 0.06);
-  --rv-input-bg: #1C1B19;
-  /* 10% accent — Warm Amber */
-  --rv-brand: #E59A38;
-  --rv-brand-solid: #E59A38;
-  --rv-brand-tint: #3E2A0E;
-  --rv-action: #E59A38;
-  --rv-action-hover: #D98824;
-  --rv-on-action: #121211;
-  /* Semantic — translucent dark-safe, never bright light boxes */
-  --rv-success: #34D399;
-  --rv-success-bg: rgba(52, 211, 153, 0.12);
-  --rv-warning: #FBBF24;
-  --rv-warning-bg: rgba(251, 191, 36, 0.12);
-  --rv-danger: #F87171;
-  --rv-danger-bg: rgba(248, 113, 113, 0.12);
-}
-
+/* Light-only design system. The `html.dark` theme block and the theme-init
+   auto-switch script have been removed so the site never flashes dark and
+   stays locked to crisp Light Mode. The `dark` variant stays declared (inert)
+   so existing `dark:` utility classes remain valid without a `.dark` root. */
 /* Hex tokens above remain the fallback for browsers without relative OKLCH. */
 
 @layer base {
@@ -190,20 +159,22 @@ html.dark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    line-height: 1;
     white-space: nowrap;
     border-radius: 0.5rem;
-    min-height: 44px;
-    font-size: 0.9375rem;
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    cursor: pointer;
   }
   .btn-base svg {
     display: block;
   }
 
+  /* Primary action — h-10 (2.5rem), px-4. Solid ink fill. */
   .btn-primary {
-    padding: 0.75rem 1.5rem;
-    font-size: 0.875rem;
+    height: 2.5rem;
+    padding-inline: 1rem;
     font-weight: 600;
     background-color: var(--rv-action);
     border: 1px solid var(--rv-action);
@@ -218,29 +189,33 @@ html.dark {
     outline-offset: 2px;
   }
 
-  .btn-outline {
-    padding: 0.75rem 1.5rem;
-    font-size: 0.875rem;
+  /* Secondary / outline — h-9 (2.25rem), px-3. White fill, hairline border, ink text. */
+  .btn-outline,
+  .btn-secondary {
+    height: 2.25rem;
+    padding-inline: 0.75rem;
     font-weight: 500;
-    background-color: transparent;
-    border: 1.5px solid var(--rv-border-strong);
-    color: var(--rv-ink-secondary);
+    background-color: #FFFFFF;
+    border: 1px solid var(--rv-border);
+    color: var(--rv-ink);
   }
   .btn-outline:not(:disabled):hover,
-  .btn-outline.btn-active {
-    background-color: var(--rv-action);
-    border-color: var(--rv-action);
-    color: var(--rv-on-action);
+  .btn-outline.btn-active,
+  .btn-secondary:not(:disabled):hover {
+    background-color: var(--rv-subtle);
+    border-color: var(--rv-ink-muted);
+    color: var(--rv-ink);
   }
-  .btn-outline:focus-visible {
+  .btn-outline:focus-visible,
+  .btn-secondary:focus-visible {
     outline: 2px solid var(--rv-action);
     outline-offset: 2px;
   }
 
+  /* Ghost — subtle neutral, no fill, h-9 */
   .btn-ghost {
-    padding: 0.5rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 500;
+    height: 2.25rem;
+    padding-inline: 0.75rem;
     border-radius: 9999px;
     background-color: transparent;
     color: var(--rv-ink-secondary);
@@ -250,12 +225,12 @@ html.dark {
     color: var(--rv-ink);
   }
 
+  /* Neutral pill — h-9, subtle fill */
   .btn-neutral {
-    padding: 0.375rem 1rem;
-    min-height: 36px;
-    font-size: 0.875rem;
-    font-weight: 500;
+    height: 2.25rem;
+    padding-inline: 0.75rem;
     border-radius: 9999px;
+    font-weight: 500;
     border: 1px solid var(--rv-border);
     background-color: var(--rv-subtle);
     color: var(--rv-ink-secondary);
@@ -268,6 +243,7 @@ html.dark {
   .btn-base:disabled,
   .btn-primary:disabled,
   .btn-outline:disabled,
+  .btn-secondary:disabled,
   .btn-ghost:disabled,
   .btn-neutral:disabled {
     opacity: 0.5;
@@ -285,9 +261,6 @@ html.dark {
     border-bottom-width: 1px;
     background-color: var(--rv-bg);
     border-color: var(--rv-border);
-  }
-  html.dark .sticky-header {
-    background-color: var(--rv-bg);
   }
 
   /* ─── Cards ─── */
@@ -533,16 +506,6 @@ html.dark {
   .text-red-600 { color: var(--rv-danger); }
   .text-gray-400, .text-gray-500 { color: var(--rv-ink-muted); }
   .check-resume { color: var(--rv-on-action); border-radius: .55rem; }
-  /* Shared crisp inline SVG arrow used by all filled/action buttons — replaces
-     raw thin Unicode arrows everywhere. */
-  .rv-arrow {
-    @apply inline-flex flex-shrink-0 items-center justify-center leading-none;
-    transition: transform 0.2s ease;
-  }
-  .btn-primary:not(:disabled):hover .rv-arrow,
-  .btn-outline:not(:disabled):hover .rv-arrow {
-    transform: translateX(3px);
-  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }

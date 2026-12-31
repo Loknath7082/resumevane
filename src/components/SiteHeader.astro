@@ -1,6 +1,5 @@
 ---
 import { siteConfig } from '@/config/site';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const pathname = Astro.url.pathname;
 
@@ -31,9 +30,9 @@ const navLinks = [
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
     <div class="relative flex items-center justify-between h-full gap-4">
       {/* Logo / Wordmark — bold solid square RV geometric brand tile (Monochrome Ink + Deep Teal) */}
-      <a href="/" class="flex items-center gap-2.5 min-h-[36px]">
-        <svg class="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true">
-          <rect width="24" height="24" rx="5" fill="#B45309" />
+      <a href="/" class="inline-flex items-center justify-center gap-2.5 h-9">
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#111827" />
           <text
             x="12"
             y="15"
@@ -47,22 +46,22 @@ const navLinks = [
             RV
           </text>
         </svg>
-        <span class="text-base font-bold tracking-tight">ResumeVane</span>
+        <span class="text-base font-bold tracking-tight leading-none">ResumeVane</span>
       </a>
 
       {/* Desktop navigation pills (center): Home, About, Contact only — Pricing removed.
-           Absolutely centered so the right-side Pricing button (and its
-           revealing arrow) never shifts them left/right on hover (zero jerk). */}
+           Absolutely centered so the right-side Pricing button never shifts them
+           left/right on hover (zero jerk). Uniform h-9 pills. */}
       <nav class="hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2" aria-label="Main navigation">
         {centerLinks.map((link) => (
           <a
             href={link.href}
             data-astro-prefetch
             class={[
-              'rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+              'inline-flex items-center justify-center leading-none h-9 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
               isActive(link.href)
-                ? 'font-semibold bg-slate-900/8 text-slate-950 dark:bg-white/12 dark:text-white dark:border dark:border-white/15'
-                : 'text-[var(--rv-ink-muted)] hover:text-[var(--rv-ink)] hover:bg-[var(--rv-subtle)]',
+                ? 'font-semibold bg-[#111827] text-[#FFFFFF]'
+                : 'text-[#52525B] hover:text-[#111827] hover:bg-[#FAFAFA]',
             ].join(' ')}
             aria-current={isActive(link.href) ? 'page' : undefined}
           >
@@ -74,26 +73,24 @@ const navLinks = [
       {/* Right actions */}
       <div class="flex items-center gap-2">
         {/* Desktop-only Pricing button: clean subtle bordered/neutral pill,
-             not a screaming solid accent. Fills Warm Copper/Amber on hover. */}
+             uniform h-9 height so text never drifts upward. Not a solid accent. */}
         <a
           href="/pricing"
           data-astro-prefetch
-          class="btn-outline rounded-full min-h-[38px] px-4 py-1.5 text-sm whitespace-nowrap hidden sm:inline-flex"
+          class="btn-outline rounded-full h-9 shrink-0 text-sm whitespace-nowrap hidden sm:inline-flex"
         >
           Pricing
         </a>
 
-        {/* ThemeToggle + mobile hamburger grouped on the right (< 768px) in a single flex container */}
-        <div class="flex items-center gap-1.5">
-          <ThemeToggle client:load />
-          <button
-            type="button"
-            class="md:hidden inline-flex items-center justify-center p-2.5 rounded-lg text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] transition-colors"
-            aria-expanded="false"
-            aria-controls="mobile-drawer"
-            aria-label="Open main menu"
-            data-menu-toggle
-          >
+        {/* Mobile hamburger (< 768px) */}
+        <button
+          type="button"
+          class="md:hidden inline-flex items-center justify-center p-2.5 rounded-lg text-[#52525B] hover:text-[#111827] hover:bg-[#FAFAFA] transition-colors"
+          aria-expanded="false"
+          aria-controls="mobile-drawer"
+          aria-label="Open main menu"
+          data-menu-toggle
+        >
             <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
@@ -101,7 +98,6 @@ const navLinks = [
         </div>
       </div>
     </div>
-  </div>
 
 </header>
 
@@ -144,9 +140,6 @@ const navLinks = [
         );
       })}
     </nav>
-    <div class="mt-6 pt-4 border-t border-[var(--rv-border)]">
-      <ThemeToggle client:load />
-    </div>
   </div>
 </div>
 

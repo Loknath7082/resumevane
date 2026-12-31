@@ -8,23 +8,21 @@ interface HoverFillButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
   className?: string;
   variant?: ButtonVariant;
-  /** Show the crisp inline SVG arrow at the end of the label. */
-  showArrow?: boolean;
   /** Active/selected state: fills the outline button with accent color. */
   active?: boolean;
 }
 
 /** Shared action button. Encodes the strict button hierarchy:
- *  - primary: solid Warm Copper/Amber fill (one per screen)
- *  - outline: neutral border at rest, fills accent on hover/active (downloads)
+ *  - primary: solid ink fill (one per screen)
+ *  - outline: neutral border at rest, fills subtle on hover/active (downloads)
  *  - ghost: subtle neutral, no fill
  *  - neutral: layout pill highlight, inverted neutral
- */
+ * All buttons render as inline-flex items-center justify-center leading-none
+ * with uniform height — no arrows, so buttons feel calm and consistent. */
 export function HoverFillButton({
   children,
   className = '',
   variant = 'primary',
-  showArrow = false,
   active = false,
   ...props
 }: HoverFillButtonProps) {
@@ -55,23 +53,6 @@ export function HoverFillButton({
     >
       <span className="relative z-[2] inline-flex items-center justify-center leading-none">
         <span className="relative z-[2]">{children}</span>
-        {showArrow && (
-          <span className="rv-arrow relative z-[2] inline-flex items-center justify-center leading-none shrink-0">
-            <svg
-              className="h-4 w-4 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2.5}
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-              <path d="m13 6 6 6-6 6" />
-            </svg>
-          </span>
-        )}
       </span>
     </button>
   );

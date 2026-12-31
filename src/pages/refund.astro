@@ -1,7 +1,6 @@
 ---
 import { siteConfig } from '@/config/site';
 import LiveRegion from '@/components/ui/LiveRegion.astro';
-import ThemeScript from '@/components/ui/ThemeScript.astro';
 import MetaTags from '@/components/seo/MetaTags.astro';
 import SiteHeader from '@/components/SiteHeader.astro';
 import SiteFooter from '@/components/SiteFooter.astro';
@@ -13,7 +12,6 @@ import '@/styles/global.css';
   <head>
     <MetaTags path="/refund" title={siteConfig.compliance.refund} description={siteConfig.compliance.refund} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <ThemeScript />
   </head>
   <body class="antialiased min-h-screen flex flex-col">
     <SiteHeader />

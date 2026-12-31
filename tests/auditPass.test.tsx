@@ -102,12 +102,12 @@ it('continues autosaving edits after restoring a draft on Templates', async () =
 
 it('empty and garbage input never show a score', () => {
   render(<Workspace />);
-  fireEvent.click(screen.getByRole('button', { name: 'Check My Resume Free' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check Resume' }));
   expect(screen.queryByLabelText('ATS Score Breakdown')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Paste resume text instead' }));
   fireEvent.change(screen.getByLabelText('Paste resume text'), { target: { value: 'hello world test 123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Use Resume Text' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Check My Resume Free' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check Resume' }));
   expect(screen.queryByLabelText('ATS Score Breakdown')).toBeNull();
 });
 
@@ -119,6 +119,6 @@ it('clear saved data clears both the persisted draft and the in-memory resume/JD
   expect(getDraft()).toBeNull();
   expect(sessionStorage.length).toBe(0);
   expect(screen.queryByLabelText('ATS Score Breakdown')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Check My Resume Free' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Check Resume' })).toBeInTheDocument();
   expect(screen.getByLabelText('Job Description')).toHaveValue('');
 });

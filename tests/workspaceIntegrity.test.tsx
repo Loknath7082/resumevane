@@ -45,7 +45,7 @@ describe('Workspace data integrity', () => {
     fireEvent.change(document.querySelector('#paste-text')!, { target: { value: text.replace('Built dashboards', 'Worked on dashboards') } });
     fireEvent.click(screen.getByText('Use Resume Text'));
     fireEvent.change(document.querySelector('#jd-input')!, { target: { value: jd + '\nCommunication and Kubernetes' } });
-    fireEvent.click(screen.getByText('Check My Resume Free'));
+    fireEvent.click(screen.getByText('Check Resume'));
     const list = await screen.findByRole('list', { name: 'Priority fixes' });
     expect(list.children.length).toBeGreaterThanOrEqual(3);
     expect(list.children.length).toBeLessThanOrEqual(5);
@@ -58,8 +58,8 @@ describe('Workspace data integrity', () => {
     expect(screen.getByRole('table', { name: 'Soft skills' })).toHaveTextContent(/communication/i);
     fireEvent.click(check);
     fireEvent.click(document.querySelector('#tab-ai-tailor')!);
-    expect(screen.getByRole('link', { name: /Format & Export in 4 ATS Templates/ })).toHaveAttribute('href', '/templates/');
-    fireEvent.click(screen.getByText('Generate Free AI Prompt'));
+    expect(screen.getByRole('link', { name: /Export Resume/ })).toHaveAttribute('href', '/templates/');
+    fireEvent.click(screen.getByText('Generate Prompt'));
     expect((screen.getByLabelText(/Generated prompt/i) as HTMLTextAreaElement).value.split('Job Description:')[0]).toContain('kubernetes');
     fireEvent.click(document.querySelector('#tab-keywords')!);
     fireEvent.click(screen.getByRole('checkbox', { name: /I have this.*kubernetes/i }));
@@ -72,9 +72,9 @@ describe('Workspace data integrity', () => {
     fireEvent.change(document.querySelector('#paste-text')!, { target: { value: text.replace('for customers', 'for 25 customers') } });
     fireEvent.click(screen.getByText('Use Resume Text'));
     fireEvent.change(document.querySelector('#jd-input')!, { target: { value: job } });
-    fireEvent.click(screen.getByText('Check My Resume Free'));
+    fireEvent.click(screen.getByText('Check Resume'));
     fireEvent.click(await screen.findByRole('tab', { name: /Export & AI Tailor/ }));
-    fireEvent.click(screen.getByText('Generate Free AI Prompt'));
+    fireEvent.click(screen.getByText('Generate Prompt'));
     const prompt = (screen.getByLabelText(/Generated prompt/i) as HTMLTextAreaElement).value;
     expect(prompt).toContain('TRUTHFULNESS RULES (MANDATORY)');
     expect(prompt).toContain('Bullets with metrics: 1');
@@ -87,11 +87,11 @@ describe('Workspace data integrity', () => {
     fireEvent.change(document.querySelector('#paste-text')!, { target: { value: text } });
     fireEvent.click(screen.getByText('Use Resume Text'));
     fireEvent.change(document.querySelector('#jd-input')!, { target: { value: jd } });
-    fireEvent.click(screen.getByText('Check My Resume Free'));
+    fireEvent.click(screen.getByText('Check Resume'));
     expect((await screen.findByText('Skills Coverage')).parentElement?.textContent).toContain('66.7/100');
     expect(screen.getByText('Title Match').parentElement?.textContent).toContain('100/100');
     fireEvent.click(screen.getByRole('tab', { name: /Export & AI Tailor/ }));
-    expect(screen.getByRole('link', { name: /Format & Export in 4 ATS Templates/ })).toHaveAttribute('href', '/templates/');
+    expect(screen.getByRole('link', { name: /Export Resume/ })).toHaveAttribute('href', '/templates/');
     expect(screen.queryByRole('heading', { name: 'Choose Template' })).not.toBeInTheDocument();
   });
 
