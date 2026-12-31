@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Security hardening (Stage 3B): trust `CF-Connecting-IP` only for the client IP, real Razorpay `rawBody` logging in webhook audit, three defense-in-depth response headers, `acceptedBullets` capped at 100, and atomic Hold + Refund credit deduction.
 - CI green: scoped ESLint flat config to `**/*.{ts,tsx}` (eliminated `.astro` parsing errors), removed unused imports/vars, replaced `no-explicit-any` with proper types, and skipped personal-resume PDF tests when the fixture is absent.
+- a11y: fix axe-core violations — darken `--rv-warning` to `#92400e` (≥4.5:1 contrast on warning backgrounds) and remove nested `role="radio"` from template cards so the inner button is the sole accessible control.
 - Date: 2026-12-31
 
 ### Added (Plan 02-06: Turnstile + Rate Limiter)
