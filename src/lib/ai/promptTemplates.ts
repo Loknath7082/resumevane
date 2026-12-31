@@ -12,9 +12,17 @@ Tone: eager, foundational, growth-oriented.`,
 Focus on: early career contributions, specific skills, ownership of features, mentoring received.
 Tone: capable, specific, upward-trending.`,
 
+  mid: `3-5 years tone: ownership, collaboration, and measurable outcomes.
+Focus on: features owned, cross-functional collaboration, metrics moved, scope handled end-to-end.
+Tone: confident, ownership-driven, outcome-aware.`,
+
   senior: `3+ years tone: leadership, architecture decisions, mentoring, strategic impact, business outcomes.
 Focus on: architecture decisions, team leadership, cross-functional impact, business metrics.
 Tone: authoritative, strategic, outcome-driven.`,
+
+  lead: `Staff / lead tone: strategy, technical direction, and organizational impact.
+Focus on: technical strategy, hiring and mentoring, org-level outcomes, architecture ownership.
+Tone: strategic, authoritative, systems-oriented.`,
 } as const;
 
 export type ToneProfile = keyof typeof TONE_PROFILES;
@@ -228,7 +236,7 @@ function escapeXml(text: string): string {
 export function buildFreePrompt(
   resume: string,
   jd: string,
-  experienceLevel: 'fresher' | 'junior' | 'senior',
+  experienceLevel: 'fresher' | 'junior' | 'mid' | 'senior' | 'lead',
   matchedKeywords: string[],
   slopSignals: Array<{ type: string; count: number }>,
   bulletsWithMetrics?: number

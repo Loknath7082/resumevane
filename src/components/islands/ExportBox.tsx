@@ -261,6 +261,10 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
   const MAX_EXPORT_CHARS = 100_000;
   const [exportCapNotice, setExportCapNotice] = useState<string | null>(null);
 
+  // No-op kept for clarity: the textarea is pre-filled when the details is
+  // opened via onToggle below (never on mount, so a provided resumeData
+  // keeps the box blank until the user opens it).
+
   const capExportText = (text: string): string | null => {
     if (text.length > MAX_EXPORT_CHARS) {
       setExportCapNotice(
@@ -499,6 +503,14 @@ export function ExportBox({ resumeData, role, rawResumeText, pdfItems, links }: 
       <details
         className="mb-6 group border border-[var(--rv-border)] rounded-lg"
         open={!resumeData && !rawResumeText?.trim() && !aiOutput.trim()}
+        onToggle={(e) => {
+          const target = e.currentTarget as HTMLDetailsElement;
+          // Pre-fill the "Edit text" textarea with the loaded raw resume when
+          // the user opens it, unless they already typed an override.
+          if (target.open && !aiOutput.trim() && rawResumeText?.trim()) {
+            setAiOutput(rawResumeText);
+          }
+        }}
       >
         <summary className="flex items-center justify-between p-3 bg-[var(--rv-subtle)] rounded-lg cursor-pointer list-none hover:bg-[var(--rv-card)] transition-colors font-medium text-[var(--rv-ink)]">
           <span>{aiOutput.trim() ? 'Using custom resume text' : 'Using your resume'} · Edit text</span>

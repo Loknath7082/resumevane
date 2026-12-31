@@ -90,6 +90,33 @@ const SUB_SCORE_LABELS: Record<string, string> = {
   title_match: 'Title Match',
 };
 
+// Experience level options shown in the inline "Change" selector.
+const LEVEL_OPTIONS: Array<{
+  value: 'fresher' | 'junior' | 'mid' | 'senior' | 'lead';
+  label: string;
+}> = [
+  { value: 'junior', label: 'Junior 0–2 Years' },
+  { value: 'mid', label: 'Mid-Level 3–5 Years' },
+  { value: 'senior', label: 'Senior 6+ Years' },
+  { value: 'lead', label: 'Lead / Staff' },
+];
+
+const LEVEL_LABELS: Record<'fresher' | 'junior' | 'mid' | 'senior' | 'lead', string> = {
+  fresher: 'Fresher (0 years)',
+  junior: 'Junior 0–2 Years',
+  mid: 'Mid-Level 3–5 Years',
+  senior: 'Senior 6+ Years',
+  lead: 'Lead / Staff',
+};
+
+const LEVEL_HINTS: Record<'fresher' | 'junior' | 'mid' | 'senior' | 'lead', string> = {
+  fresher: 'Focus on academic projects, internships, coursework, and learning potential',
+  junior: 'Focus on early career contributions, specific skills, and growth trajectory',
+  mid: 'Focus on ownership, cross-team collaboration, and measurable impact',
+  senior: 'Focus on leadership, architecture, business impact, and mentorship',
+  lead: 'Focus on strategy, org-level impact, technical direction, and hiring',
+};
+
 export function buildWorkspaceResume(parsed: ParsedResume, rawResumeText: string, links: string[] = []) {
   const { profile, workExperience, education, projects } = parsed;
   const urls = [...new Set([profile.url, ...links].filter(Boolean))];
@@ -161,7 +188,8 @@ export function Workspace() {
   // Smart prompt state
   const [generatedPrompt, setGeneratedPrompt] = useState('');
   useEffect(() => setGeneratedPrompt(''), [outputText, jdText, jdInputForKeywords]);
-  const [experienceLevel] = useState<'fresher' | 'junior' | 'senior'>('junior');
+  const [experienceLevel, setExperienceLevel] = useState<'fresher' | 'junior' | 'mid' | 'senior' | 'lead'>('junior');
+  const [showLevelSelector, setShowLevelSelector] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [promptFeedback, setPromptFeedback] = useState<string | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1316,7 +1344,7 @@ export function Workspace() {
             )}
 
             {!effectiveJdText && !jdText.trim() && (
-              <div className="p-4 rounded-lg bg-[var(--rv-warning-bg)] border border-[var(--rv-warning)]/30 text-[var(--rv-warning)]" role="region" aria-label="Add Job Description for keyword matching">
+              <div className="p-4 rounded-lg bg-white border border-zinc-200 shadow-xs text-zinc-900" role="region" aria-label="Add Job Description for keyword matching">
                 <h4 className="font-medium mb-3">No Job Description provided</h4>
                 <p className="text-sm mb-4">Paste a job description below to see keyword matches, missing keywords, and match scores.</p>
                 <div className="space-y-3">
@@ -1561,28 +1589,53 @@ export function Workspace() {
                     <h4 className="font-medium text-[var(--rv-ink)]">Experience Level</h4>
                     <button
                       type="button"
-                      onClick={() => {
-                        // Scroll to Step 2 to change experience level
-                        document.getElementById('jd-input')?.scrollIntoView({ behavior: 'smooth' });
-                        document.getElementById('jd-input')?.focus();
-                      }}
-                      className="btn-secondary text-sm px-3 py-1.5 min-h-[36px]"
+                      onClick={() => setShowLevelSelector(prev => !prev)}
+                      className="btn-secondary text-sm px-3 py-1.5 min-h-[36px] whitespace-nowrap"
                     >
                       Change
                     </button>
+                    {showLevelSelector && (
+                      <div className="mt-2 inline-flex gap-1" role="radiogroup" aria-label="Experience level">
+                        {LEVEL_OPTIONS.map((level) => (
+                          <button
+                            key={level.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={experienceLevel === level.value}
+                            onClick={() => {
+                              setExperienceLevel(level.value);
+                              setShowLevelSelector(false);
+                              // Update the generated AI prompt immediately when a level is picked.
+                              if (resumeText.trim()) {
+                                const effectiveJdText = jdText.trim() || jdInputForKeywords.trim();
+                                setGeneratedPrompt(buildFreePrompt(outputText, effectiveJdText, level.value,
+                                  matchedKeywords.map(m => m.keyword), slopSignals,
+                                  atsScore?.breakdown?.parseability_readability.bulletsWithMetrics));
+                                setPromptCopied(false);
+                              }
+                            }}
+                            className={`text-xs font-medium rounded-full border px-3 py-1.5 whitespace-nowrap transition-colors ${
+                              experienceLevel === level.value
+                                ? 'bg-[var(--rv-ink)] text-[var(--rv-on-action)] border-[var(--rv-ink)]'
+                                : 'bg-[var(--rv-card)] border-[var(--rv-border)] text-[var(--rv-ink-secondary)] hover:bg-[var(--rv-subtle)] hover:text-[var(--rv-ink)]'
+                            }`}
+                          >
+                            {level.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[var(--rv-card)] dark:bg-[var(--rv-card-elevated)] border border-[var(--rv-border)] rounded-full">
-                    <svg className="w-4 h-4 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4 shrink-0 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
-                    <span className="font-medium text-[var(--rv-ink)] capitalize">
-                      {experienceLevel === 'fresher' ? 'Fresher (0 years)' : experienceLevel === 'junior' ? 'Junior (0–2 years)' : 'Senior (3+ years)'}
+                    <span className="font-medium text-[var(--rv-ink)]">
+                      {LEVEL_LABELS[experienceLevel]}
                     </span>
                   </div>
                   <p className="text-xs text-[var(--rv-ink-muted)]">
-                    {experienceLevel === 'fresher' ? 'Focus on academic projects, internships, coursework, and learning potential' :
-                      experienceLevel === 'junior' ? 'Focus on early career contributions, specific skills, and growth trajectory' :
-                      'Focus on leadership, architecture, business impact, and mentorship'}
+                    {LEVEL_HINTS[experienceLevel]}
                   </p>
                 </div>
 
@@ -1877,9 +1930,9 @@ export function Workspace() {
                     document.getElementById('workspace-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }, 0);
                 }}
-                className="btn-secondary text-sm whitespace-nowrap"
+                className="btn-secondary text-sm inline-flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
                 Edit Resume or Job Description

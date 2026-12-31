@@ -37,11 +37,11 @@
    Light on :root. No dark mode — pages never flash dark.
    ───────────────────────────────────────────── */
 :root {
-  /* Surfaces — crisp light-only */
-  --rv-bg: #FFFFFF;
-  --rv-card: #FAFAFA;
-  --rv-card-elevated: #FAFAFA;
-  --rv-subtle: #FAFAFA;
+  /* Surfaces — crisp light-only: off-white page, pure-white cards */
+  --rv-bg: #F9FAFB;
+  --rv-card: #FFFFFF;
+  --rv-card-elevated: #FFFFFF;
+  --rv-subtle: #F3F4F6;
   /* Ink */
   --rv-ink: #111827;
   --rv-ink-secondary: #52525B;
@@ -171,11 +171,17 @@
     display: block;
   }
 
-  /* Primary action — h-10 (2.5rem), px-4. Solid ink fill. */
+  /* Primary action — h-10 (2.5rem), px-4. Solid ink fill. Self-contained
+     (inline-flex + centered text) so it renders crisply on <a> and <button>. */
   .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
     height: 2.5rem;
     padding-inline: 1rem;
     font-weight: 600;
+    border-radius: 0.5rem;
     background-color: var(--rv-action);
     border: 1px solid var(--rv-action);
     color: var(--rv-on-action);
@@ -189,12 +195,18 @@
     outline-offset: 2px;
   }
 
-  /* Secondary / outline — h-9 (2.25rem), px-3. White fill, hairline border, ink text. */
+  /* Secondary / outline — h-9 (2.25rem), px-3. White fill, hairline border, ink text.
+     Pills use `rounded-full` (9999px) at the call site. Self-contained like btn-primary. */
   .btn-outline,
   .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
     height: 2.25rem;
     padding-inline: 0.75rem;
     font-weight: 500;
+    border-radius: 0.5rem;
     background-color: #FFFFFF;
     border: 1px solid var(--rv-border);
     color: var(--rv-ink);
@@ -270,6 +282,8 @@
     border-radius: 0.75rem;
     background-color: var(--rv-card);
     border-color: var(--rv-border);
+    /* Subtle elevation so white cards separate from the off-white page. */
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   }
   .resume-inputs {
     display: grid;
