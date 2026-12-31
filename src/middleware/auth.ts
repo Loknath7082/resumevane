@@ -65,12 +65,3 @@ export async function authenticatePass(
     tokenHash,
   };
 }
-
-/**
- * Middleware factory for protecting API routes
- */
-export function createAuthMiddleware(env: { DB: any }) {
-  return async (request: Request): Promise<AuthResult> => {
-    return authenticatePass(request, env);
-  };
-}

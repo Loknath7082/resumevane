@@ -7,17 +7,7 @@
 
 import type { ExportResumeData } from '../../types';
 import type { ParsedResumeSections } from './pdfTemplates';
-import { generateCandidateFilename } from '../utils/filename';
-
-function cleanProjectTitle(title: string): string {
-  return title
-    .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
-    .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
-    .replace(/\s*Live\s*App\s*$/i, '')
-    .replace(/\s*GitHub\s*$/i, '')
-    .replace(/\s*\|\s*$/, '')
-    .trim();
-}
+import { generateCandidateFilename, cleanProjectTitle } from '../utils/filename';
 
 /**
  * Export resume as clean structured Markdown

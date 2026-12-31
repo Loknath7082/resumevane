@@ -12,9 +12,9 @@
 import { normalizeResumeText } from './atsScore';
 import type { PdfTextItem } from '@/components/islands/PDFExtractor';
 
-// ============================================================================
+
 // Types (adapted from OpenResume)
-// ============================================================================
+
 
 export interface TextItem {
   text: string;
@@ -100,9 +100,9 @@ export function formatSkillsForExport(skills: SkillData): string[] {
   return [...skills.featuredSkills.filter(skill => !listed.includes(skill.toLowerCase())), ...skills.descriptions];
 }
 
-// ============================================================================
+
 // Constants - Section Keywords (from OpenResume + Indian variants)
-// ============================================================================
+
 
 const PRIMARY_SECTION_KEYWORDS = [
   'experience',
@@ -171,9 +171,9 @@ const INDIAN_DEGREE_KEYWORDS = [
   'mechanical', 'civil', 'chemical', 'aerospace',
 ];
 
-// ============================================================================
+
 // Text Processing Utilities
-// ============================================================================
+
 
 function normalizeText(text: string): string {
   return text.trim().replace(/\s+/g, ' ');
@@ -250,9 +250,9 @@ function hasOnlyLettersSpacesAmpersands(text: string): boolean {
   return /^[A-Za-z\s&()]+$/.test(text.trim());
 }
 
-// ============================================================================
+
 // Line Grouping (from OpenResume's group-text-items-into-lines)
-// ============================================================================
+
 
 /**
  * Groups raw text into lines, preserving basic structure
@@ -285,9 +285,9 @@ function groupTextIntoLines(text: string): Line[] {
   return lines;
 }
 
-// ============================================================================
+
 // PDF Positional Line Grouping (from OpenResume's group-text-items-into-lines)
-// ============================================================================
+
 
 /**
  * Tolerance (in points) for treating two text items as belonging to the same
@@ -482,9 +482,9 @@ function shouldAddSpaceBetweenText(leftText: string, rightText: string): boolean
   return conditions.some((condition) => condition);
 }
 
-// ============================================================================
+
 // Section Detection (from OpenResume's group-lines-into-sections)
-// ============================================================================
+
 
 /**
  * Determines if a line is a section title using OpenResume's heuristics:
@@ -617,9 +617,9 @@ function groupLinesIntoSections(lines: Line[]): Section[] {
   return sections;
 }
 
-// ============================================================================
+
 // Feature Scoring System (from OpenResume's feature-scoring-system)
-// ============================================================================
+
 
 type FeatureScore = -4 | -3 | -2 | -1 | 0 | 1 | 2 | 3 | 4 | 5;
 type FeatureFn = (item: TextItem) => boolean | RegExpMatchArray | null;
@@ -708,9 +708,9 @@ function getTextWithHighestFeatureScore(
   return [text, textScores];
 }
 
-// ============================================================================
+
 // Common Feature Functions (from OpenResume's common-features)
-// ============================================================================
+
 
 function hasNumber(item: TextItem): boolean {
   return /[0-9]/.test(item.text);
@@ -762,9 +762,9 @@ function has4OrMoreWords(item: TextItem): boolean {
   return wordCount(item.text) >= 4;
 }
 
-// ============================================================================
+
 // Regex Patterns (Extended for Indian formats)
-// ============================================================================
+
 
 // Email: xxx@xxx.xxx
 const EMAIL_REGEX = /\S+@\S+\.\S+/;
@@ -791,9 +791,9 @@ const URL_WWW_REGEX = /www\.\S+\.\S+/;
 // Indian phone pattern: +91 or 10 digits starting with 6-9
 const INDIAN_PHONE_REGEX = /(?:\+?91[\s-]?)?[6-9]\d{9}/;
 
-// ============================================================================
+
 // Feature Sets for Profile Extraction (from OpenResume's extract-profile)
-// ============================================================================
+
 
 // Generic tokens and section headings that must never be treated as a person's
 // name (e.g. "Objective", "Summary", "resume.", "Profile").
@@ -866,9 +866,9 @@ const SUMMARY_FEATURE_SETS: FeatureSet[] = [
   [(item) => item.text.match(LOCATION_REGEX), -4],
 ];
 
-// ============================================================================
+
 // Feature Sets for Work Experience (from OpenResume's extract-work-experience)
-// ============================================================================
+
 
 const JOB_TITLES = [
   'Accountant', 'Administrator', 'Advisor', 'Agent', 'Analyst', 'Apprentice', 'Architect',
@@ -925,9 +925,9 @@ function isSubLabel(text: string): boolean {
     (/:\s*$/.test(text) && !ALL_SECTION_KEYWORDS.some(keyword => normalizeSectionName(text).includes(keyword)));
 }
 
-// ============================================================================
+
 // Feature Sets for Education (from OpenResume's extract-education + Indian degrees)
-// ============================================================================
+
 
 const SCHOOLS = [
   'College', 'University', 'Institute', 'School', 'Academy', 'BASIS', 'Magnet',
@@ -988,13 +988,11 @@ const GPA_FEATURE_SETS: FeatureSet[] = [
   [(item) => hasLetter(item.text), -4],
 ];
 
-// ============================================================================
-// Feature Sets for Projects (from OpenResume's extract-project)
-// ============================================================================
 
-// ============================================================================
+// Feature Sets for Projects (from OpenResume's extract-project)
+
 // Subsection Division (from OpenResume's subsections)
-// ============================================================================
+
 
 function divideSectionIntoSubsections(lines: Line[]): Line[][] {
   // If lines carry vertical position info (pdfItems path), use vertical
@@ -1111,9 +1109,9 @@ function divideSubsectionsByVerticalGap(lines: Line[]): Line[][] {
   return subsections;
 }
 
-// ============================================================================
+
 // Bullet Points (from OpenResume's bullet-points)
-// ============================================================================
+
 
 const BULLET = /^[-*•▪◦‣]\s*/;
 
@@ -1216,9 +1214,9 @@ function getBulletPointsFromLines(lines: Line[]): string[] {
   return bullets;
 }
 
-// ============================================================================
+
 // Entry Boundary Detection (content-based split of a subsection into entries)
-// ============================================================================
+
 
 // Lines that can never start a new entry.
 function isNonTitleLine(text: string): boolean {
@@ -1416,9 +1414,9 @@ function splitTitleCompany(roleLine: string): { title: string; company: string }
   return { title: roleLine.trim(), company: '' };
 }
 
-// ============================================================================
+
 // Section Line Retrieval (from OpenResume's get-section-lines)
-// ============================================================================
+
 
 function getSectionLinesByKeywords(sections: Section[], keywords: string[]): Line[] {
   const result: Line[] = [];
@@ -1434,9 +1432,9 @@ function getSectionLinesByKeywords(sections: Section[], keywords: string[]): Lin
   return result;
 }
 
-// ============================================================================
+
 // Main Extraction Functions
-// ============================================================================
+
 
 /**
  * Extracts profile information from profile section
@@ -1858,9 +1856,9 @@ export function getAdditionalSections(parsed: ParsedResume): Array<{ heading: st
     .map(section => ({ heading: section.name.toUpperCase(), lines: section.lines.map(lineText).filter(Boolean) }));
 }
 
-// ============================================================================
+
 // Public API
-// ============================================================================
+
 
 /**
  * Parses resume text into structured sections using OpenResume's algorithm

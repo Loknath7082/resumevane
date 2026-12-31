@@ -134,11 +134,3 @@ export function clearDraft(): boolean {
 export function hasDraft(): boolean {
   return getDraft() !== null;
 }
-
-/**
- * Get draft size in bytes (for debugging)
- */
-export function getDraftSize(): number {
-  const raw = safeGetItem(STORAGE_KEY);
-  return raw ? raw.length : 0;
-}

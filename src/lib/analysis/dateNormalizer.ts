@@ -243,9 +243,9 @@ export function getDateNormalizationPreview(text: string): DateChange[] {
   return result.changes;
 }
 
-// ============================================================================
+
 // Experience Duration Helper
-// ============================================================================
+
 
 export interface ExperienceRange {
   startMonth: number;
