@@ -293,8 +293,6 @@ export function AITailorUI({ isPaidMode, onPaymentSuccess, resumeText = '', jdTe
   const copyToClipboard = useCallback(async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      // Could show toast here
-      console.log(`${label} copied to clipboard`);
     } catch (err) {
       console.error(`Failed to copy ${label}:`, err);
     }

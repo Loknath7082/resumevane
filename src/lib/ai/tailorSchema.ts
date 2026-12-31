@@ -203,34 +203,3 @@ export const TAILOR_OUTPUT_JSON_SCHEMA = {
   required: ['tailoredBullets', 'toneProfile', 'humanizedVersion', 'credits'],
   additionalProperties: false,
 } as const;
-
-/**
- * Get JSON Schema for specific AI provider format with strict: true
- */
-export function getProviderSchema(provider: 'workers-ai' | 'openai' | 'anthropic'): object {
-  const baseSchema = TAILOR_OUTPUT_JSON_SCHEMA;
-  
-  switch (provider) {
-    case 'workers-ai':
-      return {
-        type: 'json_schema',
-        json_schema: {
-          name: 'tailor_output',
-          schema: baseSchema,
-          strict: true,
-        },
-      };
-    case 'openai':
-      return {
-        type: 'json_schema',
-        strict: true,
-        schema: baseSchema,
-      };
-    case 'anthropic':
-      return {
-        json_schema: baseSchema,
-      };
-    default:
-      return baseSchema;
-  }
-}

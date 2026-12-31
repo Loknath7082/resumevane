@@ -50,3 +50,6 @@ coverage/
 # TypeScript cache
 *.tsbuildinfo
 .opencode/
+
+# Astro cache
+.astro/

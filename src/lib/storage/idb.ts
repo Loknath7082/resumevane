@@ -95,42 +95,6 @@ export async function getMagicPass(): Promise<MagicPass | undefined> {
 }
 
 /**
- * Clear Magic Pass from IndexedDB
- */
-export async function clearMagicPass(): Promise<void> {
-  const db = await dbPromise;
-  await db.delete('magicPass', 'current');
-  
-  // Trigger cross-tab sync
-  window.dispatchEvent(new StorageEvent('storage', {
-    key: 'magicPass',
-    newValue: null,
-  }));
-}
-
-/**
- * Save audit cache to IndexedDB
- * 
- * @param key - Cache key (e.g., hash of resume+JD)
- * @param data - Audit result data
- */
-export async function saveAuditCache(key: string, data: any): Promise<void> {
-  const db = await dbPromise;
-  await db.put('auditCache', { ...data, timestamp: Date.now() }, key);
-}
-
-/**
- * Get audit cache from IndexedDB
- * 
- * @param key - Cache key
- * @returns Cached data or undefined
- */
-export async function getAuditCache(key: string): Promise<any> {
-  const db = await dbPromise;
-  return db.get('auditCache', key);
-}
-
-/**
  * Cross-tab synchronization
  * Listens for storage events from other tabs and triggers reload
  */

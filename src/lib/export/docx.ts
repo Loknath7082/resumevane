@@ -1,5 +1,6 @@
 import type { ExportResumeData } from '../../types';
 import type { Project } from '../analysis/resumeParser';
+import { cleanProjectTitle } from '../utils/filename';
 
 export type ResumeWithProjects = ExportResumeData & { projects?: Project[] };
 
@@ -287,18 +288,6 @@ export async function generateResumeDOCX(
         break;
     }
   };
-
-  // Strip raw link-text debris from plain project titles so exported project
-  // titles never carry anchor debris like "Live App | [GitHub]".
-  function cleanProjectTitle(title: string): string {
-    return title
-      .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
-      .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
-      .replace(/\s*Live\s*App\s*$/i, '')
-      .replace(/\s*GitHub\s*$/i, '')
-      .replace(/\s*\|\s*$/, '')
-      .trim();
-  }
 
   function titleParts(title: string, company: string): { text: string; bold: boolean }[] {
     const parts: { text: string; bold: boolean }[] = [];

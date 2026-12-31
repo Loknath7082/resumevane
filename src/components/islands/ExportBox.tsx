@@ -116,10 +116,10 @@ function exportData(data: ResumeWithProjects | null, parsed?: ParsedResumeSectio
   };
 }
 
-// ---------------------------------------------------------------------------
+
 // Top-level child components (declared outside ExportBox so they never remount
 // on selection/click, keeping focused buttons and radios stable).
-// ---------------------------------------------------------------------------
+
 
 // Template card component — real white paper sheet preview, light-only.
 interface TemplateCardProps {

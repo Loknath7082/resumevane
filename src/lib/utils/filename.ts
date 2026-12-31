@@ -54,3 +54,19 @@ export function generateFilename(name: string, ext: 'pdf' | 'docx'): string {
 export function generateExportFilename(name: string, ext: 'md' | 'json'): string {
   return generateCandidateFilename(name, ext);
 }
+
+/**
+ * Strip raw link-text debris from plain project titles (e.g. "Live App |
+ * [GitHub]", trailing "Live App", trailing "GitHub", bare "[GitHub]") so
+ * exported project titles never carry anchor debris. Shared by DOCX, PDF and
+ * Markdown/JSON exporters.
+ */
+export function cleanProjectTitle(title: string): string {
+  return title
+    .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
+    .replace(/\s*Live\s*App\s*$/i, '')
+    .replace(/\s*GitHub\s*$/i, '')
+    .replace(/\s*\|\s*$/, '')
+    .trim();
+}

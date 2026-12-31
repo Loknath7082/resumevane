@@ -13,12 +13,10 @@
 
 import type { ExportResumeData } from '@/types';
 import { parseResume, getAdditionalSections, type ParsedResume, type ProfileData, type WorkExperience, type Education, type Project, type SkillData } from '@/lib/analysis/resumeParser';
+import { cleanProjectTitle } from '@/lib/utils/filename';
+export { cleanProjectTitle };
 import type { PdfTextItem } from '@/components/islands/PDFExtractor';
-
-// ============================================================================
 // Types
-// ============================================================================
-
 export type TemplateId = 
   | 'classic-ats'
   | 'awesome-cv'
@@ -55,11 +53,7 @@ export interface ParsedResumeSections {
   achievements: Array<{ title: string; description: string; year?: string }>;
   additionalSections?: ExportResumeData['additionalSections'];
 }
-
-// ============================================================================
 // Density & Page Size Configurations
-// ============================================================================
-
 export function getDensityConfig(density: Density) {
   const configs: Record<Density, {
     baseFontSize: number;
@@ -108,11 +102,7 @@ export function getDensityConfig(density: Density) {
   };
   return configs[density];
 }
-
-// ============================================================================
 // Template Style Definitions
-// ============================================================================
-
 function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typeof getDensityConfig>) {
   const baseStyles: Record<string, any> = {
     default: {
@@ -268,38 +258,20 @@ function getTemplateStyles(templateId: TemplateId, densityConfig: ReturnType<typ
       return baseStyles;
   }
 }
-
-// ============================================================================
 // Template Content Builders
-// ============================================================================
-
 function buildHeader(context: TemplateContext, styles: ReturnType<typeof getTemplateStyles>) {
   const { data } = context;
   const content: any[] = [];
 
-  // Template-specific header treatment
+  // Empty switch retained for future template-specific header overrides.
   switch (context.options.pageSize) {
-    // All templates use the same header structure but styled differently
   }
 
-  // Classic ATS: Centered header with thin rule
-  // Awesome-CV: Left-aligned with accent line
-  // Deedy: Left-aligned, no rule
-  // Compact: Centered, compact
-  // Minimalist: Left-aligned, generous space
-  // Executive: Centered with gold divider
-  // Academic: Centered
-  // Soft Accent: Left with dark band
-
-  // Build name
   content.push({ text: data.name, style: 'header' });
-
-  // Build contact
   content.push({ text: data.contact, style: 'subheader' });
 
   // Template-specific accent element
   if (['classic-ats', 'awesome-cv', 'deedy-eng', 'compact-fresher', 'executive', 'academic'].includes(context.options.pageSize)) {
-    // Will add template-specific accents in the main builder
   }
 
   return content;
@@ -309,7 +281,6 @@ function buildSectionHeader(title: string, styles: ReturnType<typeof getTemplate
   const content: any[] = [];
   content.push({ text: title.toUpperCase(), style: 'sectionHeader' });
   
-  // Add template-specific decorative elements
   if (templateId === 'classic-ats' || templateId === 'awesome-cv' || templateId === 'deedy-eng' || 
       templateId === 'compact-fresher' || templateId === 'executive' || templateId === 'academic') {
     content.push({ 
@@ -539,11 +510,7 @@ function buildAchievements(achievements: Array<{ title: string; description: str
   }
   return content;
 }
-
-// ============================================================================
 // Template Definitions - Section Ordering
-// ============================================================================
-
 function getSectionOrder(templateId: TemplateId): string[] {
   switch (templateId) {
     case 'academic':
@@ -565,19 +532,6 @@ function getSectionOrder(templateId: TemplateId): string[] {
  * Render the contact string as pdfmake segments, turning any URL segment into
  * a clickable link annotation. Non-URL segments render as plain text.
  */
-// Strip raw link-text debris from plain project titles (e.g. "Live App |
-// [GitHub]", trailing "Live App", trailing "GitHub", bare "[GitHub]") so
-// exported project titles never carry anchor debris.
-export function cleanProjectTitle(title: string): string {
-  return title
-    .replace(/\s*Live\s*App\s*\|\s*\[GitHub\]\s*$/i, '')
-    .replace(/\s*\|?\s*\[GitHub\]\s*$/i, '')
-    .replace(/\s*Live\s*App\s*$/i, '')
-    .replace(/\s*GitHub\s*$/i, '')
-    .replace(/\s*\|\s*$/, '')
-    .trim();
-}
-
 function renderContactSegments(contact: string, links: ParsedResumeSections['profile']['links']): any[] {
   const segments: any[] = [];
   const parts = contact.split(/\s*\|\s*/).filter(Boolean);
@@ -593,11 +547,7 @@ function renderContactSegments(contact: string, links: ParsedResumeSections['pro
   });
   return segments.length ? segments : [{ text: contact, style: 'subheader' }];
 }
-
-// ============================================================================
 // Main Template Builder
-// ============================================================================
-
 export function buildResumeDocDefinition(context: TemplateContext) {
   const { data, options } = context;
   const densityConfig = getDensityConfig(options.density);
@@ -827,11 +777,7 @@ export function buildResumeDocDefinition(context: TemplateContext) {
     styles: templateStyles,
   };
 }
-
-// ============================================================================
 // Template Metadata for UI
-// ============================================================================
-
 export interface TemplateMeta {
   id: TemplateId;
   name: string;
@@ -922,11 +868,7 @@ export const TEMPLATE_META: TemplateMeta[] = [
     preview: { headerStyle: 'band', hasAccentLine: true, accentColor: '#B45309', dateAlignment: 'left' },
   },
 ];
-
-// ============================================================================
 // Helper: Parse full resume text into structured sections for templates
-// ============================================================================
-
 // Contact-link detection (kept local to this module so template building stays
 // self-contained; mirrors the patterns used by the ATS scorer).
 const EMAIL_RE = /\S+@\S+\.\S+/;
